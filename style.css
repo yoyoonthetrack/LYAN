@@ -20761,6 +20761,7 @@ body.keyboard-open.is-native-app.lyann-messaging-open.chat-list-open:not(.chat-c
 }
 #chatModal .lyann-inbox-choices {
     display: flex;
+    flex: 0 0 auto;
     flex-direction: column;
     gap: 6px;
     max-height: min(70vh, 28rem);
