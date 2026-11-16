@@ -35,8 +35,18 @@ const LYANN_TECHNICAL_ERROR = /(violates|constraint|duplicate key|null value|syn
 
 window.lyannSanitizeUserMessage = function(message) {
     const text = String(message == null ? '' : message);
+    const accepted = window.LYANN_CONVERSATION_RESUME && typeof window.LYANN_CONVERSATION_RESUME.readableMessage === 'function'
+        ? window.LYANN_CONVERSATION_RESUME.readableMessage(text)
+        : null;
+    if (accepted || /statut actuel:\s*ACCEPTED/i.test(text) || /ce devis est déjà accepté/i.test(text)) {
+        return 'Ce devis est déjà accepté.';
+    }
     if (/n['’]est plus ouvert aux propositions/i.test(text) && !/litige|signalement/i.test(text)) {
         return 'Cette demande n’accepte plus de nouvelles propositions pour le moment.';
+    }
+    const withoutStatus = text.replace(/\s*\(statut actuel:[^)]*\)/ig, '').replace(/\s*statut actuel:\s*[A-Z0-9_]+/ig, '').trim();
+    if (withoutStatus && withoutStatus !== text && !/(violates|constraint|duplicate key|PGRST|syntax error|relation "|column ")/i.test(withoutStatus)) {
+        return /[.!?…]$/.test(withoutStatus) ? withoutStatus : withoutStatus + '.';
     }
     if (!LYANN_TECHNICAL_ERROR.test(text)) return text;
     const network = /(NetworkError|Failed to fetch|Load failed|fetch failed|ECONN)/.test(text);

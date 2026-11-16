@@ -1354,6 +1354,16 @@ window.openPhotoLightbox = function (url) {
     }
 };
 
+function rememberLastActiveContact() {
+    const api = window.LYANN_CONVERSATION_RESUME;
+    const contact = currentChatContact;
+    if (!api || typeof api.persistableContact !== 'function' || !contact) return;
+    const support = typeof isLyannSupportContact === 'function' && isLyannSupportContact(contact.id);
+    const record = api.persistableContact(contact, typeof getMyId === 'function' ? getMyId() : null, { support: support });
+    if (!record) return;
+    try { localStorage.setItem('lyann_last_active_contact', JSON.stringify(record)); } catch (_) {}
+}
+
 window.__LYANN_CHAT_CORE_OPEN = async function (name, avatar, contactId = name, initialNeed = null) {
     const openedAt = performance.now();
     const generation = ++threadGeneration;
@@ -1479,14 +1489,12 @@ window.__LYANN_CHAT_CORE_OPEN = async function (name, avatar, contactId = name, 
     }
     window.LYANN_ACTIVE_CHAT_CONTACT = { ...currentChatContact };
     
-    try {
-        localStorage.setItem('lyann_last_active_contact', JSON.stringify({ id: contactId, name: displayName, avatar: displayAvatar }));
-    } catch(e) {}
+    rememberLastActiveContact();
 
     // An existing mission or invitation is already linked. Calling initiate here
     // asks to create a new proposal and toasts “n’accepte plus de nouvelles
     // propositions” when the demandeur only opens a finished dossier.
-    const consultingExistingDeal = Boolean(initialNeed && (initialNeed.consult || initialNeed.invitationId || initialNeed.missionId));
+    const consultingExistingDeal = Boolean(initialNeed && (initialNeed.consult || initialNeed.resume || initialNeed.invitationId || initialNeed.missionId));
     if (!consultingExistingDeal && !isLyannSupportContact(contactId) && initialNeed && initialNeed.requestId && window.LYANN_API_CLIENT && typeof window.LYANN_API_CLIENT.initiateLyannHelp === 'function') {
         try {
             const helpRes = await window.LYANN_API_CLIENT.initiateLyannHelp(initialNeed.requestId);
@@ -1681,6 +1689,7 @@ window.refreshChatUI = async function () {
     if (sharedConvId) {
         currentChatContact.conversationId = sharedConvId;
         if (window.LYANN_ACTIVE_CHAT_CONTACT) window.LYANN_ACTIVE_CHAT_CONTACT.conversationId = sharedConvId;
+        rememberLastActiveContact();
         void bindChatFanout(sharedConvId);
     }
 

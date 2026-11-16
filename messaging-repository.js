@@ -351,14 +351,27 @@
       } catch (_) {}
 
       const missionStatus = new Map();
+      const missionById = new Map();
+      let missionChecked = !conversationMeta.error;
       const missionIds = conversationMeta.error ? [] : [...new Set((conversationMeta.data || []).map((item) => item.mission_id).filter(Boolean))];
       if (missionIds.length) {
         try {
-          const missionResult = await client.supabase.from('missions').select('id,status').in('id', missionIds);
-          if (!missionResult.error) {
-            for (const mission of missionResult.data || []) missionStatus.set(mission.id, mission.status);
+          const missionResult = await client.supabase.from('missions').select('id,status,related_request_id,request_invitation_id').in('id', missionIds);
+          const rows = missionResult.error ? [] : (missionResult.data || []);
+          if (missionResult.error) {
+            missionChecked = false;
+            const fallback = await client.supabase.from('missions').select('id,status').in('id', missionIds);
+            if (!fallback.error) {
+              for (const mission of fallback.data || []) missionStatus.set(mission.id, mission.status);
+            }
           }
-        } catch (_) {}
+          for (const mission of rows) {
+            missionStatus.set(mission.id, mission.status);
+            missionById.set(mission.id, mission);
+          }
+        } catch (_) {
+          missionChecked = false;
+        }
       }
 
       function contactLabel(profile, isSupport) {
@@ -386,13 +399,22 @@
         const invitations = invitationsByConversation.get(conversationId) || [];
         const requestIdsForConv = [...new Set(invitations.map((item) => item.request_id).filter(Boolean))];
         const multiRequest = requestIdsForConv.length > 1;
-        const dossiers = invitations.map((item) => ({
-          requestId: item.request_id || null,
-          invitationId: item.id || null,
-          title: requestTitle.get(item.request_id) || '',
-          requesterId: item.requester_id || null,
-          providerId: item.recipient_id || null
-        }));
+        const conversationMission = meta && meta.mission_id ? missionById.get(meta.mission_id) : null;
+        const dossiers = invitations.map((item) => {
+          const linked = conversationMission && (
+            (conversationMission.related_request_id && item.request_id && String(conversationMission.related_request_id) === String(item.request_id))
+            || (conversationMission.request_invitation_id && item.id && String(conversationMission.request_invitation_id) === String(item.id))
+          );
+          return {
+            requestId: item.request_id || null,
+            invitationId: item.id || null,
+            missionId: linked ? conversationMission.id : null,
+            missionChecked: missionChecked,
+            title: requestTitle.get(item.request_id) || '',
+            requesterId: item.requester_id || null,
+            providerId: item.recipient_id || null
+          };
+        });
         const invitation = multiRequest ? null : (invitations[0] || null);
         const latestQuote = latest && latest.entity_id ? quotesById.get(String(latest.entity_id)) : null;
         const latestMissionTitle = latestQuote

@@ -8468,21 +8468,13 @@ safeDomReady(() => {
                 speedDialWrapper.classList.remove('active');
                 const chatModal = document.getElementById('chatModal');
                 if (chatModal) {
-                    let targetName = null;
-                    let targetAvatar = null;
+                    let savedShortcut = null;
                     try {
                         const stored = localStorage.getItem('lyann_last_active_contact');
-                        if (stored) {
-                            const parsed = JSON.parse(stored);
-                            targetName = parsed.name;
-                            targetAvatar = parsed.avatar;
-                        }
+                        if (stored) savedShortcut = window.LYANN_CONVERSATION_RESUME?.shortcutPayload?.(JSON.parse(stored)) || null;
                     } catch(e) {}
-                    if (targetName) {
-                        window.LYANN_ROUTER?.go?.('messages', { contactId: targetName, name: targetName });
-                    } else {
-                        window.LYANN_ROUTER?.go?.('messages');
-                    }
+                    if (savedShortcut) window.LYANN_ROUTER?.go?.('messages', savedShortcut);
+                    else window.LYANN_ROUTER?.go?.('messages');
                 } else {
                     window.LYANN_ROUTER?.go?.('messages');
                 }
@@ -9346,6 +9338,51 @@ safeDomReady(() => {
         }
     }
 
+    let lyannResumeAttempted = false;
+    async function resumeSavedConversation(event, session) {
+        const api = window.LYANN_CONVERSATION_RESUME;
+        if (!api) return;
+        let stored = null;
+        try { stored = JSON.parse(localStorage.getItem('lyann_last_active_contact') || 'null'); } catch (_) {}
+        const plan = api.resumePlan({
+            event: event,
+            sessionUserId: session && session.user && session.user.id,
+            conversationOpen: document.body.classList.contains('chat-conversation-open'),
+            alreadyAttempted: lyannResumeAttempted,
+            stored: stored
+        });
+        if (plan.action === 'clear') {
+            try { localStorage.removeItem('lyann_last_active_contact'); } catch (_) {}
+            return;
+        }
+        if (plan.action !== 'verify') return;
+        const messaging = window.LYANN_MESSAGING;
+        const listConversations = window.LYANN_MESSAGING_REPOSITORY && window.LYANN_MESSAGING_REPOSITORY.listConversations;
+        if (typeof listConversations !== 'function') return;
+        lyannResumeAttempted = true;
+        let rows = [];
+        try {
+            rows = await listConversations(session.user.id, { fresh: true });
+        } catch (_) {
+            return;
+        }
+        const access = api.accessPlan(plan.contact, rows, window.LYANN_SUPPORT_USER_ID || null);
+        const openList = async () => {
+            try { localStorage.removeItem('lyann_last_active_contact'); } catch (_) {}
+            try { await messaging?.openList?.(); } catch (_) {}
+        };
+        if (access.action !== 'open' || !messaging || typeof messaging.openConversation !== 'function' || api.resumeTriggersPayment(access.payload)) {
+            await openList();
+            return;
+        }
+        try {
+            const opened = await messaging.openConversation(access.payload);
+            if (opened === false) await openList();
+        } catch (_) {
+            await openList();
+        }
+    }
+
     // Subscribe to Supabase Auth Changes
     if (window.LYANN_API_CLIENT && window.LYANN_API_CLIENT.supabase) {
         window.LYANN_API_CLIENT.supabase.auth.onAuthStateChange(async (event, session) => {
@@ -9372,9 +9409,10 @@ safeDomReady(() => {
                     if (window.LYANN_PUSH && typeof window.LYANN_PUSH.sync === 'function') {
                         window.LYANN_PUSH.sync();
                     }
-                    if (window.LYANN_PUSH && typeof window.LYANN_PUSH.openPending === 'function') {
-                        window.LYANN_PUSH.openPending();
-                    }
+                    const openedFromPush = window.LYANN_PUSH && typeof window.LYANN_PUSH.openPending === 'function'
+                        ? window.LYANN_PUSH.openPending() === true
+                        : false;
+                    if (!openedFromPush) await resumeSavedConversation(event, session);
                 } else {
                     await updateHeaderAuthState();
                 }
@@ -9774,21 +9812,13 @@ safeDomReady(() => {
     floatingChat.addEventListener('click', () => {
         const chatModal = document.getElementById('chatModal');
         if (chatModal) {
-            let targetName = null;
-            let targetAvatar = null;
+            let savedShortcut = null;
             try {
                 const stored = localStorage.getItem('lyann_last_active_contact');
-                if (stored) {
-                    const parsed = JSON.parse(stored);
-                    targetName = parsed.name;
-                    targetAvatar = parsed.avatar;
-                }
+                if (stored) savedShortcut = window.LYANN_CONVERSATION_RESUME?.shortcutPayload?.(JSON.parse(stored)) || null;
             } catch(e) {}
-            if (targetName) {
-                window.LYANN_ROUTER?.go?.('messages', { contactId: targetName, name: targetName });
-            } else {
-                window.LYANN_ROUTER?.go?.('messages');
-            }
+            if (savedShortcut) window.LYANN_ROUTER?.go?.('messages', savedShortcut);
+            else window.LYANN_ROUTER?.go?.('messages');
             const notif = document.getElementById('floatingChatNotif');
             if (notif) notif.classList.remove('active');
         } else {

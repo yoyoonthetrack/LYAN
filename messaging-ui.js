@@ -747,7 +747,8 @@
                             conversationId: options.conversationId || null,
                             requesterId: options.requesterId || null,
                             title: options.title || null,
-                            consult: options.consult === true
+                            consult: options.consult === true || options.resume === true,
+                            resume: options.resume === true
                         }
                         : null)
                     || (options.direct ? { direct: true } : null));
@@ -769,7 +770,12 @@
                 requestId: resolvedRequestId
             });
             window.LYANN_ACTIVE_CHAT_CONTACT = active;
-            try { localStorage.setItem('lyann_last_active_contact', JSON.stringify(active)); } catch (_) {}
+            try {
+                const record = window.LYANN_CONVERSATION_RESUME && window.LYANN_CONVERSATION_RESUME.persistableContact
+                    ? window.LYANN_CONVERSATION_RESUME.persistableContact(active, viewerId, { support: supportThread })
+                    : null;
+                if (record) localStorage.setItem('lyann_last_active_contact', JSON.stringify(record));
+            } catch (_) {}
         } finally {
             if (main) main.removeAttribute('aria-busy');
             document.body.classList.remove('lyann-messaging-transition');
