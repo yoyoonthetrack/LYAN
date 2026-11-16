@@ -157,12 +157,98 @@
         return /pay|refund|stripe|accept/i.test(keys);
     }
 
+    function dossierAccessible(dossier, viewerId) {
+        const requestId = uuid(dossier && dossier.requestId);
+        if (!requestId) return false;
+        const viewer = uuid(viewerId);
+        const requester = uuid(dossier.requesterId);
+        const provider = uuid(dossier.providerId);
+        if (!viewer || (!requester && !provider)) return false;
+        return viewer === requester || viewer === provider;
+    }
+
+    function dossierPayload(conversation, dossier) {
+        const requestId = uuid(dossier.requestId);
+        const invitationId = uuid(dossier.invitationId);
+        const missionId = dossier.missionChecked === true ? uuid(dossier.missionId) : null;
+        return {
+            contactId: uuid(conversation.contactId),
+            name: text(conversation.name),
+            avatar: text(conversation.avatar),
+            conversationId: uuid(conversation.conversationId),
+            requestId: requestId,
+            invitationId: invitationId,
+            missionId: missionId,
+            title: text(dossier.title),
+            consult: true,
+            resume: false
+        };
+    }
+
+    function threadPayload(conversation) {
+        return {
+            contactId: uuid(conversation.contactId),
+            name: text(conversation.name),
+            avatar: text(conversation.avatar),
+            conversationId: uuid(conversation.conversationId),
+            requestId: null,
+            invitationId: null,
+            missionId: null,
+            consult: false,
+            resume: false
+        };
+    }
+
+    function activityTime(dossier) {
+        const parsed = Date.parse(dossier && dossier.activityAt || '');
+        return Number.isFinite(parsed) ? parsed : 0;
+    }
+
+    function inboxOpenPlan(conversation, viewerId) {
+        if (!conversation || !uuid(conversation.contactId) || text(conversation.contactId) === text(conversation.name)) {
+            return { action: 'ignore' };
+        }
+        const thread = threadPayload(conversation);
+        if (isSupport(conversation) || conversation.isSupport === true) {
+            return { action: 'thread', payload: thread };
+        }
+        const accessible = [];
+        const seen = new Set();
+        (Array.isArray(conversation.dossiers) ? conversation.dossiers : []).forEach((dossier) => {
+            if (!dossierAccessible(dossier, viewerId)) return;
+            const key = uuid(dossier.requestId) + '|' + (uuid(dossier.invitationId) || '');
+            if (seen.has(key)) return;
+            seen.add(key);
+            accessible.push(dossier);
+        });
+        accessible.sort((left, right) => activityTime(right) - activityTime(left));
+        if (!accessible.length) return { action: 'thread', payload: thread };
+        if (accessible.length === 1) {
+            return { action: 'open', payload: dossierPayload(conversation, accessible[0]) };
+        }
+        return {
+            action: 'choose',
+            dossiers: accessible.map((dossier) => ({
+                requestId: uuid(dossier.requestId),
+                invitationId: uuid(dossier.invitationId),
+                missionId: dossier.missionChecked === true ? uuid(dossier.missionId) : null,
+                title: text(dossier.title).trim(),
+                quoteStatus: text(dossier.quoteStatus).trim(),
+                missionStatus: text(dossier.missionStatus).trim(),
+                activityAt: text(dossier.activityAt).trim(),
+                payload: dossierPayload(conversation, dossier)
+            })),
+            thread: thread
+        };
+    }
+
     return {
         persistableContact: persistableContact,
         readableMessage: readableMessage,
         resumePlan: resumePlan,
         accessPlan: accessPlan,
         shortcutPayload: shortcutPayload,
-        resumeTriggersPayment: resumeTriggersPayment
+        resumeTriggersPayment: resumeTriggersPayment,
+        inboxOpenPlan: inboxOpenPlan
     };
 });

@@ -303,7 +303,7 @@
 
       const invitationsByConversation = new Map();
       try {
-        const invitationResult = await client.supabase.from('request_invitations').select('id,conversation_id,request_id,requester_id,recipient_id,status').in('conversation_id', conversationIds);
+        const invitationResult = await client.supabase.from('request_invitations').select('id,conversation_id,request_id,requester_id,recipient_id,status,created_at').in('conversation_id', conversationIds);
         if (!invitationResult.error) {
           for (const invitation of invitationResult.data || []) {
             if (!invitation.conversation_id) continue;
@@ -314,12 +314,16 @@
         }
       } catch (_) {}
       const requestTitle = new Map();
+      const requestCreatedAt = new Map();
       const requestIds = [...new Set([...invitationsByConversation.values()].flat().map((item) => item.request_id).filter(Boolean))];
       if (requestIds.length) {
         try {
-          const requestResult = await client.supabase.from('requests').select('id,title').in('id', requestIds);
+          const requestResult = await client.supabase.from('requests').select('id,title,created_at').in('id', requestIds);
           if (!requestResult.error) {
-            for (const request of requestResult.data || []) requestTitle.set(request.id, request.title || '');
+            for (const request of requestResult.data || []) {
+              requestTitle.set(request.id, request.title || '');
+              if (request.created_at) requestCreatedAt.set(request.id, request.created_at);
+            }
           }
         } catch (_) {}
       }
@@ -405,14 +409,24 @@
             (conversationMission.related_request_id && item.request_id && String(conversationMission.related_request_id) === String(item.request_id))
             || (conversationMission.request_invitation_id && item.id && String(conversationMission.request_invitation_id) === String(item.id))
           );
+          const requestAt = requestCreatedAt.get(item.request_id) || '';
+          const invitationAt = item.created_at || '';
+          const requestTime = Date.parse(requestAt);
+          const invitationTime = Date.parse(invitationAt);
+          const activityAt = Number.isFinite(invitationTime) && (!Number.isFinite(requestTime) || invitationTime >= requestTime)
+            ? invitationAt
+            : (requestAt || invitationAt || '');
           return {
             requestId: item.request_id || null,
             invitationId: item.id || null,
             missionId: linked ? conversationMission.id : null,
             missionChecked: missionChecked,
+            missionStatus: linked && conversationMission && conversationMission.status ? conversationMission.status : '',
             title: requestTitle.get(item.request_id) || '',
             requesterId: item.requester_id || null,
-            providerId: item.recipient_id || null
+            providerId: item.recipient_id || null,
+            quoteStatus: quoteStatusByInvitation.get(item.id) || '',
+            activityAt: activityAt
           };
         });
         const invitation = multiRequest ? null : (invitations[0] || null);

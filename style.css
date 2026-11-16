@@ -20759,6 +20759,37 @@ body.keyboard-open.is-native-app.lyann-messaging-open.chat-list-open:not(.chat-c
     border-radius: 999px;
     padding: 2px 6px;
 }
+#chatModal .lyann-inbox-choices {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    max-height: min(70vh, 28rem);
+    margin: 0 12px 12px;
+    overflow-y: auto;
+}
+#chatModal .lyann-inbox-choice {
+    display: flex;
+    flex: 0 0 auto;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 2px;
+    width: 100%;
+    max-width: 100%;
+    padding: 10px 12px;
+    border: 1px solid #d7e6dc;
+    border-radius: 12px;
+    background: #fff;
+    color: #17231c;
+    font: inherit;
+    text-align: left;
+}
+#chatModal .lyann-inbox-choice-title {
+    font-weight: 700;
+    white-space: normal;
+    overflow-wrap: anywhere;
+}
+#chatModal .lyann-inbox-choice-meta { color: #5d6f64; font-size: 0.78rem; font-weight: 650; }
+#chatModal .lyann-inbox-choice.is-plain { color: #3f7d52; font-weight: 700; }
 #chatModal .lyann-inbox-context {
     display: flex;
     flex-wrap: wrap;

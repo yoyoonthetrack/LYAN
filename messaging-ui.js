@@ -246,6 +246,24 @@
         return '';
     }
 
+    function inboxMissionLabel(status) {
+        const code = String(status || '').toUpperCase();
+        if (code === 'AGREED') return 'Convenue';
+        if (code === 'IN_PROGRESS') return 'En cours';
+        if (code === 'WORK_MARKED_COMPLETE') return 'Prestation terminée';
+        if (code === 'COMPLETED') return 'Terminée';
+        if (code === 'CANCELLED' || code === 'CANCELED') return 'Annulée';
+        return '';
+    }
+
+    function inboxChoiceHeading(dossier) {
+        const title = String(dossier && dossier.title || '').trim();
+        if (title) return title;
+        const time = Date.parse(dossier && dossier.activityAt || '');
+        if (!Number.isFinite(time)) return '';
+        return new Intl.DateTimeFormat('fr-FR', { day: 'numeric', month: 'short', year: 'numeric' }).format(new Date(time));
+    }
+
     function paintInboxNewMark(row, on) {
         if (!row) return;
         let mark = row.querySelector('.lyann-inbox-new');
@@ -381,14 +399,109 @@
         dot.hidden = unreadCount < 1;
         if (unreadCount) dot.textContent = String(unreadCount);
         if (conversation.unread) paintInboxNewMark(row, true);
+        const dossierCount = (conversation.dossiers || []).filter((dossier) => dossier && dossier.requestId).length;
+        if (dossierCount > 1) {
+            const choice = document.createElement('div');
+            choice.className = 'lyann-inbox-context';
+            const count = document.createElement('span');
+            count.textContent = dossierCount + ' demandes';
+            choice.appendChild(count);
+            info.appendChild(choice);
+            row.setAttribute('aria-expanded', 'false');
+            row.setAttribute('aria-label', 'Choisir une demande avec ' + (conversation.name || 'ce membre'));
+        }
         row.append(avatarWrap, info, dot);
-        row.addEventListener('click', () => openConversation({
-            contactId: conversation.contactId || conversation.id,
-            name: conversation.name,
-            avatar: conversation.avatar,
-            requestId: conversation.requestId || null
-        }));
+        row.addEventListener('click', () => openInboxRow(row, conversation));
         return row;
+    }
+
+    function inboxViewerId() {
+        return window.CURRENT_USER_ID
+            || (window.LYANN_AUTH_STATE && window.LYANN_AUTH_STATE.getSnapshot && window.LYANN_AUTH_STATE.getSnapshot().userId)
+            || null;
+    }
+
+    function openInboxRow(row, conversation) {
+        const api = window.LYANN_CONVERSATION_RESUME;
+        const plan = api && typeof api.inboxOpenPlan === 'function'
+            ? api.inboxOpenPlan(conversation, inboxViewerId())
+            : {
+                action: 'thread',
+                payload: {
+                    contactId: conversation.contactId || conversation.id,
+                    name: conversation.name,
+                    avatar: conversation.avatar,
+                    conversationId: conversation.conversationId || null,
+                    requestId: null,
+                    invitationId: null,
+                    missionId: null
+                }
+            };
+        if (plan.action === 'choose') {
+            toggleInboxChoices(row, conversation, plan);
+            return;
+        }
+        if (plan.action === 'open' || plan.action === 'thread') openConversation(plan.payload || {});
+    }
+
+    function toggleInboxChoices(row, conversation, plan) {
+        const existing = row.nextElementSibling;
+        if (existing && existing.classList.contains('lyann-inbox-choices')) {
+            existing.remove();
+            row.setAttribute('aria-expanded', 'false');
+            return;
+        }
+        if (row.parentElement) {
+            row.parentElement.querySelectorAll('.lyann-inbox-choices').forEach((node) => node.remove());
+        }
+        const box = document.createElement('div');
+        box.className = 'lyann-inbox-choices';
+        box.setAttribute('role', 'group');
+        box.setAttribute('aria-label', 'Demandes avec ' + (conversation.name || 'ce membre'));
+        (plan.dossiers || []).forEach((dossier) => {
+            const button = document.createElement('button');
+            button.type = 'button';
+            button.className = 'lyann-inbox-choice';
+            const heading = inboxChoiceHeading(dossier);
+            if (heading) {
+                const title = document.createElement('span');
+                title.className = 'lyann-inbox-choice-title';
+                title.textContent = heading;
+                button.appendChild(title);
+            }
+            const details = [];
+            const quote = inboxQuoteLabel(dossier.quoteStatus);
+            if (quote) details.push('Devis · ' + quote);
+            const mission = inboxMissionLabel(dossier.missionStatus);
+            if (mission) details.push('Mission · ' + mission);
+            if (details.length) {
+                const meta = document.createElement('span');
+                meta.className = 'lyann-inbox-choice-meta';
+                meta.textContent = details.join(' · ');
+                button.appendChild(meta);
+            }
+            if (!heading && !details.length) button.textContent = 'Sans titre';
+            button.addEventListener('click', (event) => {
+                event.stopPropagation();
+                box.remove();
+                row.setAttribute('aria-expanded', 'false');
+                openConversation(dossier.payload || {});
+            });
+            box.appendChild(button);
+        });
+        const plain = document.createElement('button');
+        plain.type = 'button';
+        plain.className = 'lyann-inbox-choice is-plain';
+        plain.textContent = 'Fil sans dossier';
+        plain.addEventListener('click', (event) => {
+            event.stopPropagation();
+            box.remove();
+            row.setAttribute('aria-expanded', 'false');
+            openConversation(plan.thread || {});
+        });
+        box.appendChild(plain);
+        row.insertAdjacentElement('afterend', box);
+        row.setAttribute('aria-expanded', 'true');
     }
 
     function bumpInboxRow(row) {
