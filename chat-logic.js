@@ -1929,6 +1929,13 @@ window.handleAcceptQuote = async function(quoteId, sourceQuote) {
                     closeQuoteReview();
                     throw new Error(reviewGate.acceptBlock || 'Ce devis ne peut plus être accepté.');
                 }
+                if (knownVersion && String(knownVersion.status || '').toUpperCase() === 'ACCEPTED') {
+                    closeQuoteReview();
+                    if (window.lyannToast) window.lyannToast('Ce devis est déjà accepté.', 'success');
+                    else chatToast('Ce devis est déjà accepté.');
+                    await refreshOpenBusinessCards();
+                    return { alreadyAccepted: true };
+                }
                 if (knownVersion && knownVersion.status && String(knownVersion.status).toUpperCase() !== 'SENT') {
                     closeQuoteReview();
                     throw new Error('Ce devis ne peut plus être accepté.');
@@ -2009,6 +2016,13 @@ window.handleAcceptQuote = async function(quoteId, sourceQuote) {
         else closeQuoteReview();
         console.error("Erreur lors de l'acceptation du devis:", err);
         const message = String(err && err.message || '');
+        if (/statut actuel:\s*ACCEPTED|déjà accepté/i.test(message)) {
+            closeQuoteReview();
+            await refreshOpenBusinessCards();
+            if (window.lyannToast) window.lyannToast('Ce devis est déjà accepté.', 'success');
+            else chatToast('Ce devis est déjà accepté.');
+            return;
+        }
         const stale = /changé|version|Rechargez le devis|déjà été créée/i.test(message);
         const blocked = /ne peut plus être accepté|user_blocked|expiré|plus ouverte|mission existe déjà/i.test(message);
         const readable = message && message.length < 180 && !/PGRST|schema cache|function/i.test(message);
@@ -4516,7 +4530,8 @@ function paintChatPairButtons() {
     if (row.parentNode !== thread.parentNode || row.nextElementSibling !== insertTarget) {
         thread.parentNode.insertBefore(row, insertTarget);
     }
-    row.hidden = false;
+    const scopedQuote = collectThreadQuotes().find((quote) => quote && (quote.status === 'SENT' || quote.status === 'ACCEPTED' || quote.status === 'REJECTED'));
+    row.hidden = !!scopedQuote;
     const rate = row.querySelector('#chatPairRate');
     if (rate) rate.hidden = true;
 }
@@ -4525,6 +4540,15 @@ function pendingActionCopy(row, userId) {
     const dossier = row && row.dossier;
     const quote = row && row.quote;
     const title = (dossier && dossier.title) || (quote && (quote.request_title || quote.requestTitle)) || 'Mission';
+    if (row && row.actionId === 'missions') {
+        return {
+            title: 'Autres missions',
+            status: (dossier && dossier.statusLabel) || '',
+            context: 'Le suivi des autres dossiers est dans Missions.',
+            label: 'Ouvrir le suivi',
+            dealAction: 'missions'
+        };
+    }
     if (!row || row.actionId === 'propose' || !quote) {
         return {
             title,
@@ -4690,7 +4714,23 @@ function paintPendingActionBanner() {
     if (!bar) return;
     const contact = currentChatContact;
     const userId = typeof getMyId === 'function' ? getMyId() : null;
-    const pending = pendingDossierActions(contact, userId);
+    let pending = pendingDossierActions(contact, userId);
+    if (contact && contact.requestId) {
+        const requestId = String(contact.requestId);
+        const invitationId = contact.invitationId ? String(contact.invitationId) : '';
+        pending = pending.filter((row) => {
+            const dossier = row && row.dossier;
+            if (!dossier) return false;
+            if (String(dossier.requestId || '') !== requestId) return false;
+            if (invitationId && dossier.invitationId && String(dossier.invitationId) !== invitationId) return false;
+            return true;
+        });
+    } else if (pending.length > 1) {
+        pending = [{
+            dossier: { title: 'Missions en cours', requestId: '', invitationId: '', statusLabel: pending.length + ' dossiers' },
+            actionId: 'missions'
+        }];
+    }
     paintChatPairButtons();
     paintInlineReview();
     if (!pending.length) {
@@ -4759,6 +4799,12 @@ function paintPendingActionBanner() {
         action.addEventListener('click', (event) => {
             event.preventDefault();
             event.stopPropagation();
+            if (copy.dealAction === 'missions') {
+                if (window.LYANN_MISSION_SURFACES && typeof window.LYANN_MISSION_SURFACES.openPicker === 'function') {
+                    window.LYANN_MISSION_SURFACES.openPicker();
+                }
+                return;
+            }
             if (copy.dealAction === 'view' || copy.dealAction === 'done' || copy.dealAction === 'release' || copy.dealAction === 'pay' || copy.dealAction === 'accept' || copy.dealAction === 'decline') {
                 runBannerDealAction(action, row, copy);
                 return;
@@ -6061,6 +6107,7 @@ async function paintDealContextFromServer(contact, userId, token, scopeSnap) {
             paintDealRecaps(box, cached);
             if (typeof paintThreadBusinessBanner === 'function') paintThreadBusinessBanner();
             syncLiveDealActions(cached);
+            paintActiveDossierCard();
             return { applied: true, quotes: cached, fromCache: true };
         }
         if (scopedRequest || scoped.invitationId || scoped.missionId) {
@@ -6089,6 +6136,7 @@ async function paintDealContextFromServer(contact, userId, token, scopeSnap) {
             }
             if (typeof paintThreadBusinessBanner === 'function') paintThreadBusinessBanner();
             paintPendingActionBanner();
+            paintActiveDossierCard();
             return { applied: true, empty: true };
         }
     }
@@ -6134,7 +6182,137 @@ async function paintDealContextFromServer(contact, userId, token, scopeSnap) {
     paintDealRecaps(box, quotes);
     if (typeof paintThreadBusinessBanner === 'function') paintThreadBusinessBanner();
     syncLiveDealActions(quotes);
+    paintActiveDossierCard();
     return { applied: true, quotes };
+}
+
+function dossierHistoryLines(quote) {
+    const repo = window.LYANN_MESSAGING_REPOSITORY;
+    const userId = typeof getMyId === 'function' ? getMyId() : null;
+    const contactId = currentChatContact && currentChatContact.id;
+    const rows = repo && typeof repo.peekMessages === 'function' ? repo.peekMessages(userId, contactId) : [];
+    const ids = new Set([String(quote.id || '')]);
+    (quote.milestones || []).forEach((milestone) => { if (milestone && milestone.id) ids.add(String(milestone.id)); });
+    (quote.payments || []).forEach((payment) => { if (payment && payment.id) ids.add(String(payment.id)); });
+    const seen = new Set();
+    const lines = [];
+    (rows || []).forEach((row) => {
+        if (!row) return;
+        const entity = String(row.entityId || row.entity_id || '');
+        const type = row.messageType || row.type || '';
+        if (!entity || !ids.has(entity) || !type || type === 'text') return;
+        const id = String(row.id || type + ':' + entity);
+        if (seen.has(id)) return;
+        seen.add(id);
+        const text = String(row.text || row.content || '').replace(/\s+/g, ' ').trim();
+        if (!text) return;
+        lines.push(text);
+    });
+    return lines;
+}
+
+function paintActiveDossierCard() {
+    const thread = document.getElementById('chatMessagesContainer');
+    if (!thread) return;
+    const quote = collectThreadQuotes().find((item) => item && (item.status === 'ACCEPTED' || item.status === 'SENT' || item.status === 'REJECTED')) || null;
+    const existing = document.getElementById('chatActiveDossier');
+    if (!quote) {
+        if (existing) existing.remove();
+        paintChatPairButtons();
+        return;
+    }
+    const userId = typeof getMyId === 'function' ? getMyId() : null;
+    const payment = window.LYANN_QUOTE_PAYMENT;
+    const providerId = String(quote.provider_id || quote.helper_id || '');
+    const readiness = providerId && payoutReadinessByUser.has(providerId) ? payoutReadinessByUser.get(providerId) : 'active';
+    const view = payment && userId && typeof payment.missionCard === 'function'
+        ? payment.missionCard(quote, userId, readiness, { requestTitle: currentChatContact && currentChatContact.requestData && currentChatContact.requestData.title })
+        : null;
+    const card = existing || document.createElement('article');
+    card.id = 'chatActiveDossier';
+    card.className = 'chat-timeline-card chat-active-dossier';
+    card.dataset.quoteId = String(quote.id || '');
+    card.replaceChildren();
+    const title = document.createElement('div');
+    title.className = 'chat-timeline-title';
+    title.textContent = (view && view.status) || 'Dossier';
+    card.appendChild(title);
+    const body = document.createElement('div');
+    body.className = 'chat-timeline-body';
+    const amount = document.createElement('div');
+    amount.className = 'chat-timeline-amount';
+    amount.textContent = quote.total_amount != null ? (Number(quote.total_amount) + ' €') : '';
+    if (amount.textContent) body.appendChild(amount);
+    const policy = window.LYANN_FINANCE_POLICY_UI;
+    const forecast = policy && typeof policy.forecastQuoteCharges === 'function'
+        ? policy.forecastQuoteCharges(quote.milestones)
+        : null;
+    if (forecast && forecast.customerTotalCents) {
+        const fees = document.createElement('p');
+        fees.className = 'chat-timeline-meta';
+        const eurosLabel = (cents) => (Number(cents) / 100).toLocaleString('fr-FR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + ' €';
+        fees.textContent = 'Prestation ' + eurosLabel(forecast.serviceCents) + ' · Protection ' + eurosLabel(forecast.customerFeeCents) + ' · À payer ' + eurosLabel(forecast.customerTotalCents);
+        body.appendChild(fees);
+    }
+    (quote.milestones || []).forEach((milestone) => {
+        if (!milestone || milestone.status === 'CANCELLED') return;
+        const line = document.createElement('p');
+        line.className = 'chat-timeline-meta';
+        const paymentRow = (quote.payments || []).find((row) => row && String(row.milestone_id) === String(milestone.id) && ['SUCCEEDED', 'FAILED', 'CREATED', 'PROCESSING'].includes(String(row.payment_status || '').toUpperCase()));
+        const payState = paymentRow && String(paymentRow.payment_status).toUpperCase() === 'SUCCEEDED'
+            ? 'paiement sécurisé'
+            : (paymentRow && String(paymentRow.payment_status).toUpperCase() === 'FAILED' ? 'paiement refusé' : String(milestone.status || '').toLowerCase());
+        line.textContent = (milestone.title || 'Jalon') + ' · ' + (milestone.amount != null ? milestone.amount + ' € · ' : '') + payState;
+        body.appendChild(line);
+    });
+    if (view && view.context) {
+        const next = document.createElement('p');
+        next.className = 'chat-timeline-meta';
+        next.textContent = view.context;
+        body.appendChild(next);
+    }
+    card.appendChild(body);
+    const dossier = (currentChatContact && currentChatContact.dossiers || []).find((item) => item && item.requestId && quote.request_id && String(item.requestId) === String(quote.request_id)) || { requestId: quote.request_id, invitationId: quote.request_invitation_id };
+    const cardActions = [];
+    if (view && view.primaryAction) cardActions.push(view.primaryAction);
+    (view && view.secondaryActions || []).forEach((action) => { if (action && action.label) cardActions.push(action); });
+    cardActions.forEach((action) => {
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.className = action.tone === 'secondary' ? 'btn btn-outline chat-todo-action' : 'btn btn-primary chat-todo-action';
+        button.textContent = action.label;
+        button.addEventListener('click', (event) => {
+            event.preventDefault();
+            runBannerDealAction(button, { dossier, quote }, {
+                dealAction: action.id,
+                label: action.label,
+                milestoneId: action.milestoneId,
+                confirm: action.confirm,
+                confirmCopy: action.confirmCopy
+            });
+        });
+        card.appendChild(button);
+    });
+    const history = dossierHistoryLines(quote);
+    if (history.length) {
+        const details = document.createElement('details');
+        details.className = 'chat-dossier-history';
+        const summary = document.createElement('summary');
+        summary.textContent = 'Historique';
+        details.appendChild(summary);
+        history.forEach((text) => {
+            const line = document.createElement('p');
+            line.className = 'chat-timeline-meta';
+            line.textContent = text;
+            details.appendChild(line);
+        });
+        card.appendChild(details);
+    }
+    if (card.parentNode !== thread) thread.insertBefore(card, thread.firstChild);
+    paintChatPairButtons();
+    paintPendingActionBanner();
+    const bar = document.getElementById('chatPendingActionsBanner');
+    if (bar && currentChatContact && currentChatContact.requestId) bar.hidden = true;
 }
 
 async function refreshDealContext(reason) {
@@ -6283,6 +6461,9 @@ async function renderMessages(passedMessages = null, options = {}) {
             : new Set();
         if (isTimelineMessage(msg)) {
             const payment = window.LYANN_QUOTE_PAYMENT;
+            // One dossier card, rebuilt from the quote row, owns these events.
+            // The rows stay in the database and in the card history.
+            if (payment && typeof payment.isDealTimeline === 'function' && payment.isDealTimeline(timelineType)) return;
             const visibleNotice = payment && typeof payment.isVisibleDealNotice === 'function'
                 ? payment.isVisibleDealNotice(timelineType)
                 : timelineType === 'quote_declined';
@@ -9053,8 +9234,7 @@ function appendLiveChatMessage(row, options = {}) {
             if (belongs) ensureQuoteDeclinedNotice(quote, row);
             return belongs;
         }
-        if (!visibleNotice) return false;
-        if (!belongs) return false;
+        return false;
     }
     container.querySelector('.chat-empty-state')?.remove();
     if (!container.querySelector('.chat-date-separator')) {

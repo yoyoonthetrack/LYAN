@@ -12,7 +12,7 @@ const {
     optionARefundAmountCents,
     preTransferRefundExecutionEnabled
 } = require('../api/stripe-policy');
-const { missionCard } = require('../quote-payment-eligibility.js');
+const { missionCard, retainRefundView } = require('../quote-payment-eligibility.js');
 const { dossierActionIds } = require('../mission-dossier.js');
 
 const requester = 'requester-a';
@@ -145,13 +145,16 @@ test('provider consent after start makes the refund eligible, still not executed
 
 test('dossier CTAs follow option A without hiding report after a refusal', () => {
     const funded = quote();
-    assert.equal(missionCard(funded, requester, 'active').actions[0].id, 'refund');
-    assert.match(missionCard(funded, requester, 'active').actions[0].label, /8,00/);
-    assert.doesNotMatch(missionCard(funded, requester, 'active').actions[0].label, /9,49/);
-    assert.match(missionCard(funded, requester, 'active').actions[0].confirmCopy, /Montant de prestation concerné : 8,00/);
-    assert.match(missionCard(funded, requester, 'active').actions[0].confirmCopy, /conservés : 1,49/);
-    assert.match(missionCard(funded, requester, 'active').actions[0].confirmCopy, /Total payé : 9,49/);
-    assert.match(missionCard(funded, requester, 'active').actions[0].confirmCopy, /Aucun remboursement automatique/);
+    const waiting = missionCard(funded, requester, 'active');
+    assert.equal(waiting.status, 'En attente du professionnel');
+    assert.equal(waiting.actions.some((action) => action.id === 'refund'), false);
+    const refundCopy = retainRefundView(funded, funded.milestones[0]);
+    assert.match(refundCopy.label, /8,00/);
+    assert.doesNotMatch(refundCopy.label, /9,49/);
+    assert.match(refundCopy.confirmCopy, /Montant de prestation concerné : 8,00/);
+    assert.match(refundCopy.confirmCopy, /conservés : 1,49/);
+    assert.match(refundCopy.confirmCopy, /Total payé : 9,49/);
+    assert.match(refundCopy.confirmCopy, /Aucun remboursement automatique/);
     assert.equal(missionCard(funded, provider, 'active').actions[0].id, 'start');
 
     const started = quote({ milestones: [{ id: 'milestone-1', title: 'Prestation', status: 'IN_PROGRESS', amount: 8 }] });

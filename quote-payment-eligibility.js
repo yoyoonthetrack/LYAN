@@ -47,6 +47,48 @@
             && IN_FLIGHT_PAYMENT_STATUSES.has(String(payment.payment_status || '').toUpperCase()));
     }
 
+    function milestonePaymentFailed(quote, milestone) {
+        if (!milestone || milestoneSettled(quote, milestone) || milestonePaymentInFlight(quote, milestone)) return false;
+        return paymentsOf(quote).some((payment) => payment
+            && String(payment.milestone_id || '') === String(milestone.id)
+            && (String(payment.payment_status || '').toUpperCase() === 'FAILED'
+                || String(payment.payment_status || '').toUpperCase() === 'CANCELLED'));
+    }
+
+    function presentDealNotification(input) {
+        const type = String(input && input.type || '').toUpperCase();
+        const body = String(input && input.body || '');
+        if (type === 'MISSION_ACCEPTED' && /mission a été acceptée/i.test(body)) {
+            return {
+                label: 'Devis accepté',
+                title: 'Devis accepté',
+                body: 'Le devis est accepté. Le paiement reste à sécuriser avant le démarrage.'
+            };
+        }
+        if (type === 'QUOTE_RECEIVED' && /avenant a été accepté/i.test(body)) {
+            return {
+                label: 'Avenant accepté',
+                title: 'Avenant accepté',
+                body: 'L’avenant est accepté. Le montant du devis a changé.'
+            };
+        }
+        if (type === 'QUOTE_RECEIVED' && /devis a été mis à jour/i.test(body)) {
+            return {
+                label: 'Devis mis à jour',
+                title: 'Devis mis à jour',
+                body: 'Le devis a été mis à jour.'
+            };
+        }
+        if (type === 'QUOTE_RECEIVED' && /reçu une proposition/i.test(body)) {
+            return {
+                label: 'Nouveau devis',
+                title: 'Nouveau devis',
+                body: 'Vous avez reçu un devis.'
+            };
+        }
+        return null;
+    }
+
     function activeMilestones(quote) {
         return (quote && quote.milestones || []).filter((milestone) => milestone && milestone.status !== 'CANCELLED');
     }
@@ -361,11 +403,16 @@
                             actions.push({ id: 'pay', label: 'Finaliser le paiement', milestoneId: openMilestone.id });
                         }
                     } else {
-                        status = 'Paiement à sécuriser';
+                        const refused = milestones.some((milestone) => milestonePaymentFailed(quote, milestone));
+                        status = refused ? 'Paiement refusé' : 'Paiement à sécuriser';
                         actorToAct = 'requester';
-                        context = role === 'provider'
-                            ? 'En attente du paiement du demandeur.'
-                            : 'Vous pouvez maintenant sécuriser le paiement.';
+                        context = refused
+                            ? (role === 'requester'
+                                ? 'Le paiement n’est pas passé. Vous pouvez réessayer. Aucun second paiement n’est créé.'
+                                : 'Le paiement du demandeur n’est pas passé.')
+                            : (role === 'provider'
+                                ? 'En attente du paiement du demandeur.'
+                                : 'Vous pouvez maintenant sécuriser le paiement.');
                         if (opts.amendOk && role === 'provider') {
                             actions.push({ id: 'amend', label: 'Proposer un avenant', tone: 'secondary' });
                         }
@@ -390,7 +437,8 @@
                     } else if (cancelAsked) {
                         context = 'Le demandeur veut annuler. Accepter l’annulation ouvre le traitement manuel des fonds. Continuer garde la mission.';
                     } else if (!started && role === 'requester') {
-                        context = 'Paiement sécurisé. Le Lyanneur n’a pas encore commencé : vous pouvez demander une annulation. Le remboursement n’est pas immédiat.';
+                        status = 'En attente du professionnel';
+                        context = 'Le paiement est sécurisé. Le professionnel n’a pas encore commencé.';
                     } else if (!started) {
                         context = 'Le paiement est sécurisé. Touchez J’ai commencé quand vous démarrez : le demandeur ne pourra plus annuler seul.';
                     } else {
@@ -428,27 +476,17 @@
                             const idx = milestones.indexOf(milestone);
                             const total = milestones.length;
                             const stepPrefix = total > 1 ? 'Paiement ' + (idx + 1) + ' sur ' + total : 'Paiement';
-                            const payLabel = total > 1
-                                ? 'Sécuriser le ' + stepPrefix + ' (' + euros(milestone.amount) + ')'
-                                : 'Sécuriser le paiement';
+                            const retry = milestonePaymentFailed(quote, milestone);
+                            const payLabel = retry
+                                ? (total > 1 ? 'Réessayer le ' + stepPrefix.toLowerCase() : 'Réessayer le paiement')
+                                : (total > 1
+                                    ? 'Sécuriser le ' + stepPrefix + ' (' + euros(milestone.amount) + ')'
+                                    : 'Sécuriser le paiement');
                             actions.push({ id: 'pay', label: payLabel, milestoneId: milestone.id, stepLabel: stepPrefix });
                         }
                         if (step === 'prestation' && milestone.status === 'FUNDED') {
                             if (role === 'provider') {
                                 actions.push({ id: 'start', label: 'J’ai commencé', milestoneId: milestone.id });
-                            }
-                            if (role === 'requester') {
-                                const refundView = retainRefundView(quote, milestone);
-                                if (refundView) {
-                                    actions.push({
-                                        id: 'refund',
-                                        label: refundView.label,
-                                        milestoneId: milestone.id,
-                                        tone: 'secondary',
-                                        confirm: true,
-                                        confirmCopy: refundView.confirmCopy
-                                    });
-                                }
                             }
                         }
                         if (step === 'prestation' && milestone.status === 'IN_PROGRESS') {
@@ -496,10 +534,13 @@
                 if (firstAction) {
                     actorToAct = role;
                     if (firstAction.id === 'pay') {
-                        status = paymentInFlight ? 'Paiement en cours' : 'Paiement à sécuriser';
+                        const refused = milestones.some((milestone) => milestonePaymentFailed(quote, milestone));
+                        status = paymentInFlight ? 'Paiement en cours' : (refused ? 'Paiement refusé' : 'Paiement à sécuriser');
                         context = paymentInFlight
                             ? 'Finalisez le paiement sécurisé pour bloquer les fonds.'
-                            : 'Sécurisez le paiement du prochain paiement par étape.';
+                            : (refused
+                                ? 'Le paiement n’est pas passé. Vous pouvez réessayer. Aucun second paiement n’est créé.'
+                                : 'Sécurisez le paiement du prochain paiement par étape.');
                     } else if (firstAction.id === 'start') {
                         status = 'Paiement sécurisé';
                         context = 'Le paiement est sécurisé. Touchez J’ai commencé quand vous démarrez : le demandeur ne pourra plus se rembourser tout seul.';
@@ -879,6 +920,8 @@
         dealTypeOf,
         dealTypeLabel,
         milestonePaymentInFlight,
+        milestonePaymentFailed,
+        presentDealNotification,
         quoteNeedsViewerAction,
         quoteFingerprint,
         quoteTime,

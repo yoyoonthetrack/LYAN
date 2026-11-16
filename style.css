@@ -22090,3 +22090,8 @@ body #chatModal .lyann-inbox-title::after {
 @media (min-width: 992px) {
     body.lyann-messaging-open #chatModal .lyann-inbox-title { font-size: 2rem !important; }
 }
+
+.chat-active-dossier { margin: 8px 12px 12px; }
+.chat-active-dossier .chat-todo-action { margin-top: 10px; width: 100%; }
+.chat-dossier-history { margin-top: 10px; }
+.chat-dossier-history summary { cursor: pointer; font-weight: 600; }

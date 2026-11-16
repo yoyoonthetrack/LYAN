@@ -357,12 +357,16 @@ function renderNotificationsModal() {
                         <span>Les j’aime, commentaires, missions et devis apparaîtront ici.</span>
                     </div>
                 ` : notifs.map((n) => {
+                    const presented = window.LYANN_QUOTE_PAYMENT && typeof window.LYANN_QUOTE_PAYMENT.presentDealNotification === 'function'
+                        ? window.LYANN_QUOTE_PAYMENT.presentDealNotification(n)
+                        : null;
                     const kind = notificationKind(n.type);
                     const icon = kind?.icon || 'ph-bell';
                     const timeAgo = escapeNotificationText(formatRelativeTime(n.created_at));
                     const isUnread = !n.read;
-                    const title = escapeNotificationText(n.title || kind?.label || 'Notification');
-                    const body = escapeNotificationText(n.body || '');
+                    const title = escapeNotificationText((presented && presented.title) || n.title || kind?.label || 'Notification');
+                    const body = escapeNotificationText((presented && presented.body) || n.body || '');
+                    const kindLabel = (presented && presented.label) || (kind && kind.label) || '';
                     const cta = n.cta?.label ? escapeNotificationText(n.cta.label) : '';
                     const notifId = escapeNotificationText(n.id);
                     const entityType = escapeNotificationText(n.entity_type || '');
@@ -376,7 +380,7 @@ function renderNotificationsModal() {
                         <div class="notif-item-card${isUnread ? ' is-unread' : ''}" role="button" tabindex="0" data-notif-id="${notifId}" data-notif-type="${notifType}" data-entity-type="${entityType}" data-entity-id="${entityId}" data-request-id="${requestId}" data-invitation-id="${invitationId}" data-contact-id="${contactId}" data-grouped="${grouped}">
                             <span class="lyann-notif-icon" aria-hidden="true"><i class="ph ${icon}"></i></span>
                             <div class="lyann-notif-copy">
-                                ${kind ? `<span class="lyann-notif-kind">${escapeNotificationText(kind.label)}</span>` : ''}
+                                ${kindLabel ? `<span class="lyann-notif-kind">${escapeNotificationText(kindLabel)}</span>` : ''}
                                 <div class="lyann-notif-title-row">
                                     <strong>${title}</strong>
                                     <span>${timeAgo}</span>

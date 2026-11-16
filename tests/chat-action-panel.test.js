@@ -90,7 +90,7 @@ test('E3 matrix: demandeur × état → primary action', () => {
     const funded = quote();
     funded.milestones[0].status = 'FUNDED';
     const waitWork = missionCard(funded, requester, 'active');
-    assert.equal(waitWork.status, 'Paiement sécurisé');
+    assert.equal(waitWork.status, 'En attente du professionnel');
     assert.equal(waitWork.actorToAct, 'provider');
     assert.equal(waitWork.actions.length, 0);
 
