@@ -64,6 +64,24 @@ test('a reload restores the active dossier for the signed-in account', () => {
     assert.equal(resume.resumeTriggersPayment(access.payload), false);
 });
 
+test('leaving for another screen does not reopen the thread, a later reload in messages still can', () => {
+    const stored = storedDeal();
+    assert.equal(resume.resumePlan({
+        event: 'INITIAL_SESSION',
+        sessionUserId: me,
+        conversationOpen: false,
+        leftForNavigation: true,
+        stored: stored
+    }).reason, 'navigation');
+    assert.equal(resume.resumePlan({
+        event: 'INITIAL_SESSION',
+        sessionUserId: me,
+        conversationOpen: false,
+        leftForNavigation: false,
+        stored: stored
+    }).action, 'verify');
+});
+
 test('closing the thread leaves it restorable, and an already open thread is not opened again', () => {
     const stored = storedDeal();
     assert.equal(resume.resumePlan({

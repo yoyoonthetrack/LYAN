@@ -62,6 +62,7 @@
         if (!uuid(source.sessionUserId)) return { action: 'skip', reason: 'session' };
         if (source.conversationOpen) return { action: 'skip', reason: 'open' };
         if (source.alreadyAttempted) return { action: 'skip', reason: 'once' };
+        if (source.leftForNavigation) return { action: 'skip', reason: 'navigation' };
         const stored = source.stored;
         if (!stored || !uuid(stored.id) || text(stored.id) === text(stored.name)) {
             return { action: 'skip', reason: 'stored' };

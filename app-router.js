@@ -50,6 +50,17 @@
   // Full-screen Carte (Annonces) locks the document. It must never outlive the page, whatever
   // the way out: tab, back swipe or a restored page. Kept apart from releasePageScrollLock(),
   // which also runs on pageshow and would otherwise cancel a Carte that is legitimately open.
+  function syncShellTab(tabId) {
+    if (!tabId) return;
+    document.querySelectorAll('.mobile-bottom-nav .nav-tab').forEach((tab) => {
+      const selected = tab.id === tabId;
+      tab.classList.toggle('active', selected);
+      tab.setAttribute('aria-selected', selected ? 'true' : 'false');
+      if (selected) tab.setAttribute('aria-current', 'page');
+      else tab.removeAttribute('aria-current');
+    });
+  }
+
   function releaseMapMode() {
     document.body.classList.remove('explorer-annonces-map-view', 'explorer-map-category-sheet-open');
   }
@@ -74,6 +85,7 @@
     if (dest === lastHardNavTarget && now - lastHardNavAt < 450) return false;
     lastHardNavAt = now;
     lastHardNavTarget = dest;
+    try { sessionStorage.setItem('lyann_resume_hold', '1'); } catch (_) {}
     releasePageScrollLock();
     releaseMapMode();
     document.querySelectorAll('video').forEach((video) => {
@@ -319,11 +331,13 @@
     }
     // Capture-phase routing stops drawer click handlers — always close here.
     closeDrawer();
-    // Account / publish / help must not open under the menu or behind chat.
-    if (!['messages', 'support'].includes(name)) {
-      if (['account', 'activity', 'favorites', 'finances', 'settings', 'profile', 'publish', 'help', 'about', 'pricing', 'legal'].includes(name)) {
-        dismissMessagingChrome();
-      }
+    // Leaving Messages for another screen must close it now. A later page load
+    // must not treat that departure as a request to reopen the last thread.
+    if (name === 'messages' || name === 'support') {
+      try { sessionStorage.removeItem('lyann_resume_hold'); } catch (_) {}
+    } else if (['home', 'discover', 'bienvenue', 'lyanneurs', 'annonces', 'explorer', 'bokantaj', 'account', 'activity', 'favorites', 'finances', 'settings', 'profile', 'publish', 'help', 'about', 'pricing', 'legal', 'payment'].includes(name)) {
+      try { sessionStorage.setItem('lyann_resume_hold', '1'); } catch (_) {}
+      dismissMessagingChrome();
     }
     try {
       const action = name === 'messages' && payload.requestId ? 'requestHelp' : name;
@@ -371,9 +385,13 @@
   register('home', () => hardNavigate('discover.html'));
   register('bienvenue', () => hardNavigate('bienvenue.html'));
   function openExplorer(mode, payload = {}) {
+    const resolved = mode || payload.mode || 'lyanneurs';
+    const tabId = resolved === 'annonces' ? 'tab-annonces' : 'tab-lyanneurs';
     const onResults = /(?:^|\/)results(?:\.html)?\/?$/i.test(window.location.pathname || '');
     if (onResults && typeof window.LYANN_EXPLORER?.switchMode === 'function') {
-      window.LYANN_EXPLORER.switchMode(mode || payload.mode || 'lyanneurs');
+      try { sessionStorage.setItem('lyann_resume_hold', '1'); } catch (_) {}
+      window.LYANN_EXPLORER.switchMode(resolved);
+      syncShellTab(tabId);
       return true;
     }
     const params = new URLSearchParams();
@@ -382,6 +400,10 @@
     if (payload.query) params.set('query', payload.query);
     if (payload.category) params.set('category', payload.category);
     const suffix = params.toString();
+    if (onResults) {
+      try { sessionStorage.setItem('lyann_resume_hold', '1'); } catch (_) {}
+      syncShellTab(tabId);
+    }
     return hardNavigate(`results.html${suffix ? `?${suffix}` : ''}`);
   }
   register('discover', () => hardNavigate('discover.html'));

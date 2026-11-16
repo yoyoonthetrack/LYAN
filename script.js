@@ -9344,11 +9344,14 @@ safeDomReady(() => {
         if (!api) return;
         let stored = null;
         try { stored = JSON.parse(localStorage.getItem('lyann_last_active_contact') || 'null'); } catch (_) {}
+        let leftForNavigation = false;
+        try { leftForNavigation = sessionStorage.getItem('lyann_resume_hold') === '1'; } catch (_) {}
         const plan = api.resumePlan({
             event: event,
             sessionUserId: session && session.user && session.user.id,
             conversationOpen: document.body.classList.contains('chat-conversation-open'),
             alreadyAttempted: lyannResumeAttempted,
+            leftForNavigation: leftForNavigation,
             stored: stored
         });
         if (plan.action === 'clear') {

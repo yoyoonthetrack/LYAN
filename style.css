@@ -22124,6 +22124,61 @@ body #chatModal .lyann-inbox-title::after {
 }
 
 .chat-active-dossier { margin: 8px 12px 12px; }
+
+/* Long-press selects text only where the member can edit or copy it.
+   Navigation, buttons, menus, cards and labels stay still.
+   The callout stays available on fields so iOS can show copy and paste. */
+button,
+.btn,
+[role="tab"],
+[role="button"],
+.nav-tab,
+.mobile-bottom-nav,
+.navbar,
+.desktop-nav-link,
+.drawer-direct-link,
+.hamburger-drawer,
+.lyann-inbox-choice,
+.chat-contact-item,
+.chat-header-bar,
+.chat-msg-action-bar,
+.chat-msg-act-btn,
+.explorer-card,
+.explorer-profile-card,
+label:not(:has(input, textarea, select, [contenteditable="true"])),
+.explorer-title,
+.lyann-section-title,
+.chat-contact-name {
+    -webkit-user-select: none;
+    user-select: none;
+    -webkit-touch-callout: none;
+}
+input,
+textarea,
+select,
+[contenteditable="true"],
+.chat-input-field-mobile,
+#chatInputField,
+.chat-msg-text,
+.chat-msg-bubble,
+.chat-msg-card,
+.lyann-moment-card,
+.devis-card-bubble,
+#chatActiveDossier,
+.chat-active-dossier,
+.chat-msg-doc-name {
+    -webkit-user-select: text;
+    user-select: text;
+    -webkit-touch-callout: default;
+}
+.chat-msg-bubble button,
+.chat-msg-bubble .chat-msg-act-btn,
+.chat-active-dossier button,
+#chatActiveDossier button {
+    -webkit-user-select: none;
+    user-select: none;
+    -webkit-touch-callout: none;
+}
 .chat-active-dossier .chat-todo-action { margin-top: 10px; width: 100%; }
 .chat-dossier-history { margin-top: 10px; }
 .chat-dossier-history summary { cursor: pointer; font-weight: 600; }
