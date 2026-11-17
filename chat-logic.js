@@ -3037,6 +3037,18 @@ window.resolveChatMilestoneId = resolveChatMilestoneId;
 
 function notifyActionUnavailable(err) {
     const msg = (err && err.message) ? String(err.message) : 'Action indisponible.';
+    const host = document.getElementById('chatActiveDossier') || document.getElementById('chatMessagesContainer');
+    if (host) {
+        let node = document.getElementById('lyannActionError');
+        if (!node) {
+            node = document.createElement('p');
+            node.id = 'lyannActionError';
+            node.setAttribute('role', 'alert');
+            node.className = 'chat-timeline-meta';
+            host.appendChild(node);
+        }
+        node.textContent = msg;
+    }
     if (window.showToast) window.showToast(msg, 'error');
     else if (window.lyannAlert) window.lyannAlert(msg);
     else alert(msg);

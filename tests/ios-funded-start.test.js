@@ -64,6 +64,9 @@ test('start and completion refresh the session and do not create another payment
     assert.doesNotMatch(start, /getSession\(\)/);
     assert.doesNotMatch(done, /getSession\(\)/);
     assert.doesNotMatch(start, /create-milestone-intent|paymentIntents/);
+    assert.match(start, /start-work request/);
+    assert.doesNotMatch(start, /access_token/);
+    assert.match(chat, /lyannActionError/);
     assert.doesNotMatch(done, /create-milestone-intent|paymentIntents/);
     const route = server.slice(server.indexOf("app.post('/v1/milestones/start-work'"), server.indexOf("app.post('/v1/milestones/submit-completion'"));
     assert.match(route, /canDeclareWorkDone\(authUid, assignedHelperId\)/);

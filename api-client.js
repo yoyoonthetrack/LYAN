@@ -2729,6 +2729,7 @@ const LYANN_API_CLIENT = {
             return { error: { message: "Utilisateur non authentifié." } };
         }
         try {
+            console.warn('[LYANN] start-work request', milestoneId);
             const res = await lyannBackendFetch('/v1/milestones/start-work', {
                 method: 'POST',
                 headers: {
@@ -2738,6 +2739,7 @@ const LYANN_API_CLIENT = {
                 body: JSON.stringify({ milestone_id: milestoneId })
             });
             const data = await res.json();
+            console.warn('[LYANN] start-work response', res.status, data && data.error ? data.error : (data && data.status) || 'ok');
             if (!res.ok) {
                 return { error: { message: data.error || "Erreur lors du démarrage des travaux." } };
             }
