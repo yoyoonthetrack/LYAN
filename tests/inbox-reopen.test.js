@@ -257,6 +257,8 @@ test('the inbox click uses the plan and does not guess a request', () => {
     const ui = fs.readFileSync(path.join(__dirname, '..', 'messaging-ui.js'), 'utf8');
     const click = ui.slice(ui.indexOf('function openInboxRow'), ui.indexOf('function toggleInboxChoices'));
     assert.match(click, /inboxOpenPlan/);
+    assert.match(click, /persistedDossierPayload/);
+    assert.ok(click.indexOf('persistedDossierPayload') < click.indexOf('toggleInboxChoices'));
     assert.doesNotMatch(click, /requestId: conversation\.requestId/);
     assert.doesNotMatch(click, /create-milestone-intent|accept_request_quote|send_request_invitations|stripe/i);
     const choice = ui.slice(ui.indexOf('function toggleInboxChoices'), ui.indexOf('function bumpInboxRow'));

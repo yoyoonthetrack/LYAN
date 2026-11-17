@@ -673,53 +673,48 @@
     }
     const missionIds = [...new Set(quotes.map((quote) => quote.mission_id).filter(Boolean))];
     const missionStatus = new Map();
-    if (missionIds.length) {
-      const missionResult = await client.supabase.from('missions').select('id,status,related_request_id,request_invitation_id').in('id', missionIds);
-      if (!missionResult.error) {
-        (missionResult.data || []).forEach((mission) => missionStatus.set(mission.id, mission));
-      }
-    }
     const amendmentsByQuote = new Map();
-    if (quoteIds.length) {
-      const amendmentResult = await client.supabase
-        .from('quote_amendments')
-        .select('id, quote_id, status, description, total_amount, milestones, created_at')
-        .in('quote_id', quoteIds)
-        .eq('status', 'PROPOSED');
-      if (!amendmentResult.error) {
-        (amendmentResult.data || []).forEach((row) => {
-          if (!amendmentsByQuote.has(row.quote_id)) amendmentsByQuote.set(row.quote_id, []);
-          amendmentsByQuote.get(row.quote_id).push(row);
-        });
-      }
-    }
     const revisionsByQuote = new Map();
-    if (quoteIds.length) {
-      const revisionResult = await client.supabase
-        .from('quote_revisions')
-        .select('quote_id, version, description, total_amount, milestones, created_at')
-        .in('quote_id', quoteIds)
-        .order('version', { ascending: false });
-      if (!revisionResult.error) {
-        (revisionResult.data || []).forEach((revision) => {
-          if (!revisionsByQuote.has(revision.quote_id)) revisionsByQuote.set(revision.quote_id, []);
-          revisionsByQuote.get(revision.quote_id).push(revision);
-        });
-      }
-    }
     const paymentsByQuote = new Map();
-    if (quoteIds.length) {
-      const rich = 'id,quote_id,milestone_id,requester_id,provider_id,payment_status,transfer_status,stripe_transfer_id,service_amount_cents,customer_fee_cents,customer_total_cents,provider_fee_cents,provider_net_cents';
-      let paymentResult = await client.supabase.from('payments').select(rich).in('quote_id', quoteIds);
-      if (paymentResult.error) {
-        paymentResult = await client.supabase.from('payments').select('id,quote_id,milestone_id,payment_status').in('quote_id', quoteIds);
-      }
-      if (!paymentResult.error) {
-        (paymentResult.data || []).forEach((payment) => {
-          if (!paymentsByQuote.has(payment.quote_id)) paymentsByQuote.set(payment.quote_id, []);
-          paymentsByQuote.get(payment.quote_id).push(payment);
-        });
-      }
+    const rich = 'id,quote_id,milestone_id,requester_id,provider_id,payment_status,transfer_status,stripe_transfer_id,service_amount_cents,customer_fee_cents,customer_total_cents,provider_fee_cents,provider_net_cents';
+    const [missionResult, amendmentResult, revisionResult, paymentResult] = await Promise.all([
+      missionIds.length
+        ? client.supabase.from('missions').select('id,status,related_request_id,request_invitation_id').in('id', missionIds)
+        : Promise.resolve({ data: [], error: null }),
+      quoteIds.length
+        ? client.supabase.from('quote_amendments').select('id, quote_id, status, description, total_amount, milestones, created_at').in('quote_id', quoteIds).eq('status', 'PROPOSED')
+        : Promise.resolve({ data: [], error: null }),
+      quoteIds.length
+        ? client.supabase.from('quote_revisions').select('quote_id, version, description, total_amount, milestones, created_at').in('quote_id', quoteIds).order('version', { ascending: false })
+        : Promise.resolve({ data: [], error: null }),
+      quoteIds.length
+        ? client.supabase.from('payments').select(rich).in('quote_id', quoteIds)
+        : Promise.resolve({ data: [], error: null })
+    ]);
+    if (missionResult && !missionResult.error) {
+      (missionResult.data || []).forEach((mission) => missionStatus.set(mission.id, mission));
+    }
+    if (amendmentResult && !amendmentResult.error) {
+      (amendmentResult.data || []).forEach((row) => {
+        if (!amendmentsByQuote.has(row.quote_id)) amendmentsByQuote.set(row.quote_id, []);
+        amendmentsByQuote.get(row.quote_id).push(row);
+      });
+    }
+    if (revisionResult && !revisionResult.error) {
+      (revisionResult.data || []).forEach((revision) => {
+        if (!revisionsByQuote.has(revision.quote_id)) revisionsByQuote.set(revision.quote_id, []);
+        revisionsByQuote.get(revision.quote_id).push(revision);
+      });
+    }
+    let payments = paymentResult;
+    if (quoteIds.length && payments && payments.error) {
+      payments = await client.supabase.from('payments').select('id,quote_id,milestone_id,payment_status').in('quote_id', quoteIds);
+    }
+    if (payments && !payments.error) {
+      (payments.data || []).forEach((payment) => {
+        if (!paymentsByQuote.has(payment.quote_id)) paymentsByQuote.set(payment.quote_id, []);
+        paymentsByQuote.get(payment.quote_id).push(payment);
+      });
     }
     return quotes.map((quote) => {
       const currentVersion = Number(quote.version) || 1;

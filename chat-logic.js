@@ -1373,6 +1373,10 @@ function noteThreadTiming(phase, startedAt) {
     const timing = window.__LYANN_THREAD_TIMING || {};
     const origin = Number(startedAt) || Number(timing.openedAt) || performance.now();
     if (!timing.openedAt) timing.openedAt = origin;
+    if ((phase === 'card' || phase === 'amount' || phase === 'context') && timing[phase] != null) {
+        window.__LYANN_THREAD_TIMING = timing;
+        return;
+    }
     timing[phase] = Math.round(performance.now() - origin);
     window.__LYANN_THREAD_TIMING = timing;
     let note = document.getElementById('lyannPerfNote');

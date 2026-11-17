@@ -404,11 +404,22 @@
             const choice = document.createElement('div');
             choice.className = 'lyann-inbox-context';
             const count = document.createElement('span');
+            count.setAttribute('role', 'button');
+            count.setAttribute('tabindex', '0');
             count.textContent = dossierCount + ' demandes';
+            count.setAttribute('aria-label', 'Choisir une demande avec ' + (conversation.name || 'ce membre'));
+            count.addEventListener('click', (event) => {
+                event.stopPropagation();
+                const api = window.LYANN_CONVERSATION_RESUME;
+                const plan = api && typeof api.inboxOpenPlan === 'function'
+                    ? api.inboxOpenPlan(conversation, inboxViewerId())
+                    : null;
+                if (plan && plan.action === 'choose') toggleInboxChoices(row, conversation, plan);
+            });
             choice.appendChild(count);
             info.appendChild(choice);
             row.setAttribute('aria-expanded', 'false');
-            row.setAttribute('aria-label', 'Choisir une demande avec ' + (conversation.name || 'ce membre'));
+            row.setAttribute('aria-label', 'Ouvrir la conversation avec ' + (conversation.name || 'ce membre'));
         }
         row.append(avatarWrap, info, dot);
         row.addEventListener('click', () => openInboxRow(row, conversation));
@@ -419,6 +430,17 @@
         return window.CURRENT_USER_ID
             || (window.LYANN_AUTH_STATE && window.LYANN_AUTH_STATE.getSnapshot && window.LYANN_AUTH_STATE.getSnapshot().userId)
             || null;
+    }
+
+    function persistedDossierPayload(plan) {
+        if (!plan || plan.action !== 'choose' || !Array.isArray(plan.dossiers)) return null;
+        let stored = null;
+        try { stored = JSON.parse(localStorage.getItem('lyann_last_active_contact') || 'null'); } catch (_) { stored = null; }
+        if (!stored || !stored.id || !stored.requestId) return null;
+        const match = plan.dossiers.find((dossier) => dossier && dossier.payload
+            && String(dossier.payload.contactId || '') === String(stored.id)
+            && String(dossier.payload.requestId || '') === String(stored.requestId));
+        return match ? match.payload : null;
     }
 
     function openInboxRow(row, conversation) {
@@ -439,6 +461,11 @@
             };
         if (plan.action === 'wait') return;
         if (plan.action === 'choose') {
+            const resumed = persistedDossierPayload(plan);
+            if (resumed) {
+                openConversation(resumed);
+                return;
+            }
             toggleInboxChoices(row, conversation, plan);
             return;
         }
