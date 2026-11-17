@@ -1,4 +1,5 @@
 console.log("⚡ [BOOT 01] script.js loaded");
+if (typeof window.__lyannBoot === 'function') window.__lyannBoot('scripts');
 (function installLyannPageTransitions() {
     if (window.__lyannPageTransitions) return;
     window.__lyannPageTransitions = true;
@@ -9256,6 +9257,7 @@ safeDomReady(() => {
             localStorage.setItem('lyan_user_id', userId);
 
             const profileData = await loadAndApplyUserProfile(userId, session);
+            if (typeof window.__lyannBoot === 'function') window.__lyannBoot('profile');
             syncDrawerAuthState(true, profileData);
 
             if (isNativePlatform()) {
@@ -9406,16 +9408,18 @@ safeDomReady(() => {
             if (event === 'INITIAL_SESSION') {
                 console.log('[AUTH_REAL] INITIAL_SESSION processed. sessionPresent = ' + !!session);
                 authInitializationComplete = true;
+                if (typeof window.__lyannBoot === 'function') window.__lyannBoot('session');
                 if (session && session.user) {
                     window.CURRENT_USER_ID = session.user.id;
-                    await updateHeaderAuthState();
+                    const headerTask = updateHeaderAuthState();
                     if (window.LYANN_PUSH && typeof window.LYANN_PUSH.sync === 'function') {
                         window.LYANN_PUSH.sync();
                     }
                     const openedFromPush = window.LYANN_PUSH && typeof window.LYANN_PUSH.openPending === 'function'
                         ? window.LYANN_PUSH.openPending() === true
                         : false;
-                    if (!openedFromPush) await resumeSavedConversation(event, session);
+                    const resumeTask = openedFromPush ? Promise.resolve() : resumeSavedConversation(event, session);
+                    await Promise.all([headerTask, resumeTask]);
                 } else {
                     await updateHeaderAuthState();
                 }

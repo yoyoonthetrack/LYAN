@@ -145,6 +145,18 @@
     dismissMessagingChrome();
   }
 
+  // Profile and account sheets sit above the tab bar. A tab tap has to retire
+  // them, otherwise the destination opens underneath and the next tab misses.
+  function closeTabSheets() {
+    for (const id of ['publicMemberProfileModal', 'userAccountModal', 'quickProfileModal', 'profileDashboardModal', 'lyannDetailModal']) {
+      const modal = document.getElementById(id);
+      if (!modal) continue;
+      modal.classList.remove('active', 'lyann-surface-active');
+      modal.setAttribute('aria-hidden', 'true');
+    }
+    releasePageScrollLock();
+  }
+
   function openLoginPrompt() {
     closeDrawer();
     if (typeof window.openLoginModal === 'function') {
@@ -339,6 +351,7 @@
     // must not treat that departure as a request to reopen the last thread.
     if (name === 'messages' || name === 'support') {
       try { sessionStorage.removeItem('lyann_resume_hold'); } catch (_) {}
+      closeTabSheets();
     } else if (['home', 'discover', 'bienvenue', 'lyanneurs', 'annonces', 'explorer', 'bokantaj', 'account', 'activity', 'favorites', 'finances', 'settings', 'profile', 'publish', 'help', 'about', 'pricing', 'legal', 'payment'].includes(name)) {
       try { sessionStorage.setItem('lyann_resume_hold', '1'); } catch (_) {}
       dismissMessagingChrome();

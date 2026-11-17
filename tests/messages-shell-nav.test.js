@@ -10,6 +10,24 @@ const router = fs.readFileSync(path.join(root, 'app-router.js'), 'utf8');
 const resumeSource = fs.readFileSync(path.join(root, 'script.js'), 'utf8');
 const css = fs.readFileSync(path.join(root, 'style.css'), 'utf8');
 
+test('the tab bar is in the page before the heavy scripts and resume does not wait for the profile', () => {
+    for (const file of ['discover.html', 'results.html']) {
+        const html = fs.readFileSync(path.join(root, file), 'utf8');
+        const nav = html.indexOf('class="mobile-bottom-nav"');
+        const heavy = html.indexOf('payment-script.js');
+        assert.ok(nav > 0 && heavy > nav, file);
+        assert.match(html, /lyann_resume_hold/);
+        assert.match(html, /id="tab-annonces"/);
+        assert.match(html, /id="tab-profile"/);
+    }
+    const session = resumeSource.slice(
+        resumeSource.indexOf("if (event === 'INITIAL_SESSION')"),
+        resumeSource.indexOf("} else if (event === 'SIGNED_IN'")
+    );
+    assert.match(session, /Promise\.all\(\[headerTask, resumeTask\]\)/);
+    assert.ok(session.indexOf('resumeSavedConversation') < session.indexOf('Promise.all'));
+});
+
 test('leaving Messages for Annonces closes the screen and holds resume', () => {
     const leave = router.slice(router.indexOf('function go('), router.indexOf('const protectedControls'));
     assert.match(leave, /lyann_resume_hold/);

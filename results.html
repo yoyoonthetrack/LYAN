@@ -15,7 +15,7 @@
     <!-- Google Fonts -->
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Newsreader:opsz,wght@72,700&family=Outfit:wght@300;400;500;600;700;800;900&display=swap" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Newsreader:opsz,wght@72,700&family=Outfit:wght@300;400;500;600;700;800;900&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
     
     <!-- Phosphor Icons -->
     <link rel="stylesheet" href="lyann-palette-v31b.css?v=20261112d">
@@ -34,6 +34,43 @@
 
 </head>
 <body class="results-page" data-explorer-mode="lyanneurs">
+    <script>
+        (function () {
+            window.__LYANN_BOOT = window.__LYANN_BOOT || {};
+            window.__lyannBoot = function (phase) {
+                var boot = window.__LYANN_BOOT;
+                boot[phase] = Math.round(performance.now());
+                var note = document.getElementById('lyannBootNote');
+                if (!note && document.body) {
+                    note = document.createElement('div');
+                    note.id = 'lyannBootNote';
+                    note.setAttribute('role', 'status');
+                    note.style.cssText = 'position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)';
+                    document.body.appendChild(note);
+                }
+                if (!note) return;
+                var keys = ['html', 'nav', 'scripts', 'session', 'profile', 'interactive'];
+                note.textContent = 'lyann-boot ' + keys.filter(function (key) { return boot[key] != null; }).map(function (key) { return key + '=' + boot[key]; }).join(' ');
+            };
+            window.__lyannBoot('html');
+            try {
+                var cap = window.Capacitor;
+                var native = !!(cap && ((typeof cap.isNativePlatform === 'function' && cap.isNativePlatform()) || (typeof cap.getPlatform === 'function' && (cap.getPlatform() === 'ios' || cap.getPlatform() === 'android'))));
+                if (!native || document.querySelector('.mobile-bottom-nav')) return;
+                document.body.classList.add('is-native-app', 'has-member-nav');
+                document.body.insertAdjacentHTML('afterbegin', '<nav class="mobile-bottom-nav" role="tablist" aria-label="Navigation principale"><a class="nav-tab" id="tab-discover" href="discover.html" aria-label="Découvrir" onclick="try{sessionStorage.setItem(\'lyann_resume_hold\',\'1\')}catch(e){}"><i class="ph ph-house" aria-hidden="true"></i><span aria-hidden="true">Découvrir</span></a><a class="nav-tab" id="tab-lyanneurs" href="results.html?mode=lyanneurs" aria-label="Lyanneurs" onclick="try{sessionStorage.setItem(\'lyann_resume_hold\',\'1\')}catch(e){}"><i class="ph ph-users-three" aria-hidden="true"></i><span aria-hidden="true">Lyanneurs</span></a><a class="nav-tab" id="tab-annonces" href="results.html?mode=annonces" aria-label="Annonces" onclick="try{sessionStorage.setItem(\'lyann_resume_hold\',\'1\')}catch(e){}"><i class="ph ph-list" aria-hidden="true"></i><span aria-hidden="true">Annonces</span></a><a class="nav-tab" id="tab-messages" href="discover.html?action=messages" aria-label="Messages" onclick="try{sessionStorage.setItem(\'lyann_resume_hold\',\'1\')}catch(e){}"><i class="ph ph-chat-circle-dots" aria-hidden="true"></i><span aria-hidden="true">Messages</span></a><a class="nav-tab" id="tab-profile" href="discover.html?action=profile" aria-label="Profil" onclick="try{sessionStorage.setItem(\'lyann_resume_hold\',\'1\')}catch(e){}"><i class="ph ph-user" aria-hidden="true"></i><span aria-hidden="true">Profil</span></a></nav>');
+                var active = new URLSearchParams(location.search).get('mode') === 'annonces' ? 'tab-annonces' : 'tab-lyanneurs';
+                var current = document.getElementById(active);
+                if (current) {
+                    current.classList.add('active');
+                    current.setAttribute('aria-selected', 'true');
+                    current.setAttribute('aria-current', 'page');
+                }
+                window.__lyannBoot('nav');
+                window.__lyannBoot('interactive');
+            } catch (e) {}
+        })();
+    </script>
 
     <!-- ========== NAVIGATION ========== -->
     <nav class="navbar">

@@ -11331,6 +11331,16 @@ body.is-native-app #chatModal .modal-card {
 
 body.is-native-app.has-member-nav .mobile-bottom-nav {
     display: flex;
+    /* Above the profile and account sheets, below an open conversation. */
+    z-index: 2147483040;
+}
+
+body.is-native-app.has-member-nav.chat-conversation-open .mobile-bottom-nav,
+body.is-native-app.has-member-nav.lyann-messaging-open:has(#chatModal .chat-modal-layout.mobile-conversation-active) .mobile-bottom-nav,
+body.is-native-app.has-member-nav:has(#chatCheckoutOverlay[style*="display: flex"]) .mobile-bottom-nav,
+body.is-native-app.has-member-nav:has(#chatCheckoutOverlay[style*="display:flex"]) .mobile-bottom-nav {
+    visibility: hidden;
+    pointer-events: none;
 }
 
 body.is-native-app:not(.has-member-nav) {
