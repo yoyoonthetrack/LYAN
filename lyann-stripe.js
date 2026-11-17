@@ -257,8 +257,9 @@
 
     async function authorizedPaymentRequest(path, method, body) {
         const apiClient = global.LYANN_API_CLIENT;
-        const session = apiClient && typeof apiClient.getSession === 'function' ? await apiClient.getSession() : null;
-        const token = session?.data?.session?.access_token;
+        const token = apiClient && typeof apiClient.freshAccessToken === 'function'
+            ? await apiClient.freshAccessToken()
+            : '';
         if (!token) throw new Error('Connectez-vous pour payer.');
         const fetcher = typeof global.lyannBackendFetch === 'function' ? global.lyannBackendFetch : fetch;
         const response = await fetcher(path, {

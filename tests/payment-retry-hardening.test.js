@@ -260,6 +260,19 @@ test('no transfer leaves while Stripe reports the charge as disputed, refunded, 
     assert.ok(gate < transferHelper.indexOf('stripe.transfers.create'));
 });
 
+test('checkout refreshes an expired session before the payment bearer call', () => {
+    const client = fs.readFileSync('api-client.js', 'utf8');
+    const stripe = fs.readFileSync('lyann-stripe.js', 'utf8');
+    const token = client.slice(client.indexOf('async freshAccessToken'), client.indexOf('async getCurrentUser'));
+    assert.match(token, /refreshSession/);
+    assert.match(token, /expires_at/);
+    const intent = client.slice(client.indexOf('async createMilestonePaymentIntent'), client.indexOf('async createMilestonePaymentIntent') + 900);
+    assert.match(intent, /freshAccessToken/);
+    assert.doesNotMatch(intent, /getSession\(\)/);
+    const cards = stripe.slice(stripe.indexOf('async function authorizedPaymentRequest'), stripe.indexOf('function checkoutReturnUrl'));
+    assert.match(cards, /freshAccessToken/);
+});
+
 test('payment_intent.succeeded freezes a charge Stripe already reports as disputed', () => {
     const freeze = webhookSucceeded.indexOf('settledCharge.disputed === true');
     assert.ok(freeze > webhookSucceeded.indexOf("status: 'FUNDED'"));

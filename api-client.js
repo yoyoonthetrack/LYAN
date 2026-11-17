@@ -771,6 +771,18 @@ const LYANN_API_CLIENT = {
         return await this.supabase.auth.getSession();
     },
 
+    async freshAccessToken() {
+        if (!this.supabase) return '';
+        const current = await this.getSession();
+        const session = current?.data?.session;
+        const expiresAt = Number(session?.expires_at) || 0;
+        const stillValid = session?.access_token && expiresAt * 1000 > Date.now() + 60000;
+        if (stillValid) return session.access_token;
+        if (typeof this.supabase.auth.refreshSession !== 'function') return session?.access_token || '';
+        const refreshed = await this.supabase.auth.refreshSession();
+        return refreshed?.data?.session?.access_token || session?.access_token || '';
+    },
+
     async getCurrentUser() {
         if (!this.supabase) return null;
         const { data: { session } } = await this.supabase.auth.getSession();
@@ -2595,8 +2607,7 @@ const LYANN_API_CLIENT = {
     },
 
     async createMilestonePaymentIntent(milestoneId) {
-        const sessionRes = await this.getSession();
-        const token = sessionRes?.data?.session?.access_token;
+        const token = await this.freshAccessToken();
         if (!token) {
             return { error: { message: "Utilisateur non authentifié." } };
         }
