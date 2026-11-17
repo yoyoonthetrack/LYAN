@@ -76,6 +76,9 @@ test('start and completion refresh the session and do not create another payment
     assert.doesNotMatch(start, /access_token/);
     assert.match(chat, /lyannActionError/);
     assert.match(chat, /keptDossier/);
+    const probe = client.slice(client.indexOf('async proveRenewalFromSpoiledAccessToken'), client.indexOf('async proveRenewalFromSpoiledAccessToken') + 1200);
+    assert.match(probe, /nextAccessTokenOverride = 'spoiled-access-token'/);
+    assert.doesNotMatch(probe, /storage\.setItem/);
     assert.doesNotMatch(done, /create-milestone-intent|paymentIntents/);
     const route = server.slice(server.indexOf("app.post('/v1/milestones/start-work'"), server.indexOf("app.post('/v1/milestones/submit-completion'"));
     assert.match(route, /canDeclareWorkDone\(authUid, assignedHelperId\)/);
