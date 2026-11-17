@@ -33,7 +33,7 @@ test('a draft survives the login asked at publication', () => {
 });
 
 test('on iPhone the annonce list leads with the card and its contact action', () => {
-    assert.match(css, /body\.is-native-app \.explorer-page\[data-mode="annonces"\] \.results-v3-header \{\s*display: none;/);
+    assert.match(css, /body\.is-native-app main#explorer\[data-mode="annonces"\] \.results-v3-header \{\s*display: none !important;/);
     assert.match(css, /explorer-annonce-actions \{\s*flex-direction: column;/);
     const ui = fs.readFileSync(path.join(root, 'explorer-ui.js'), 'utf8');
     const card = ui.slice(ui.indexOf('function requestCard'), ui.indexOf('function formatDisplayName'));

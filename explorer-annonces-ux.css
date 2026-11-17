@@ -452,8 +452,8 @@ body.explorer-map-category-sheet-open .needs-map-canvas {
 
 /* iPhone : la liste commence par les annonces. Le bandeau photo et le second bouton
    de publication restent sur le web, où la hauteur d'écran les laisse au-dessus du pli. */
-body.is-native-app .explorer-page[data-mode="annonces"] .results-v3-header {
-    display: none;
+body.is-native-app main#explorer[data-mode="annonces"] .results-v3-header {
+    display: none !important;
 }
 body.is-native-app .explorer-page[data-mode="annonces"] .explorer-results-heading {
     display: none !important;
