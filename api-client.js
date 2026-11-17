@@ -771,16 +771,18 @@ const LYANN_API_CLIENT = {
         return await this.supabase.auth.getSession();
     },
 
-    async freshAccessToken() {
+    async freshAccessToken(force) {
         if (!this.supabase) return '';
         const current = await this.getSession();
         const session = current?.data?.session;
         const expiresAt = Number(session?.expires_at) || 0;
         const stillValid = session?.access_token && expiresAt * 1000 > Date.now() + 60000;
-        if (stillValid) return session.access_token;
-        if (typeof this.supabase.auth.refreshSession !== 'function') return session?.access_token || '';
+        if (!force && stillValid) return session.access_token;
+        if (typeof this.supabase.auth.refreshSession !== 'function') return force ? '' : (session?.access_token || '');
         const refreshed = await this.supabase.auth.refreshSession();
-        return refreshed?.data?.session?.access_token || session?.access_token || '';
+        const next = refreshed?.data?.session?.access_token || '';
+        if (!next) console.warn('[LYANN] session refresh empty', refreshed?.error?.message || 'no-session');
+        return next || (force ? '' : (session?.access_token || ''));
     },
 
     async getCurrentUser() {
@@ -2730,7 +2732,7 @@ const LYANN_API_CLIENT = {
         }
         try {
             console.warn('[LYANN] start-work request', milestoneId);
-            const res = await lyannBackendFetch('/v1/milestones/start-work', {
+            let res = await lyannBackendFetch('/v1/milestones/start-work', {
                 method: 'POST',
                 headers: {
                     'Content-Type': 'application/json',
@@ -2738,6 +2740,18 @@ const LYANN_API_CLIENT = {
                 },
                 body: JSON.stringify({ milestone_id: milestoneId })
             });
+            if (res.status === 401) {
+                const retried = await this.freshAccessToken(true);
+                if (!retried) return { error: { message: 'Reconnectez-vous pour continuer.' } };
+                res = await lyannBackendFetch('/v1/milestones/start-work', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'Authorization': `Bearer ${retried}`
+                    },
+                    body: JSON.stringify({ milestone_id: milestoneId })
+                });
+            }
             const data = await res.json();
             console.warn('[LYANN] start-work response', res.status, data && data.error ? data.error : (data && data.status) || 'ok');
             if (!res.ok) {
@@ -2755,7 +2769,7 @@ const LYANN_API_CLIENT = {
             return { error: { message: "Utilisateur non authentifié." } };
         }
         try {
-            const res = await lyannBackendFetch('/v1/milestones/submit-completion', {
+            let res = await lyannBackendFetch('/v1/milestones/submit-completion', {
                 method: 'POST',
                 headers: {
                     'Content-Type': 'application/json',
@@ -2767,6 +2781,22 @@ const LYANN_API_CLIENT = {
                     deliverables: deliverables
                 })
             });
+            if (res.status === 401) {
+                const retried = await this.freshAccessToken(true);
+                if (!retried) return { error: { message: 'Reconnectez-vous pour continuer.' } };
+                res = await lyannBackendFetch('/v1/milestones/submit-completion', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'Authorization': `Bearer ${retried}`
+                    },
+                    body: JSON.stringify({
+                        milestone_id: milestoneId,
+                        completion_comments: comments,
+                        deliverables: deliverables
+                    })
+                });
+            }
             const data = await res.json();
             if (!res.ok) {
                 return { error: { message: data.error || "Erreur lors de la déclaration de réalisation." } };

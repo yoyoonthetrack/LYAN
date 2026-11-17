@@ -60,6 +60,8 @@ test('start and completion refresh the session and do not create another payment
     const start = client.slice(client.indexOf('async startMilestoneWork'), client.indexOf('async submitMilestoneCompletion'));
     const done = client.slice(client.indexOf('async submitMilestoneCompletion'), client.indexOf('async submitMilestoneCompletion') + 1200);
     assert.match(start, /freshAccessToken\(\)/);
+    assert.match(start, /freshAccessToken\(true\)/);
+    assert.match(start, /res\.status === 401/);
     assert.match(done, /freshAccessToken\(\)/);
     assert.doesNotMatch(start, /getSession\(\)/);
     assert.doesNotMatch(done, /getSession\(\)/);
