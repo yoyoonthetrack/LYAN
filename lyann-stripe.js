@@ -331,7 +331,13 @@
                 setPaymentError(message);
                 return { error: { message }, data: payload };
             }
-            if (payload.amounts && typeof global.applyServerCheckoutAmounts === 'function') {
+            if (!payload.amounts || payload.amounts.customer_total_cents == null) {
+                setPayReady(false);
+                const message = 'Le montant confirmé par le serveur n’est pas encore disponible.';
+                setPaymentError(message);
+                return { error: { message }, data: payload };
+            }
+            if (typeof global.applyServerCheckoutAmounts === 'function') {
                 global.applyServerCheckoutAmounts(payload.amounts);
             }
             const stripeSdk = await getStripe();

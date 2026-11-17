@@ -2724,8 +2724,7 @@ const LYANN_API_CLIENT = {
     },
 
     async startMilestoneWork(milestoneId) {
-        const sessionRes = await this.getSession();
-        const token = sessionRes?.data?.session?.access_token;
+        const token = await this.freshAccessToken();
         if (!token) {
             return { error: { message: "Utilisateur non authentifié." } };
         }
@@ -2749,8 +2748,7 @@ const LYANN_API_CLIENT = {
     },
 
     async submitMilestoneCompletion(milestoneId, comments = '', deliverables = []) {
-        const sessionRes = await this.getSession();
-        const token = sessionRes?.data?.session?.access_token;
+        const token = await this.freshAccessToken();
         if (!token) {
             return { error: { message: "Utilisateur non authentifié." } };
         }

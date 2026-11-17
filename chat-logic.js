@@ -1466,7 +1466,7 @@ window.__LYANN_CHAT_CORE_OPEN = async function (name, avatar, contactId = name, 
         else if (!displayName || displayName === "Lyanneur" || isUUID(displayName)) displayName = "Membre LYANN";
     }
 
-    currentChatContact = { id: contactId, name: displayName, avatar: displayAvatar };
+    currentChatContact = { id: contactId, name: displayName, avatar: displayAvatar, dealContextReady: false };
     if (initialNeed && initialNeed.requestId && !openingDirect) {
         currentChatContact.requestId = initialNeed.requestId;
         if (initialNeed.invitationId) currentChatContact.invitationId = initialNeed.invitationId;
@@ -3627,13 +3627,22 @@ window.toggleMessageReaction = function(msgId, emoji) {
     notifyActionUnavailable({ message: 'Réaction indisponible : aucun champ de réaction n’existe sur les messages serveur.' });
 };
 
+function markDealContextReady(contact) {
+    if (!contact) return;
+    contact.dealContextReady = true;
+    if (currentChatContact && currentChatContact.id === contact.id) currentChatContact.dealContextReady = true;
+    const active = window.LYANN_ACTIVE_CHAT_CONTACT;
+    if (active && active.id === contact.id) active.dealContextReady = true;
+}
+
 function renderEmptyConversationState(container) {
     if (!container) return;
     const supportThread = isLyannSupportContact();
-    const title = supportThread ? 'Support LYANN' : 'Aucun message';
+    const waiting = currentChatContact && currentChatContact.dealContextReady !== true && !supportThread;
+    const title = supportThread ? 'Support LYANN' : (waiting ? 'Chargement du dossier' : 'Aucun message');
     const text = supportThread
         ? 'Écrivez-nous ici pour toute question ou aide sur l’application.'
-        : 'Écrivez le premier message.';
+        : (waiting ? 'Les actions de cette demande arrivent.' : 'Écrivez le premier message.');
     container.innerHTML = '';
     const empty = document.createElement('div');
     empty.className = 'chat-empty-state is-compact';
@@ -3653,8 +3662,10 @@ function clearCheckoutAmountPlaceholders() {
         const node = document.getElementById(id);
         if (!node) return;
         const text = node.textContent.trim();
-        if (text === '…' || text === 'Calcul…') node.textContent = '—';
+        if (!text || text === '…' || text === '—' || text === 'Calcul…') node.textContent = 'Calcul…';
     });
+    const payBtn = document.getElementById('btnConfirmCheckoutPay');
+    if (payBtn) payBtn.disabled = true;
 }
 
 function applyServerCheckoutAmounts(amounts) {
@@ -4602,7 +4613,8 @@ function paintChatPairButtons() {
         thread.parentNode.insertBefore(row, insertTarget);
     }
     const scopedQuote = collectThreadQuotes().find((quote) => quote && (quote.status === 'SENT' || quote.status === 'ACCEPTED' || quote.status === 'REJECTED'));
-    row.hidden = !!scopedQuote;
+    const dossierStillLoading = contact.dealContextReady !== true;
+    row.hidden = !!scopedQuote || dossierStillLoading;
     const rate = row.querySelector('#chatPairRate');
     if (rate) rate.hidden = true;
 }
@@ -6146,7 +6158,9 @@ async function paintDealContextFromServer(contact, userId, token, scopeSnap) {
         if (!currentChatContact || currentChatContact.id !== contactId) return { applied: false, stale: true };
         const errBox = document.getElementById('chatMessagesContainer');
         // E5.1: honest error state instead of a vanished panel or a stuck loader.
+        markDealContextReady(contact);
         if (errBox) paintDealRecaps(errBox, [], { panel: 'error' });
+        paintChatPairButtons();
         return { applied: true, error: true };
     }
     if (dealContextRefresh && !dealContextRefresh.shouldAccept(token, scopeSnap)) {
@@ -6157,6 +6171,7 @@ async function paintDealContextFromServer(contact, userId, token, scopeSnap) {
     }
     const box = document.getElementById('chatMessagesContainer');
     if (!box || !Array.isArray(quotes)) return { applied: false };
+    markDealContextReady(contact);
     if (quotes.ambiguous || (contact.missionAmbiguous && !scoped.requestId)) {
         paintDealRecaps(box, [], { panel: 'ambiguous' });
         if (typeof paintThreadBusinessBanner === 'function') paintThreadBusinessBanner();
@@ -6186,6 +6201,7 @@ async function paintDealContextFromServer(contact, userId, token, scopeSnap) {
             cached.push(quote);
         });
         if (cached.length) {
+            box.querySelector('.chat-empty-state')?.remove();
             paintDealRecaps(box, cached);
             if (typeof paintThreadBusinessBanner === 'function') paintThreadBusinessBanner();
             syncLiveDealActions(cached);
@@ -6261,6 +6277,12 @@ async function paintDealContextFromServer(contact, userId, token, scopeSnap) {
         if (next.status === 'REJECTED' || next.status === 'DECLINED') ensureQuoteDeclinedNotice(next);
     });
     // ActionPanel / missionCard only — payment phase from server quote fields (E3 + E4).
+    if (!quotes.length && !scoped.requestId && !scoped.invitationId && !scoped.missionId) {
+        const loading = box.querySelector('.chat-empty-state');
+        if (loading) renderEmptyConversationState(box);
+    } else {
+        box.querySelector('.chat-empty-state')?.remove();
+    }
     paintDealRecaps(box, quotes);
     if (typeof paintThreadBusinessBanner === 'function') paintThreadBusinessBanner();
     syncLiveDealActions(quotes);
@@ -6495,6 +6517,8 @@ async function renderMessages(passedMessages = null, options = {}) {
         .filter((node) => node && !node.dataset.messageId);
     pendingOptimistic.forEach((node) => node.remove());
     const hadActionPanel = !!container.querySelector('[data-action-panel]');
+    const sameThread = container.dataset.renderedContact === String(currentChatContact.id);
+    const keptScroll = sameThread && !threadIsNearBottom(container) ? container.scrollTop : null;
     container.innerHTML = '';
     delete container.dataset.dealRecapFp;
 
@@ -6795,7 +6819,9 @@ async function renderMessages(passedMessages = null, options = {}) {
     });
     paintInlineReview();
     armThreadHistory(Array.isArray(msgs) ? msgs.length : 0);
-    scrollThreadToBottom(container, false);
+    container.dataset.renderedContact = String(currentChatContact.id);
+    if (keptScroll != null) container.scrollTop = keptScroll;
+    else scrollThreadToBottom(container, false);
 }
 
 const threadHistory = { contactId: null, hasMore: false, loading: false };
