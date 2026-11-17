@@ -2639,9 +2639,16 @@ async function createProductionQuoteForContact(contactId, description, amount, m
         throw new Error('Proposition indisponible : aucun interlocuteur identifié.');
     }
     const opened = currentChatContact || window.LYANN_ACTIVE_CHAT_CONTACT || {};
-    const requestId = opened.requestId
-        || (opened.requestData && opened.requestData.id)
-        || (opened.threadRequest && (opened.threadRequest.requestId || (opened.threadRequest.request && opened.threadRequest.request.id)))
+    const pinned = document.getElementById('directPriceForm')?.dataset.offerRequestId || '';
+    const openedRequest = opened.requestData || (opened.threadRequest && opened.threadRequest.request) || null;
+    const publishedId = openedRequest && openedRequest.id && openedRequest.visibility !== 'DIRECT' && !openedRequest.target_user_id
+        ? openedRequest.id
+        : null;
+    const requestId = publishedId
+        || pinned
+        || opened.requestId
+        || (openedRequest && openedRequest.id)
+        || (opened.threadRequest && opened.threadRequest.requestId)
         || (window.LYANN_ACTIVE_CHAT_CONTACT && window.LYANN_ACTIVE_CHAT_CONTACT.requestId)
         || null;
     let activeInv = null;
@@ -4490,20 +4497,36 @@ function holdReviewKeyboard(card, editing) {
     if (card) card.classList.remove('is-editing');
 }
 
+function publishedRequestOnContact(contact) {
+    const data = contact && (contact.requestData || (contact.threadRequest && contact.threadRequest.request));
+    if (!data || !data.id || data.visibility === 'DIRECT' || data.target_user_id) return null;
+    return data;
+}
+
+function pinOfferRequest(requestId) {
+    const form = document.getElementById('directPriceForm');
+    if (!form) return;
+    form.dataset.offerRequestId = requestId ? String(requestId) : '';
+}
+
 async function beginAnytimeQuote() {
     const contact = currentChatContact;
     if (!contact || !contact.id) return;
     closeAllOverlays();
+    const published = publishedRequestOnContact(contact);
+    const keepOpened = published || (contact.requestId && !contact.direct);
     try {
-        if (window.LYANN_API_CLIENT && typeof window.LYANN_API_CLIENT.prepareDirectOffer === 'function') {
+        if (keepOpened) {
+            contact.requestId = (published && published.id) || contact.requestId;
+            contact.direct = false;
+            pinOfferRequest(contact.requestId);
+        } else if (window.LYANN_API_CLIENT && typeof window.LYANN_API_CLIENT.prepareDirectOffer === 'function') {
             const prepared = await window.LYANN_API_CLIENT.prepareDirectOffer(contact.id);
             if (prepared && prepared.invitation_id) {
                 contact.direct = true;
                 contact.requestId = prepared.request_id || null;
                 contact.invitationId = prepared.invitation_id;
-                if (contact.requestData && contact.requestData.requester_id) {
-                    contact.requestData = Object.assign({}, contact.requestData, { requester_id: null });
-                }
+                pinOfferRequest(contact.requestId);
             }
         }
     } catch (err) {
@@ -8053,6 +8076,7 @@ document.addEventListener('touchstart', (e) => {
     if (btnChooseDirectPrice) {
         btnChooseDirectPrice.addEventListener('click', () => {
             closeAllOverlays();
+            if (currentChatContact) pinOfferRequest(currentChatContact.requestId);
             if (chatDirectPriceForm) {
                 const sendButton = directOfferButton();
                 if (sendButton) {

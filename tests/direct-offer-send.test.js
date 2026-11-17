@@ -31,6 +31,12 @@ test('the annonce that was opened stays the one that receives the offer', () => 
     assert.match(apply, /if \(contact\.missionAmbiguous && !openedRequestId\)/);
     assert.match(apply, /String\(dossier\.requestId\) !== String\(openedRequestId\)/);
     const creator = chat.slice(chat.indexOf('async function createProductionQuoteForContact'), chat.indexOf('function invalidateActiveQuoteContext'));
-    assert.match(creator, /opened\.requestData && opened\.requestData\.id/);
+    assert.match(creator, /openedRequest && openedRequest\.id/);
+    assert.match(creator, /dataset\.offerRequestId/);
+    assert.match(creator, /publishedId/);
     assert.doesNotMatch(creator, /\(contact && contact\.requestId\)/);
+    const starter = chat.slice(chat.indexOf('async function beginAnytimeQuote'), chat.indexOf('function paintChatPairButtons'));
+    assert.match(starter, /publishedRequestOnContact/);
+    assert.match(starter, /contact\.direct = false/);
+    assert.match(starter, /keepOpened/);
 });
