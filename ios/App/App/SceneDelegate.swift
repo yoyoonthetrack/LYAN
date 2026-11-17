@@ -2,6 +2,7 @@ import AuthenticationServices
 import Capacitor
 import CryptoKit
 import UIKit
+import WebKit
 
 @objc(LyannAppleSignIn)
 public class LyannAppleSignIn: CAPPlugin, CAPBridgedPlugin, ASAuthorizationControllerDelegate, ASAuthorizationControllerPresentationContextProviding {
@@ -99,6 +100,15 @@ public class LyannAppleSignIn: CAPPlugin, CAPBridgedPlugin, ASAuthorizationContr
 class LyannBridgeViewController: CAPBridgeViewController {
     override open func capacitorDidLoad() {
         bridge?.registerPluginInstance(LyannAppleSignIn())
+        let capacitorUnixMs = LyannLaunchClock.now()
+        LyannLaunchClock.log("capacitor", capacitorUnixMs)
+        let source = """
+        window.__LYANN_NATIVE_CLOCK={process:\(LyannLaunchClock.processUnixMs),didFinish:\(LyannLaunchClock.didFinishUnixMs),scene:\(LyannLaunchClock.sceneUnixMs),capacitor:\(capacitorUnixMs)};
+        (function(){try{var row={path:location.pathname,t:Date.now()};var key='lyann_doc_trace';var list=[];try{list=JSON.parse(sessionStorage.getItem(key)||'[]')}catch(e){}list.push(row);sessionStorage.setItem(key,JSON.stringify(list.slice(-6)));}catch(e){}})();
+        """
+        webView?.configuration.userContentController.addUserScript(
+            WKUserScript(source: source, injectionTime: .atDocumentStart, forMainFrameOnly: true)
+        )
     }
 }
 
@@ -106,6 +116,8 @@ class SceneDelegate: UIResponder, UIWindowSceneDelegate {
     var window: UIWindow?
 
     func scene(_ scene: UIScene, willConnectTo session: UISceneSession, options connectionOptions: UIScene.ConnectionOptions) {
+        LyannLaunchClock.sceneUnixMs = LyannLaunchClock.now()
+        LyannLaunchClock.log("scene", LyannLaunchClock.sceneUnixMs)
         guard let windowScene = scene as? UIWindowScene else { return }
 
         window = UIWindow(windowScene: windowScene)

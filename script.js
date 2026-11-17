@@ -1,5 +1,9 @@
 console.log("⚡ [BOOT 01] script.js loaded");
 if (typeof window.__lyannBoot === 'function') window.__lyannBoot('scripts');
+function isLegacyHomePath(path) {
+    const value = String(path || '');
+    return value === '/' || value === '' || /(?:^|\/)index(?:\.html)?$/.test(value);
+}
 (function installLyannPageTransitions() {
     if (window.__lyannPageTransitions) return;
     window.__lyannPageTransitions = true;
@@ -6467,17 +6471,8 @@ safeDomReady(() => {
 
                 if (await window.LYANN_ROUTER?.resumeAuthIntent?.()) return;
 
-                if (isNativePlatform()) {
-                    const path = window.location.pathname;
-                    const isHome = path.endsWith('index.html') || path.endsWith('/') || (!path.includes('.html'));
-                    if (isHome && !window.LYANN_ROUTER?.hasAuthIntent?.()) {
-                        window.location.replace('feed.html');
-                    }
-                } else {
-                    const currentPath = window.location.pathname;
-                    if (!currentPath.includes('feed.html') && !currentPath.includes('results.html') && !currentPath.includes('payment-portal.html')) {
-                        window.location.href = 'feed.html';
-                    }
+                if (isLegacyHomePath(window.location.pathname) && !window.LYANN_ROUTER?.hasAuthIntent?.()) {
+                    window.location.replace('discover.html' + (window.location.search || '') + (window.location.hash || ''));
                 }
             } catch (err) {
                 console.error('[AUTH_TRACE] Login error:', err.message || err);
@@ -9274,13 +9269,13 @@ safeDomReady(() => {
 
             if (isNativePlatform()) {
                 const path = window.location.pathname;
-                const isHome = path.endsWith('index.html') || path.endsWith('/') || (!path.includes('.html'));
+                const isHome = isLegacyHomePath(path);
                 const hasDeepLink = window.location.search && /[?&](view|action|post_id|chat)=/.test(window.location.search);
                 if (typeof window.ensureDeterministicAppHeader === 'function') {
                     window.ensureDeterministicAppHeader();
                 }
                 if (isHome && !hasDeepLink && !window.LYANN_ROUTER?.hasAuthIntent?.()) {
-                    window.location.replace('feed.html');
+                    window.location.replace('discover.html' + (window.location.search || '') + (window.location.hash || ''));
                 }
             }
         } else {

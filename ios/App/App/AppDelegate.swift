@@ -1,5 +1,24 @@
 import UIKit
 import Capacitor
+import Darwin
+
+enum LyannLaunchClock {
+    static let processUnixMs: Int = {
+        var info = kinfo_proc()
+        var size = MemoryLayout<kinfo_proc>.stride
+        var mib = [CTL_KERN, KERN_PROC, KERN_PROC_PID, getpid()]
+        if sysctl(&mib, u_int(mib.count), &info, &size, nil, 0) == 0 {
+            return Int(info.kp_proc.p_starttime.tv_sec) * 1000 + Int(info.kp_proc.p_starttime.tv_usec) / 1000
+        }
+        return Int(Date().timeIntervalSince1970 * 1000)
+    }()
+    static var didFinishUnixMs = 0
+    static var sceneUnixMs = 0
+    static func now() -> Int { Int(Date().timeIntervalSince1970 * 1000) }
+    static func log(_ name: String, _ value: Int) {
+        print("LYANN-NATIVE \(name)=\(value) process=\(processUnixMs)")
+    }
+}
 
 @UIApplicationMain
 class AppDelegate: UIResponder, UIApplicationDelegate {
@@ -7,7 +26,8 @@ class AppDelegate: UIResponder, UIApplicationDelegate {
     var window: UIWindow?
 
     func application(_ application: UIApplication, didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]?) -> Bool {
-        // Override point for customization after application launch.
+        LyannLaunchClock.didFinishUnixMs = LyannLaunchClock.now()
+        LyannLaunchClock.log("didFinish", LyannLaunchClock.didFinishUnixMs)
         return true
     }
 

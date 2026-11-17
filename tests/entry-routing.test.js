@@ -41,6 +41,21 @@ assert.match(shell, /replace\('discover\.html'/);
 assert.match(shell, /isMarketingLanding[\s\S]*mountNativeGuestHome/);
 
 assert.match(index, /discover\.html/);
+assert.doesNotMatch(index, /feed\.html/);
+
+const script = fs.readFileSync('script.js', 'utf8');
+const callback = fs.readFileSync('auth-callback.html', 'utf8');
+const loginAt = script.indexOf('Post-login session verification');
+const login = script.slice(loginAt, script.indexOf('Login error', loginAt));
+const headerAt = script.indexOf('function updateHeaderAuthState');
+const header = script.slice(headerAt, script.indexOf('function syncDrawerAuthState', headerAt) > headerAt ? script.indexOf('window.syncDrawerAuthState', headerAt) : headerAt + 4000);
+assert.match(script, /function isLegacyHomePath/);
+assert.match(login, /discover\.html/);
+assert.doesNotMatch(login, /feed\.html/);
+assert.match(header, /discover\.html/);
+assert.doesNotMatch(header, /feed\.html/);
+assert.match(callback, /discover\.html/);
+assert.doesNotMatch(callback, /feed\.html/);
 assert.match(bienvenue, /Continuer sur le web/);
 assert.match(bienvenue, /href="discover\.html" class="btn btn-primary btn-lg lyann-home-web-btn"/);
 assert.match(bienvenue, /Bientôt sur App Store/);

@@ -72,7 +72,12 @@
                 }
                 if (!note) return;
                 var keys = ['html', 'nav', 'scripts', 'session', 'profile', 'interactive'];
-                note.textContent = 'lyann-boot ' + keys.filter(function (key) { return boot[key] != null; }).map(function (key) { return key + '=' + boot[key]; }).join(' ');
+                var clock = window.__LYANN_NATIVE_CLOCK || {};
+                var docs = '';
+                try { docs = sessionStorage.getItem('lyann_doc_trace') || ''; } catch (e) {}
+                note.textContent = 'lyann-boot ' + keys.filter(function (key) { return boot[key] != null; }).map(function (key) { return key + '=' + boot[key]; }).join(' ')
+                    + (clock.process ? ' process=' + clock.process + ' didFinish=' + clock.didFinish + ' scene=' + clock.scene + ' capacitor=' + clock.capacitor + ' htmlAt=' + Date.now() : '')
+                    + (docs ? ' docs=' + docs : '');
             };
             window.__lyannBoot('html');
             try {
