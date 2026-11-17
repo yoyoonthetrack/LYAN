@@ -26,6 +26,8 @@ test('the tab bar is in the page before the heavy scripts and resume does not wa
     );
     assert.match(session, /Promise\.all\(\[headerTask, resumeTask\]\)/);
     assert.ok(session.indexOf('resumeSavedConversation') < session.indexOf('Promise.all'));
+    assert.match(router, /__lyannProfileEpoch/);
+    assert.match(resumeSource, /epoch !== window\.__lyannProfileEpoch/);
 });
 
 test('leaving Messages for Annonces closes the screen and holds resume', () => {

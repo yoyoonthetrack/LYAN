@@ -1166,12 +1166,13 @@ safeDomReady(() => {
     }
     window.resetProfileModalScroll = resetProfileModalScroll;
 
-    async function openPublicMemberProfile(memberId, entryPoint) {
+    async function openPublicMemberProfile(memberId, entryPoint, epoch) {
         // 3.2C-2 : la fiche détaillée d'un membre demande un compte. Un visiteur voit l'invitation, la fiche n'est ni chargée ni rendue.
         if (window.LYANN_ROUTER?.requireAuthForInteraction) {
             const allowed = await window.LYANN_ROUTER.requireAuthForInteraction('publicProfile', { memberId: String(memberId || '') });
             if (allowed !== true) return;
         }
+        if (epoch != null && epoch !== window.__lyannProfileEpoch) return;
         const client = window.LYANN_API_CLIENT || window.apiClient;
         console.log('[PROFILE_ID_TRACE] openPublicMemberProfile memberId =', memberId);
 
@@ -1217,6 +1218,15 @@ safeDomReady(() => {
             throw error;
         }
 
+        if (epoch != null && epoch !== window.__lyannProfileEpoch) {
+            if (profileLoadingOverlay) profileLoadingOverlay.remove();
+            if (publicMemberProfileModal) {
+                publicMemberProfileModal.classList.remove('active', 'lyann-surface-active');
+                publicMemberProfileModal.setAttribute('aria-hidden', 'true');
+                publicMemberProfileModal.setAttribute('aria-busy', 'false');
+            }
+            return;
+        }
         if (profileLoadingOverlay) profileLoadingOverlay.remove();
         if (publicMemberProfileModal) publicMemberProfileModal.setAttribute('aria-busy', 'false');
         memberId = profileBundle.memberId;
@@ -1271,6 +1281,7 @@ safeDomReady(() => {
 
     window.openPublicMemberProfile = openPublicMemberProfile;
     window.openPublicProfileModal = async function(targetId, entryPoint) {
+        const epoch = (window.__lyannProfileEpoch = (window.__lyannProfileEpoch || 0) + 1);
         const client = window.LYANN_API_CLIENT || window.apiClient;
         let finalId = targetId;
         let sessionUserId = null;
@@ -1293,6 +1304,7 @@ safeDomReady(() => {
             finalId = sessionUserId;
         }
 
+        if (epoch !== window.__lyannProfileEpoch) return;
         if (!finalId) {
             console.warn('[PROFILE V2] openPublicProfileModal: No targetId or active Supabase session.');
             if (typeof window.openLoginModal === 'function') {
@@ -1301,7 +1313,7 @@ safeDomReady(() => {
             return;
         }
 
-        return await openPublicMemberProfile(finalId, entryPoint || 'openPublicProfileModal');
+        return await openPublicMemberProfile(finalId, entryPoint || 'openPublicProfileModal', epoch);
     };
     window.openProfileV2Modal = window.openPublicProfileModal;
 

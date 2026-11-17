@@ -347,14 +347,19 @@
     }
     // Capture-phase routing stops drawer click handlers — always close here.
     closeDrawer();
+    // A profile open awaits the session before showing the sheet. A tab chosen
+    // during that wait must win, otherwise the sheet covers the destination.
+    if (name !== 'profile') window.__lyannProfileEpoch = (window.__lyannProfileEpoch || 0) + 1;
     // Leaving Messages for another screen must close it now. A later page load
     // must not treat that departure as a request to reopen the last thread.
     if (name === 'messages' || name === 'support') {
       try { sessionStorage.removeItem('lyann_resume_hold'); } catch (_) {}
       closeTabSheets();
+      if (name === 'messages') syncShellTab('tab-messages');
     } else if (['home', 'discover', 'bienvenue', 'lyanneurs', 'annonces', 'explorer', 'bokantaj', 'account', 'activity', 'favorites', 'finances', 'settings', 'profile', 'publish', 'help', 'about', 'pricing', 'legal', 'payment'].includes(name)) {
       try { sessionStorage.setItem('lyann_resume_hold', '1'); } catch (_) {}
       dismissMessagingChrome();
+      if (name !== 'profile') closeTabSheets();
     }
     try {
       const action = name === 'messages' && payload.requestId ? 'requestHelp' : name;
@@ -486,6 +491,7 @@
     prepareForegroundSurface();
     if (knownLoggedOut()) return openLoginPrompt();
     if (typeof window.openPublicProfileModal === 'function') {
+      syncShellTab('tab-profile');
       window.openPublicProfileModal();
       return true;
     }
