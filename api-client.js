@@ -844,16 +844,32 @@ const LYANN_API_CLIENT = {
         if (origin !== 'https://staging.lyann.app' && origin !== 'https://staging-bokantaj.lyann.app') {
             return { error: { message: 'Indisponible.' }, status: 404 };
         }
-        const current = await this.getSession();
-        const session = current?.data?.session;
-        if (!session?.refresh_token) return { error: { message: SESSION_RENEWAL_ERROR }, status: 401 };
-        session.access_token = 'spoiled-access-token';
-        session.expires_at = Math.floor(Date.now() / 1000) + 3600;
-        const outcome = await this.authorizedBackendJson('/v1/me/helpdesk', {
-            method: 'GET',
-            headers: { Accept: 'application/json' }
-        }, { retryAuth: true, retryTransport: false });
-        if (outcome.status === 401) return { error: { message: SESSION_RENEWAL_ERROR }, status: 401 };
+        const auth = this.supabase && this.supabase.auth;
+        if (!auth || !auth.storage || !auth.storageKey) return { error: { message: SESSION_RENEWAL_ERROR }, status: 401 };
+        const raw = await auth.storage.getItem(auth.storageKey);
+        const parsed = typeof raw === 'string' ? JSON.parse(raw) : raw;
+        if (!parsed || !parsed.refresh_token) return { error: { message: SESSION_RENEWAL_ERROR }, status: 401 };
+        const original = typeof raw === 'string' ? raw : JSON.stringify(parsed);
+        const spoiled = Object.assign({}, parsed, {
+            access_token: 'spoiled-access-token',
+            expires_at: Math.floor(Date.now() / 1000) + 3600
+        });
+        await auth.storage.setItem(auth.storageKey, JSON.stringify(spoiled));
+        let outcome;
+        try {
+            outcome = await this.authorizedBackendJson('/v1/me/helpdesk', {
+                method: 'GET',
+                headers: { Accept: 'application/json' }
+            }, { retryAuth: true, retryTransport: false });
+        } catch (err) {
+            try { await auth.storage.setItem(auth.storageKey, original); } catch (_) {}
+            return { error: { message: err && err.message ? err.message : SESSION_RENEWAL_ERROR }, status: 0 };
+        }
+        if (!outcome || outcome.status === 401 || outcome.status === 0) {
+            try { await auth.storage.setItem(auth.storageKey, original); } catch (_) {}
+            return { error: { message: SESSION_RENEWAL_ERROR }, status: outcome && outcome.status || 401 };
+        }
+        console.warn('[LYANN] session-probe renewed', outcome.status);
         return { data: { renewed: true }, status: outcome.status || 200 };
     },
 

@@ -228,6 +228,6 @@ test('notification feed keeps one poll and still wakes E4 for a deal insert', ()
     const tail = chatSource.slice(chatSource.indexOf('function watchChatAuthForRealtime'));
     assert.equal(tail.split('setInterval(').length - 1, 2);
     assert.equal(tail.split('addEventListener(').length - 1, 7);
-    assert.equal(tail.split('addListener(').length - 1, 1);
+    assert.equal(tail.split('addListener(').length - 1, 2);
     assert.equal(notifSource.split('setInterval(').length - 1, 1);
 });

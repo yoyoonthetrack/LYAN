@@ -10330,6 +10330,39 @@ document.addEventListener('visibilitychange', () => {
 (function watchNativeAppForegroundForDealSync() {
     const app = window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.App;
     if (!app || typeof app.addListener !== 'function') return;
+    const paintSessionProbe = (text) => {
+        const host = document.getElementById('chatActiveDossier') || document.getElementById('chatMessagesContainer');
+        if (!host) return;
+        let node = document.getElementById('lyannSessionProbe');
+        if (!node) {
+            node = document.createElement('p');
+            node.id = 'lyannSessionProbe';
+            node.setAttribute('role', 'status');
+            node.className = 'chat-timeline-meta';
+            host.insertBefore(node, host.firstChild);
+        }
+        node.textContent = text;
+    };
+    app.addListener('appUrlOpen', (data) => {
+        const url = data && data.url ? String(data.url) : '';
+        if (url.indexOf('session-probe') === -1) return;
+        const client = window.LYANN_API_CLIENT;
+        if (!client || typeof client.proveRenewalFromSpoiledAccessToken !== 'function') {
+            paintSessionProbe('La session n’a pas pu être renouvelée. Reconnectez-vous pour continuer.');
+            return;
+        }
+        paintSessionProbe('Renouvellement de session…');
+        console.warn('[LYANN] session-probe started');
+        void client.proveRenewalFromSpoiledAccessToken().then((outcome) => {
+            const renewed = outcome && outcome.data && outcome.data.renewed;
+            paintSessionProbe(renewed
+                ? 'Session renouvelée.'
+                : ((outcome && outcome.error && outcome.error.message) || 'La session n’a pas pu être renouvelée. Reconnectez-vous pour continuer.'));
+        }).catch((err) => {
+            console.warn('[LYANN] session-probe failed', err && err.message ? err.message : 'error');
+            paintSessionProbe('La session n’a pas pu être renouvelée. Reconnectez-vous pour continuer.');
+        });
+    });
     app.addListener('appStateChange', (state) => {
         if (!state || !state.isActive) return;
         if (window.LYANN_API_CLIENT && typeof window.LYANN_API_CLIENT.freshAccessToken === 'function') {
