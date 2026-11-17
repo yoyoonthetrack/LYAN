@@ -466,6 +466,60 @@ function lyannBackendFetch(path, options) {
 window.getLyannBackendOrigin = getLyannBackendOrigin;
 window.getLyannSupabaseUrl = getLyannSupabaseUrl;
 window.lyannBackendFetch = lyannBackendFetch;
+
+let sessionRefreshFlight = null;
+
+function refreshSessionOnce(supabase) {
+    if (!supabase || typeof supabase.auth.refreshSession !== 'function') return Promise.resolve('');
+    if (!sessionRefreshFlight) {
+        sessionRefreshFlight = (async () => {
+            const refreshed = await supabase.auth.refreshSession();
+            const token = refreshed?.data?.session?.access_token || '';
+            if (!token) console.warn('[LYANN] session refresh empty', refreshed?.error?.message || 'no-session');
+            return token;
+        })().finally(() => { sessionRefreshFlight = null; });
+    }
+    return sessionRefreshFlight;
+}
+
+const SESSION_RENEWAL_ERROR = 'La session n’a pas pu être renouvelée. Reconnectez-vous pour continuer.';
+
+async function authorizedBackendResult(client, path, options, policy) {
+    const rules = policy || {};
+    const retryAuth = rules.retryAuth !== false;
+    const send = (token) => {
+        const headers = Object.assign({}, options && options.headers, { Authorization: 'Bearer ' + token });
+        return lyannBackendFetch(path, Object.assign({}, options, { headers }));
+    };
+    let token = await client.freshAccessToken(false);
+    if (!token) return { error: { message: SESSION_RENEWAL_ERROR }, status: 401, res: null };
+    let res;
+    try {
+        res = await send(token);
+    } catch (err) {
+        return { error: { message: err.message || 'Erreur de connexion serveur.' }, status: 0, res: null };
+    }
+    if (res.status === 401 && retryAuth) {
+        token = await client.freshAccessToken(true);
+        if (!token) return { error: { message: SESSION_RENEWAL_ERROR }, status: 401, res };
+        try {
+            res = await send(token);
+        } catch (err) {
+            return { error: { message: err.message || 'Erreur de connexion serveur.' }, status: 0, res: null };
+        }
+    }
+    let data = null;
+    try { data = await res.json(); } catch (_) { data = {}; }
+    if (!res.ok) {
+        return {
+            error: { message: (data && data.error) || SESSION_RENEWAL_ERROR, code: data && data.code },
+            status: res.status,
+            data,
+            res
+        };
+    }
+    return { data, status: res.status, res };
+}
 window.resolveLyannClientBinding = resolveLyannClientBinding;
 try {
     if (isCapacitorRuntime()) {
@@ -776,13 +830,31 @@ const LYANN_API_CLIENT = {
         const current = await this.getSession();
         const session = current?.data?.session;
         const expiresAt = Number(session?.expires_at) || 0;
-        const stillValid = session?.access_token && expiresAt * 1000 > Date.now() + 60000;
-        if (!force && stillValid) return session.access_token;
-        if (typeof this.supabase.auth.refreshSession !== 'function') return force ? '' : (session?.access_token || '');
-        const refreshed = await this.supabase.auth.refreshSession();
-        const next = refreshed?.data?.session?.access_token || '';
-        if (!next) console.warn('[LYANN] session refresh empty', refreshed?.error?.message || 'no-session');
-        return next || (force ? '' : (session?.access_token || ''));
+        const stillValid = !force && session?.access_token && expiresAt * 1000 > Date.now() + 60000;
+        if (stillValid) return session.access_token;
+        return await refreshSessionOnce(this.supabase);
+    },
+
+    async authorizedBackendJson(path, options, policy) {
+        return authorizedBackendResult(this, path, options, policy);
+    },
+
+    async proveRenewalFromSpoiledAccessToken() {
+        const origin = typeof getLyannBackendOrigin === 'function' ? getLyannBackendOrigin() : '';
+        if (origin !== 'https://staging.lyann.app' && origin !== 'https://staging-bokantaj.lyann.app') {
+            return { error: { message: 'Indisponible.' }, status: 404 };
+        }
+        const current = await this.getSession();
+        const session = current?.data?.session;
+        if (!session?.refresh_token) return { error: { message: SESSION_RENEWAL_ERROR }, status: 401 };
+        session.access_token = 'spoiled-access-token';
+        session.expires_at = Math.floor(Date.now() / 1000) + 3600;
+        const outcome = await this.authorizedBackendJson('/v1/me/helpdesk', {
+            method: 'GET',
+            headers: { Accept: 'application/json' }
+        }, { retryAuth: true, retryTransport: false });
+        if (outcome.status === 401) return { error: { message: SESSION_RENEWAL_ERROR }, status: 401 };
+        return { data: { renewed: true }, status: outcome.status || 200 };
     },
 
     async getCurrentUser() {
@@ -1298,18 +1370,14 @@ const LYANN_API_CLIENT = {
     },
 
     async memberHelpdeskRequest(path, options = {}) {
-        const sessionRes = await this.getSession();
-        const token = sessionRes?.data?.session?.access_token;
-        if (!token) return { ok: false, status: 401, json: async () => ({ success: false, error: 'Authentification requise.' }) };
-        return lyannBackendFetch(path, {
+        const outcome = await this.authorizedBackendJson(path, {
             method: options.method || 'GET',
-            headers: {
-                Accept: 'application/json',
-                'Content-Type': 'application/json',
-                Authorization: `Bearer ${token}`
-            },
+            headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
             body: options.body ? JSON.stringify(options.body) : undefined
-        });
+        }, { retryAuth: true, retryTransport: false });
+        const status = outcome.status || (outcome.error ? 401 : 200);
+        const payload = outcome.data || { success: false, error: outcome.error && outcome.error.message };
+        return { ok: status >= 200 && status < 300, status, json: async () => payload };
     },
 
     async listMyHelpdeskTickets() {
@@ -2291,16 +2359,12 @@ const LYANN_API_CLIENT = {
     },
 
     async serverRequest(endpoint, body = {}) {
-        const session = await this.getSession();
-        const token = session?.data?.session?.access_token;
-        return lyannBackendFetch(endpoint, {
+        const outcome = await this.authorizedBackendJson(endpoint, {
             method: 'POST',
-            headers: {
-                'Content-Type': 'application/json',
-                'Authorization': `Bearer ${token}`
-            },
+            headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify(body)
-        }).then(res => res.json());
+        }, { retryAuth: true, retryTransport: false });
+        return outcome.data || { error: outcome.error && outcome.error.message };
     },
 
     // --- MOCK BACKEND METHODS (Overrides for testing the AI Journey) ---
@@ -2609,104 +2673,47 @@ const LYANN_API_CLIENT = {
     },
 
     async createMilestonePaymentIntent(milestoneId) {
-        const token = await this.freshAccessToken();
-        if (!token) {
-            return { error: { message: "Utilisateur non authentifié." } };
-        }
-        try {
-            const res = await lyannBackendFetch('/v1/payments/create-milestone-intent', {
-                method: 'POST',
-                headers: {
-                    'Content-Type': 'application/json',
-                    'Authorization': `Bearer ${token}`,
-                    // E5: safe client retry key. The server keys Stripe per payment row and reuses an open intent.
-                    'Idempotency-Key': 'create-milestone-intent:' + String(milestoneId)
-                },
-                body: JSON.stringify({ milestone_id: milestoneId })
-            });
-            const data = await res.json();
-            if (!res.ok) {
-                return { error: { message: data.error || "Erreur lors de la création du paiement.", code: data.code } };
-            }
-            return { data };
-        } catch (err) {
-            return { error: { message: err.message || "Erreur de connexion au serveur de paiement." } };
-        }
+        const outcome = await this.authorizedBackendJson('/v1/payments/create-milestone-intent', {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+                // E5: safe client retry key. The server keys Stripe per payment row and reuses an open intent.
+                'Idempotency-Key': 'create-milestone-intent:' + String(milestoneId)
+            },
+            body: JSON.stringify({ milestone_id: milestoneId })
+        }, { retryAuth: true, retryTransport: false });
+        if (outcome.error) return { error: { message: outcome.error.message || "Erreur lors de la création du paiement.", code: outcome.error.code } };
+        return { data: outcome.data };
     },
 
     async refundUntransferredMilestone(milestoneId) {
-        const sessionRes = await this.getSession();
-        const token = sessionRes?.data?.session?.access_token;
-        if (!token) {
-            return { error: { message: "Utilisateur non authentifié." } };
-        }
-        try {
-            const res = await lyannBackendFetch('/v1/payments/refund-untransferred', {
-                method: 'POST',
-                headers: {
-                    'Content-Type': 'application/json',
-                    'Authorization': `Bearer ${token}`
-                },
-                body: JSON.stringify({ milestone_id: milestoneId })
-            });
-            const data = await res.json();
-            if (!res.ok) {
-                return { error: { message: data.error || "Remboursement impossible.", code: data.code } };
-            }
-            return { data };
-        } catch (err) {
-            return { error: { message: err.message || "Erreur de connexion serveur." } };
-        }
+        const outcome = await this.authorizedBackendJson('/v1/payments/refund-untransferred', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ milestone_id: milestoneId })
+        }, { retryAuth: true, retryTransport: false });
+        if (outcome.error) return { error: { message: outcome.error.message || "Remboursement impossible.", code: outcome.error.code } };
+        return { data: outcome.data };
     },
 
     async requestMilestoneCancel(milestoneId) {
-        const sessionRes = await this.getSession();
-        const token = sessionRes?.data?.session?.access_token;
-        if (!token) {
-            return { error: { message: "Utilisateur non authentifié." } };
-        }
-        try {
-            const res = await lyannBackendFetch('/v1/milestones/request-cancel', {
-                method: 'POST',
-                headers: {
-                    'Content-Type': 'application/json',
-                    'Authorization': `Bearer ${token}`
-                },
-                body: JSON.stringify({ milestone_id: milestoneId })
-            });
-            const data = await res.json();
-            if (!res.ok) {
-                return { error: { message: data.error || "Demande d’annulation impossible.", code: data.code } };
-            }
-            return { data };
-        } catch (err) {
-            return { error: { message: err.message || "Erreur de connexion serveur." } };
-        }
+        const outcome = await this.authorizedBackendJson('/v1/milestones/request-cancel', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ milestone_id: milestoneId })
+        }, { retryAuth: true, retryTransport: false });
+        if (outcome.error) return { error: { message: outcome.error.message || "Demande d’annulation impossible.", code: outcome.error.code } };
+        return { data: outcome.data };
     },
 
     async decideMilestoneCancel(milestoneId, accept) {
-        const sessionRes = await this.getSession();
-        const token = sessionRes?.data?.session?.access_token;
-        if (!token) {
-            return { error: { message: "Utilisateur non authentifié." } };
-        }
-        try {
-            const res = await lyannBackendFetch('/v1/milestones/decide-cancel', {
-                method: 'POST',
-                headers: {
-                    'Content-Type': 'application/json',
-                    'Authorization': `Bearer ${token}`
-                },
-                body: JSON.stringify({ milestone_id: milestoneId, accept: accept === true })
-            });
-            const data = await res.json();
-            if (!res.ok) {
-                return { error: { message: data.error || "Réponse d’annulation impossible.", code: data.code } };
-            }
-            return { data };
-        } catch (err) {
-            return { error: { message: err.message || "Erreur de connexion serveur." } };
-        }
+        const outcome = await this.authorizedBackendJson('/v1/milestones/decide-cancel', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ milestone_id: milestoneId, accept: accept === true })
+        }, { retryAuth: true, retryTransport: false });
+        if (outcome.error) return { error: { message: outcome.error.message || "Réponse d’annulation impossible.", code: outcome.error.code } };
+        return { data: outcome.data };
     },
 
     async requestHasEngagedMoney(requestId) {
@@ -2726,86 +2733,30 @@ const LYANN_API_CLIENT = {
     },
 
     async startMilestoneWork(milestoneId) {
-        const token = await this.freshAccessToken();
-        if (!token) {
-            return { error: { message: "Utilisateur non authentifié." } };
-        }
-        try {
-            console.warn('[LYANN] start-work request', milestoneId);
-            let res = await lyannBackendFetch('/v1/milestones/start-work', {
-                method: 'POST',
-                headers: {
-                    'Content-Type': 'application/json',
-                    'Authorization': `Bearer ${token}`
-                },
-                body: JSON.stringify({ milestone_id: milestoneId })
-            });
-            if (res.status === 401) {
-                const retried = await this.freshAccessToken(true);
-                if (!retried) return { error: { message: 'Reconnectez-vous pour continuer.' } };
-                res = await lyannBackendFetch('/v1/milestones/start-work', {
-                    method: 'POST',
-                    headers: {
-                        'Content-Type': 'application/json',
-                        'Authorization': `Bearer ${retried}`
-                    },
-                    body: JSON.stringify({ milestone_id: milestoneId })
-                });
-            }
-            const data = await res.json();
-            console.warn('[LYANN] start-work response', res.status, data && data.error ? data.error : (data && data.status) || 'ok');
-            if (!res.ok) {
-                return { error: { message: data.error || "Erreur lors du démarrage des travaux." } };
-            }
-            return { data };
-        } catch (err) {
-            return { error: { message: err.message || "Erreur de connexion serveur." } };
-        }
+        console.warn('[LYANN] start-work request', milestoneId);
+        const outcome = await this.authorizedBackendJson('/v1/milestones/start-work', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ milestone_id: milestoneId })
+        }, { retryAuth: true, retryTransport: false });
+        console.warn('[LYANN] start-work response', outcome.status, outcome.error ? outcome.error.message : (outcome.data && outcome.data.status) || 'ok');
+        if (outcome.error) return { error: { message: outcome.error.message || "Erreur lors du démarrage des travaux." } };
+        return { data: outcome.data };
     },
 
     async submitMilestoneCompletion(milestoneId, comments = '', deliverables = []) {
-        const token = await this.freshAccessToken();
-        if (!token) {
-            return { error: { message: "Utilisateur non authentifié." } };
-        }
-        try {
-            let res = await lyannBackendFetch('/v1/milestones/submit-completion', {
-                method: 'POST',
-                headers: {
-                    'Content-Type': 'application/json',
-                    'Authorization': `Bearer ${token}`
-                },
-                body: JSON.stringify({
-                    milestone_id: milestoneId,
-                    completion_comments: comments,
-                    deliverables: deliverables
-                })
-            });
-            if (res.status === 401) {
-                const retried = await this.freshAccessToken(true);
-                if (!retried) return { error: { message: 'Reconnectez-vous pour continuer.' } };
-                res = await lyannBackendFetch('/v1/milestones/submit-completion', {
-                    method: 'POST',
-                    headers: {
-                        'Content-Type': 'application/json',
-                        'Authorization': `Bearer ${retried}`
-                    },
-                    body: JSON.stringify({
-                        milestone_id: milestoneId,
-                        completion_comments: comments,
-                        deliverables: deliverables
-                    })
-                });
-            }
-            const data = await res.json();
-            if (!res.ok) {
-                return { error: { message: data.error || "Erreur lors de la déclaration de réalisation." } };
-            }
-            emitLyannClientEvent('lyann:deal-mutated', { rpc: 'submitMilestoneCompletion', milestoneId });
-            return { data };
-        } catch (err) {
-            return { error: { message: err.message || "Erreur de connexion serveur." } };
-        }
+        const outcome = await this.authorizedBackendJson('/v1/milestones/submit-completion', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+                milestone_id: milestoneId,
+                completion_comments: comments,
+                deliverables: deliverables
+            })
+        }, { retryAuth: true, retryTransport: false });
+        if (outcome.error) return { error: { message: outcome.error.message || "Erreur lors de la déclaration de réalisation." } };
+        emitLyannClientEvent('lyann:deal-mutated', { rpc: 'submitMilestoneCompletion', milestoneId });
+        return { data: outcome.data };
     },
 
     async getActiveQuoteForInvitation(invitationId) {
@@ -3467,20 +3418,16 @@ const LYANN_API_CLIENT = {
         const { data: { session } } = await this.supabase.auth.getSession();
         if (!session || !session.user) throw new Error("Utilisateur non connecté");
 
-        const response = await lyannBackendFetch('/v1/milestones/release-payment', {
+        const outcome = await this.authorizedBackendJson('/v1/milestones/release-payment', {
             method: 'POST',
-            headers: {
-                'Content-Type': 'application/json',
-                'Authorization': `Bearer ${session.access_token}`
-            },
+            headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({
                 milestone_id: milestoneId,
                 validation_comment: validationComment
             })
-        });
-
-        const resData = await response.json();
-        if (!response.ok || !resData || resData.success === false || resData.status !== 'RELEASED') {
+        }, { retryAuth: true, retryTransport: false });
+        const resData = outcome.data;
+        if (outcome.error || !resData || resData.success === false || resData.status !== 'RELEASED') {
             throw new Error((resData && (resData.error || resData.message)) || "Le versement n’a pas abouti. Les fonds restent en sécurité.");
         }
         emitLyannClientEvent('lyann:deal-mutated', { rpc: 'releaseMilestonePayment', milestoneId });
@@ -3492,20 +3439,14 @@ const LYANN_API_CLIENT = {
         const { data: { session } } = await this.supabase.auth.getSession();
         if (!session || !session.user) throw new Error("Utilisateur non connecté");
 
-        const response = await lyannBackendFetch('/v1/milestones/claim-transfer', {
+        const outcome = await this.authorizedBackendJson('/v1/milestones/claim-transfer', {
             method: 'POST',
-            headers: {
-                'Content-Type': 'application/json',
-                'Authorization': `Bearer ${session.access_token}`
-            },
-            body: JSON.stringify({
-                milestone_id: milestoneId
-            })
-        });
-
-        const resData = await response.json();
-        if (!response.ok) {
-            throw new Error(resData.error || "Erreur lors de la réclamation du versement");
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ milestone_id: milestoneId })
+        }, { retryAuth: true, retryTransport: false });
+        const resData = outcome.data || {};
+        if (outcome.error) {
+            throw new Error(outcome.error.message || "Erreur lors de la réclamation du versement");
         }
         return resData;
     },
@@ -3515,21 +3456,17 @@ const LYANN_API_CLIENT = {
         const { data: { session } } = await this.supabase.auth.getSession();
         if (!session || !session.user) throw new Error("Utilisateur non connecté");
 
-        const response = await lyannBackendFetch('/v1/milestones/raise-dispute', {
+        const outcome = await this.authorizedBackendJson('/v1/milestones/raise-dispute', {
             method: 'POST',
-            headers: {
-                'Content-Type': 'application/json',
-                'Authorization': `Bearer ${session.access_token}`
-            },
+            headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({
                 milestone_id: milestoneId,
                 reason: reason
             })
-        });
-
-        const resData = await response.json();
-        if (!response.ok) {
-            throw new Error(resData.error || "Erreur lors du signalement de litige");
+        }, { retryAuth: true, retryTransport: false });
+        const resData = outcome.data || {};
+        if (outcome.error) {
+            throw new Error(outcome.error.message || "Erreur lors du signalement de litige");
         }
         return resData;
     }

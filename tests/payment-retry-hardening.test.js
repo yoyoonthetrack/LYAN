@@ -263,14 +263,19 @@ test('no transfer leaves while Stripe reports the charge as disputed, refunded, 
 test('checkout refreshes an expired session before the payment bearer call', () => {
     const client = fs.readFileSync('api-client.js', 'utf8');
     const stripe = fs.readFileSync('lyann-stripe.js', 'utf8');
-    const token = client.slice(client.indexOf('async freshAccessToken'), client.indexOf('async getCurrentUser'));
-    assert.match(token, /refreshSession/);
+    const token = client.slice(client.indexOf('async freshAccessToken'), client.indexOf('async authorizedBackendJson'));
+    assert.match(token, /refreshSessionOnce/);
     assert.match(token, /expires_at/);
-    const intent = client.slice(client.indexOf('async createMilestonePaymentIntent'), client.indexOf('async createMilestonePaymentIntent') + 900);
-    assert.match(intent, /freshAccessToken/);
+    const flight = client.slice(client.indexOf('function refreshSessionOnce'), client.indexOf('async function authorizedBackendResult'));
+    assert.match(flight, /sessionRefreshFlight/);
+    const gate = client.slice(client.indexOf('async function authorizedBackendResult'), client.indexOf('async function authorizedBackendResult') + 1600);
+    assert.match(gate, /freshAccessToken\(true\)/);
+    const intent = client.slice(client.indexOf('async createMilestonePaymentIntent'), client.indexOf('async refundUntransferredMilestone'));
+    assert.match(intent, /authorizedBackendJson/);
+    assert.match(intent, /retryTransport: false/);
     assert.doesNotMatch(intent, /getSession\(\)/);
     const cards = stripe.slice(stripe.indexOf('async function authorizedPaymentRequest'), stripe.indexOf('function checkoutReturnUrl'));
-    assert.match(cards, /freshAccessToken/);
+    assert.match(cards, /authorizedBackendJson/);
 });
 
 test('payment_intent.succeeded freezes a charge Stripe already reports as disputed', () => {

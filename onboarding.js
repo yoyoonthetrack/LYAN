@@ -256,6 +256,24 @@ runOnDomReady(() => {
         window.__nativeOAuthListenerBound__ = true;
         try {
             window.Capacitor.Plugins.App.addListener('appUrlOpen', async (data) => {
+                if (data && data.url && data.url.indexOf('session-probe') !== -1 && window.LYANN_API_CLIENT && typeof window.LYANN_API_CLIENT.proveRenewalFromSpoiledAccessToken === 'function') {
+                    const outcome = await window.LYANN_API_CLIENT.proveRenewalFromSpoiledAccessToken();
+                    const host = document.getElementById('chatActiveDossier') || document.getElementById('chatMessagesContainer');
+                    if (host) {
+                        let node = document.getElementById('lyannSessionProbe');
+                        if (!node) {
+                            node = document.createElement('p');
+                            node.id = 'lyannSessionProbe';
+                            node.setAttribute('role', 'status');
+                            node.className = 'chat-timeline-meta';
+                            host.appendChild(node);
+                        }
+                        node.textContent = outcome && outcome.data && outcome.data.renewed
+                            ? 'Session renouvelée.'
+                            : ((outcome && outcome.error && outcome.error.message) || 'La session n’a pas pu être renouvelée. Reconnectez-vous pour continuer.');
+                    }
+                    return;
+                }
                 console.log('[NATIVE_OAUTH] appUrlOpen received URL:', data?.url);
                 if (data && data.url && window.LYANN_PAYOUT_ACCOUNT && typeof window.LYANN_PAYOUT_ACCOUNT.handleExternalReturn === 'function') {
                     const returned = await window.LYANN_PAYOUT_ACCOUNT.handleExternalReturn(data.url);

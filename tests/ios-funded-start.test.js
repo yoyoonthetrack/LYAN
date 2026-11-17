@@ -57,18 +57,25 @@ test('a FUNDED milestone offers start only to the assigned professional', () => 
 });
 
 test('start and completion refresh the session and do not create another payment', () => {
+    const shared = client.slice(client.indexOf('function refreshSessionOnce'), client.indexOf('function refreshSessionOnce') + 500);
+    const gate = client.slice(client.indexOf('async function authorizedBackendResult'), client.indexOf('async function authorizedBackendResult') + 1800);
+    assert.match(shared, /sessionRefreshFlight/);
+    assert.match(shared, /refreshSession\(\)/);
+    assert.match(gate, /res\.status === 401/);
+    assert.match(gate, /freshAccessToken\(true\)/);
     const start = client.slice(client.indexOf('async startMilestoneWork'), client.indexOf('async submitMilestoneCompletion'));
-    const done = client.slice(client.indexOf('async submitMilestoneCompletion'), client.indexOf('async submitMilestoneCompletion') + 1200);
-    assert.match(start, /freshAccessToken\(\)/);
-    assert.match(start, /freshAccessToken\(true\)/);
-    assert.match(start, /res\.status === 401/);
-    assert.match(done, /freshAccessToken\(\)/);
+    const done = client.slice(client.indexOf('async submitMilestoneCompletion'), client.indexOf('async submitMilestoneCompletion') + 900);
+    const release = client.slice(client.indexOf('async releaseMilestonePayment'), client.indexOf('async claimMilestoneTransfer'));
+    assert.match(start, /authorizedBackendJson\('\/v1\/milestones\/start-work'/);
+    assert.match(done, /authorizedBackendJson\('\/v1\/milestones\/submit-completion'/);
+    assert.match(release, /retryTransport: false/);
     assert.doesNotMatch(start, /getSession\(\)/);
     assert.doesNotMatch(done, /getSession\(\)/);
     assert.doesNotMatch(start, /create-milestone-intent|paymentIntents/);
     assert.match(start, /start-work request/);
     assert.doesNotMatch(start, /access_token/);
     assert.match(chat, /lyannActionError/);
+    assert.match(chat, /keptDossier/);
     assert.doesNotMatch(done, /create-milestone-intent|paymentIntents/);
     const route = server.slice(server.indexOf("app.post('/v1/milestones/start-work'"), server.indexOf("app.post('/v1/milestones/submit-completion'"));
     assert.match(route, /canDeclareWorkDone\(authUid, assignedHelperId\)/);

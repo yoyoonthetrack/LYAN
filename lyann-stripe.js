@@ -257,22 +257,16 @@
 
     async function authorizedPaymentRequest(path, method, body) {
         const apiClient = global.LYANN_API_CLIENT;
-        const token = apiClient && typeof apiClient.freshAccessToken === 'function'
-            ? await apiClient.freshAccessToken()
-            : '';
-        if (!token) throw new Error('Connectez-vous pour payer.');
-        const fetcher = typeof global.lyannBackendFetch === 'function' ? global.lyannBackendFetch : fetch;
-        const response = await fetcher(path, {
+        if (!apiClient || typeof apiClient.authorizedBackendJson !== 'function') {
+            throw new Error('Connectez-vous pour payer.');
+        }
+        const outcome = await apiClient.authorizedBackendJson(path, {
             method: method || 'POST',
-            headers: {
-                Authorization: 'Bearer ' + token,
-                'Content-Type': 'application/json'
-            },
+            headers: { 'Content-Type': 'application/json' },
             body: body ? JSON.stringify(body) : undefined
-        });
-        const data = await response.json().catch(() => ({}));
-        if (!response.ok) throw new Error(data.error || 'Cartes enregistrées indisponibles.');
-        return data;
+        }, { retryAuth: true, retryTransport: false });
+        if (outcome.error) throw new Error(outcome.error.message || 'Cartes enregistrées indisponibles.');
+        return outcome.data || {};
     }
 
     function checkoutReturnUrl() {

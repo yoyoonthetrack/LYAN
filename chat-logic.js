@@ -6333,6 +6333,7 @@ function paintActiveDossierCard() {
     const quote = collectThreadQuotes().find((item) => item && (item.status === 'ACCEPTED' || item.status === 'SENT' || item.status === 'REJECTED')) || null;
     const existing = document.getElementById('chatActiveDossier');
     if (!quote) {
+        if (existing && existing.childElementCount) return;
         if (existing) existing.remove();
         paintChatPairButtons();
         return;
@@ -6531,10 +6532,13 @@ async function renderMessages(passedMessages = null, options = {}) {
     const hadActionPanel = !!container.querySelector('[data-action-panel]');
     const sameThread = container.dataset.renderedContact === String(currentChatContact.id);
     const keptScroll = sameThread && !threadIsNearBottom(container) ? container.scrollTop : null;
+    const keptDossier = container.querySelector('#chatActiveDossier');
+    if (keptDossier) keptDossier.remove();
     container.innerHTML = '';
     delete container.dataset.dealRecapFp;
 
     if (!Array.isArray(msgs) || (msgs.length === 0 && realQuotes.length === 0)) {
+        if (keptDossier) container.insertBefore(keptDossier, container.firstChild);
         paintChatPairButtons();
         renderEmptyConversationState(container);
         armThreadHistory(0);
@@ -6832,6 +6836,7 @@ async function renderMessages(passedMessages = null, options = {}) {
     paintInlineReview();
     armThreadHistory(Array.isArray(msgs) ? msgs.length : 0);
     container.dataset.renderedContact = String(currentChatContact.id);
+    if (keptDossier && !container.querySelector('#chatActiveDossier')) container.insertBefore(keptDossier, container.firstChild);
     if (keptScroll != null) container.scrollTop = keptScroll;
     else scrollThreadToBottom(container, false);
 }
@@ -10327,6 +10332,9 @@ document.addEventListener('visibilitychange', () => {
     if (!app || typeof app.addListener !== 'function') return;
     app.addListener('appStateChange', (state) => {
         if (!state || !state.isActive) return;
+        if (window.LYANN_API_CLIENT && typeof window.LYANN_API_CLIENT.freshAccessToken === 'function') {
+            void window.LYANN_API_CLIENT.freshAccessToken(false);
+        }
         resumeChatRealtime('foreground');
     });
 })();
