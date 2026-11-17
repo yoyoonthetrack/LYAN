@@ -826,10 +826,12 @@ function dealContextScopeFromContact(contact) {
 
 function applyDossierToContact(contact, dossier, ambiguous) {
     if (!contact) return;
-    contact.missionAmbiguous = Boolean(ambiguous) || (!dossier && Array.isArray(contact.dossiers) && contact.dossiers.length > 1);
+    const openedRequestId = contact.requestId || null;
+    const several = Array.isArray(contact.dossiers) && contact.dossiers.length > 1;
+    contact.missionAmbiguous = Boolean(ambiguous) || (!dossier && several && !openedRequestId);
     contact.activeDossier = dossier || null;
     if (!dossier) {
-        if (contact.missionAmbiguous) {
+        if (contact.missionAmbiguous && !openedRequestId) {
             contact.requestId = null;
             contact.invitationId = null;
             contact.threadMission = null;
@@ -837,7 +839,10 @@ function applyDossierToContact(contact, dossier, ambiguous) {
         }
         return;
     }
-    contact.requestId = dossier.requestId || null;
+    if (openedRequestId && dossier.requestId && String(dossier.requestId) !== String(openedRequestId)) {
+        return;
+    }
+    contact.requestId = dossier.requestId || openedRequestId || null;
     contact.invitationId = dossier.invitationId || null;
     contact.missionId = dossier.missionId || null;
     contact.threadMission = dossier.mission && ['AGREED', 'IN_PROGRESS', 'WORK_MARKED_COMPLETE'].includes(String(dossier.mission.status || ''))
@@ -2633,7 +2638,9 @@ async function createProductionQuoteForContact(contactId, description, amount, m
     if (!myId || !contactId) {
         throw new Error('Proposition indisponible : aucun interlocuteur identifié.');
     }
-    const requestId = currentChatContact && currentChatContact.requestId;
+    const requestId = (currentChatContact && currentChatContact.requestId)
+        || (window.LYANN_ACTIVE_CHAT_CONTACT && window.LYANN_ACTIVE_CHAT_CONTACT.requestId)
+        || null;
     let activeInv = null;
     if (requestId) {
         if (typeof window.LYANN_API_CLIENT.getAcceptedInvitationForRequest !== 'function') {
@@ -8173,8 +8180,18 @@ document.addEventListener('touchstart', (e) => {
             try {
                 await createProductionQuoteForContact(contact.id, desc, amountCheck.amount);
             } catch (invErr) {
-                notifyQuoteUnavailable(invErr);
-                setDirectOfferStatus((invErr && invErr.message) ? String(invErr.message) : 'Proposition indisponible.', 'error');
+                const raw = invErr && invErr.message ? String(invErr.message) : '';
+                const already = raw.includes('devis actif');
+                const message = already
+                    ? 'Une offre est déjà en attente pour cette annonce.'
+                    : (raw || 'Proposition indisponible.');
+                notifyQuoteUnavailable(already ? Object.assign(invErr, { message: message }) : invErr);
+                setDirectOfferStatus(message, 'error');
+                if (already) {
+                    sent = true;
+                    closeAllOverlays();
+                    if (typeof refreshChatUI === 'function') await refreshOpenBusinessCards();
+                }
                 return;
             }
 
