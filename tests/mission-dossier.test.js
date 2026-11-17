@@ -83,6 +83,15 @@ test('6.26 selectActiveDossier never auto-picks among several dossiers', () => {
     assert.equal(picked.ok, true);
     assert.equal(picked.dossier.requestId, 'R2');
     assert.equal(picked.dossier.invitationId, 'inv-2');
+
+    const fromRequest = dossier.selectActiveDossier(dossiers, { requestId: 'R2', invitationId: 'inv-outside-page' });
+    assert.equal(fromRequest.ok, true);
+    assert.equal(fromRequest.dossier.requestId, 'R2');
+    assert.equal(fromRequest.dossier.invitationId, 'inv-2');
+
+    const mismatch = dossier.selectActiveDossier(dossiers, { requestId: 'R2', invitationId: 'inv-1' });
+    assert.equal(mismatch.ok, false);
+    assert.equal(mismatch.code, 'invitation_request_mismatch');
 });
 
 test('6.26 unique dossier may be selected without a hint', () => {

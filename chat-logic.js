@@ -2162,14 +2162,43 @@ function restoreQuoteReview() {
     return true;
 }
 
-window.openQuoteReview = function(quoteId) {
-    const quote = timelineQuotes.get(String(quoteId));
+function quoteWithRole(quote) {
+    if (!quote || !quote.id) return null;
+    if (!(quote.provider_id || quote.helper_id || quote.requester_id)) return null;
+    return quote;
+}
+
+window.openQuoteReview = async function(quoteOrId) {
+    const passed = quoteOrId && typeof quoteOrId === 'object' ? quoteOrId : null;
+    const quoteId = passed ? passed.id : quoteOrId;
+    let quote = quoteWithRole(timelineQuotes.get(String(quoteId || ''))) || quoteWithRole(passed);
     const payment = window.LYANN_QUOTE_PAYMENT;
-    const review = payment && typeof payment.quoteReview === 'function'
-        ? payment.quoteReview(quote, typeof getMyId === 'function' ? getMyId() : null)
+    const viewerId = () => (typeof getMyId === 'function' ? getMyId() : null);
+    let review = quote && payment && typeof payment.quoteReview === 'function'
+        ? payment.quoteReview(quote, viewerId())
         : null;
+    if (!review && quoteId && window.LYANN_API_CLIENT && window.LYANN_API_CLIENT.supabase) {
+        try {
+            const loaded = await window.LYANN_API_CLIENT.supabase.from('quotes').select('*').eq('id', quoteId).maybeSingle();
+            if (loaded && loaded.data && loaded.data.id) {
+                quote = Object.assign({}, quote || {}, loaded.data);
+                timelineQuotes.set(String(loaded.data.id), quote);
+                review = payment && typeof payment.quoteReview === 'function'
+                    ? payment.quoteReview(quote, viewerId())
+                    : null;
+            }
+        } catch (_) {}
+    }
+    const openedRequest = currentChatContact && currentChatContact.requestId;
+    if (review && openedRequest && quote && quote.request_id && String(quote.request_id) !== String(openedRequest)) {
+        if (window.lyannAlert) window.lyannAlert('Ce devis ne correspond pas à la demande ouverte.');
+        return;
+    }
     if (!review) {
-        if (window.lyannAlert) window.lyannAlert('Ce devis ne peut pas être ouvert.');
+        const block = quote && payment && typeof payment.quoteAcceptBlock === 'function'
+            ? payment.quoteAcceptBlock(quote, viewerId())
+            : '';
+        if (window.lyannAlert) window.lyannAlert(block || 'Ce devis ne peut pas être ouvert.');
         return;
     }
     closeQuoteReview();
@@ -4642,7 +4671,7 @@ function runBannerDealAction(button, row, copy) {
         Promise.resolve(work()).finally(finish);
     };
     if (actionId === 'view') {
-        if (typeof window.openQuoteReview === 'function') window.openQuoteReview(quote.id);
+        if (typeof window.openQuoteReview === 'function') window.openQuoteReview(quote);
         return;
     }
     if (actionId === 'accept') {
@@ -5117,7 +5146,7 @@ function bindMissionAction(parent, quote, action) {
         if ((action.id === 'accept' || action.id === 'decline') && quoteActionLocks.has(String(quote.id))) return;
 
         if (action.id === 'view') {
-            if (typeof window.openQuoteReview === 'function') window.openQuoteReview(quote.id);
+            if (typeof window.openQuoteReview === 'function') window.openQuoteReview(quote);
             return;
         }
         if (action.id === 'accept') {
@@ -5739,7 +5768,7 @@ function appendReceivedQuoteAction(card, quote) {
     button.dataset.dealAction = 'view';
     button.textContent = 'Voir le devis';
     button.addEventListener('click', () => {
-        if (typeof window.openQuoteReview === 'function') window.openQuoteReview(quote.id);
+        if (typeof window.openQuoteReview === 'function') window.openQuoteReview(quote);
     });
     actions.appendChild(button);
     card.appendChild(actions);
@@ -6132,6 +6161,17 @@ async function paintDealContextFromServer(contact, userId, token, scopeSnap) {
         paintDealRecaps(box, [], { panel: 'ambiguous' });
         if (typeof paintThreadBusinessBanner === 'function') paintThreadBusinessBanner();
         return { applied: true, ambiguous: true };
+    }
+    if (!quotes.length && scoped.requestId && contact && Array.isArray(contact.dossiers)) {
+        const opened = contact.dossiers.find((row) => row && String(row.requestId || '') === String(scoped.requestId));
+        const fromDossier = opened && Array.isArray(opened.quotes)
+            ? opened.quotes.filter((quote) => {
+                if (!quote || !quote.id) return false;
+                const quoteRequest = String(quote.request_id || quote.requestId || '');
+                return !quoteRequest || quoteRequest === String(scoped.requestId);
+            })
+            : [];
+        if (fromDossier.length) quotes = fromDossier;
     }
     if (!quotes.length) {
         // E5.1: an empty server list must not wipe a just-rebuilt panel while the

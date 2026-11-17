@@ -327,7 +327,8 @@ test('a received quote is opened before it can be signed', () => {
     const source = fs.readFileSync(path.join(__dirname, '../chat-logic.js'), 'utf8');
     const viewHandler = source.slice(source.indexOf("if (action.id === 'view')"), source.indexOf("if (action.id === 'accept')"));
     assert.equal(viewHandler.includes('handleAcceptQuote'), false);
-    assert.match(source, /window\.openQuoteReview = function/);
+    assert.match(source, /window\.openQuoteReview = async function/);
+    assert.match(source, /openQuoteReview\(quote\)/);
     assert.match(source, /Signer et accepter le devis/);
 });
 

@@ -379,6 +379,11 @@
                 const matched = byInv.filter((row) => str(row.requestId) === requestId);
                 if (matched.length === 1) return { ok: true, ambiguous: false, dossier: matched[0] };
                 if (matched.length > 1) return { ok: false, ambiguous: true, dossier: null, code: 'ambiguous_invitation' };
+                if (!byInv.length) {
+                    const byReq = list.filter((row) => str(row.requestId) === requestId);
+                    if (byReq.length === 1) return { ok: true, ambiguous: false, dossier: byReq[0], code: 'request_without_listed_invitation' };
+                    if (byReq.length > 1) return { ok: false, ambiguous: true, dossier: null, code: 'ambiguous_request' };
+                }
                 return { ok: false, ambiguous: false, dossier: null, code: 'invitation_request_mismatch' };
             }
             if (byInv.length === 1) return { ok: true, ambiguous: false, dossier: byInv[0] };

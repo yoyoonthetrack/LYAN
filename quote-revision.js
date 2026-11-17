@@ -433,6 +433,8 @@
         if (invitationId) {
             const invitation = invitations.find((row) => String(row.id) === invitationId) || null;
             if (!invitation) {
+                // The opened annonce is explicit. A truncated invitation page must not hide its quote.
+                if (requestId) return fromRequest(requestId, 'request_without_listed_invitation');
                 return pack('invitation_missing', { ok: false, ambiguous: false, requestId: requestId || null, invitationId: invitationId });
             }
             if (requestId && String(invitation.request_id || '') !== requestId) {

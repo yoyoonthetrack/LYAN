@@ -740,6 +740,29 @@
     });
   }
 
+  async function mergeExplicitInvitation(client, userId, contactId, invitations, options) {
+    const rows = Array.isArray(invitations) ? invitations.slice() : [];
+    const requestId = options && options.requestId ? String(options.requestId) : '';
+    const invitationId = options && options.invitationId ? String(options.invitationId) : '';
+    if (!client?.supabase || !userId || !contactId || (!requestId && !invitationId)) return rows;
+    const pair = `and(requester_id.eq.${userId},recipient_id.eq.${contactId}),and(requester_id.eq.${contactId},recipient_id.eq.${userId})`;
+    const hasRequest = (list) => requestId && list.some((row) => row && String(row.request_id || '') === requestId && String(row.status || '') === 'ACCEPTED');
+    const hasInvitation = (list) => invitationId && list.some((row) => row && String(row.id) === invitationId);
+    const extra = [];
+    if (invitationId && !hasInvitation(rows)) {
+      const { data, error } = await client.supabase.from('request_invitations').select('*').eq('status', 'ACCEPTED').eq('id', invitationId).or(pair);
+      if (!error && Array.isArray(data)) extra.push.apply(extra, data);
+    }
+    if (requestId && !hasRequest(rows.concat(extra))) {
+      const { data, error } = await client.supabase.from('request_invitations').select('*').eq('status', 'ACCEPTED').eq('request_id', requestId).or(pair);
+      if (!error && Array.isArray(data)) extra.push.apply(extra, data);
+    }
+    if (!extra.length) return rows;
+    const byId = new Map(rows.filter((row) => row && row.id).map((row) => [String(row.id), row]));
+    extra.forEach((row) => { if (row && row.id) byId.set(String(row.id), row); });
+    return [...byId.values()];
+  }
+
   async function loadQuotesForSelection(client, userId, contactId, selection) {
     if (!selection || !selection.ok) return [];
     const pairFilter = `and(requester_id.eq.${userId},provider_id.eq.${contactId}),and(requester_id.eq.${contactId},provider_id.eq.${userId})`;
@@ -805,7 +828,8 @@
       const missionsPromise = typeof client.listMissionsBetween === 'function'
         ? client.listMissionsBetween(userId, contactId)
         : Promise.resolve([]);
-      const [invitations, missions] = await Promise.all([invitationsPromise, missionsPromise]);
+      let [invitations, missions] = await Promise.all([invitationsPromise, missionsPromise]);
+      invitations = await mergeExplicitInvitation(client, userId, contactId, invitations, options);
       const selector = window.LYANN_QUOTE_REVISION && typeof window.LYANN_QUOTE_REVISION.resolveQuoteContextSelection === 'function'
         ? window.LYANN_QUOTE_REVISION.resolveQuoteContextSelection
         : null;

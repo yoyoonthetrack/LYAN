@@ -31,6 +31,30 @@ function mission(id, requestId, status, overrides = {}) {
     };
 }
 
+test('an explicit annonce stays selected when its invitation is outside the loaded page', () => {
+    const invitations = [invitation('inv-listed', 'annonce-listed')];
+    const selected = revision.resolveQuoteContextSelection({
+        invitations,
+        missions: [],
+        requestId: 'annonce-opened',
+        invitationId: 'inv-not-in-page'
+    });
+    assert.equal(selected.ok, false);
+    assert.equal(selected.code, 'missing');
+    assert.equal(selected.requestId, 'annonce-opened');
+
+    const present = revision.resolveQuoteContextSelection({
+        invitations: invitations.concat([invitation('inv-opened', 'annonce-opened')]),
+        missions: [],
+        requestId: 'annonce-opened',
+        invitationId: 'inv-not-in-page'
+    });
+    assert.equal(present.ok, true);
+    assert.equal(present.code, 'request_without_listed_invitation');
+    assert.equal(present.requestId, 'annonce-opened');
+    assert.equal(present.invitationId, 'inv-opened');
+});
+
 test('explicit requestId keeps quotes on the matching annonce for both roles', () => {
     const invitations = [
         invitation('inv-a', 'annonce-a'),
