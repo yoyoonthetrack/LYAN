@@ -2638,7 +2638,10 @@ async function createProductionQuoteForContact(contactId, description, amount, m
     if (!myId || !contactId) {
         throw new Error('Proposition indisponible : aucun interlocuteur identifié.');
     }
-    const requestId = (currentChatContact && currentChatContact.requestId)
+    const opened = currentChatContact || window.LYANN_ACTIVE_CHAT_CONTACT || {};
+    const requestId = opened.requestId
+        || (opened.requestData && opened.requestData.id)
+        || (opened.threadRequest && (opened.threadRequest.requestId || (opened.threadRequest.request && opened.threadRequest.request.id)))
         || (window.LYANN_ACTIVE_CHAT_CONTACT && window.LYANN_ACTIVE_CHAT_CONTACT.requestId)
         || null;
     let activeInv = null;
@@ -8182,8 +8185,11 @@ document.addEventListener('touchstart', (e) => {
             } catch (invErr) {
                 const raw = invErr && invErr.message ? String(invErr.message) : '';
                 const already = raw.includes('devis actif');
+                const title = (currentChatContact && currentChatContact.requestData && currentChatContact.requestData.title)
+                    || (currentChatContact && currentChatContact.threadRequest && currentChatContact.threadRequest.request && currentChatContact.threadRequest.request.title)
+                    || '';
                 const message = already
-                    ? 'Une offre est déjà en attente pour cette annonce.'
+                    ? ('Une offre est déjà en attente' + (title ? ' pour « ' + title + ' ».' : ' pour cette annonce.'))
                     : (raw || 'Proposition indisponible.');
                 notifyQuoteUnavailable(already ? Object.assign(invErr, { message: message }) : invErr);
                 setDirectOfferStatus(message, 'error');

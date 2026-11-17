@@ -19,7 +19,7 @@ test('one tap sends the direct offer and a second tap does not start another sen
 test('the sender sees a pending state, then either a confirmation or the reason it failed', () => {
     assert.match(handler, /setDirectOfferStatus\('Envoi de l’offre…', 'pending'\)/);
     assert.match(handler, /setDirectOfferStatus\('Offre envoyée\.', 'ok'\)/);
-    assert.match(handler, /Une offre est déjà en attente pour cette annonce\./);
+    assert.match(handler, /Une offre est déjà en attente/);
     assert.match(chat, /node\.setAttribute\('role', 'status'\)/);
     assert.match(stack, /Indiquez le montant proposé avant d’envoyer l’offre\./);
     assert.doesNotMatch(stack, /Indique le montant proposé/);
@@ -31,6 +31,6 @@ test('the annonce that was opened stays the one that receives the offer', () => 
     assert.match(apply, /if \(contact\.missionAmbiguous && !openedRequestId\)/);
     assert.match(apply, /String\(dossier\.requestId\) !== String\(openedRequestId\)/);
     const creator = chat.slice(chat.indexOf('async function createProductionQuoteForContact'), chat.indexOf('function invalidateActiveQuoteContext'));
-    assert.match(creator, /LYANN_ACTIVE_CHAT_CONTACT && window\.LYANN_ACTIVE_CHAT_CONTACT\.requestId/);
+    assert.match(creator, /opened\.requestData && opened\.requestData\.id/);
     assert.doesNotMatch(creator, /\(contact && contact\.requestId\)/);
 });
