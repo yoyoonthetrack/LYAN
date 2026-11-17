@@ -820,11 +820,14 @@
       c.invalidate('chat-quote-context', pairKey(userId, contactId));
     }
     const loader = async () => {
-      const invitationsPromise = typeof client.listAcceptedInvitationsBetween === 'function'
-        ? client.listAcceptedInvitationsBetween(userId, contactId, { limit: 20 })
-        : (typeof client.getActiveInvitationBetween === 'function'
-          ? client.getActiveInvitationBetween(userId, contactId).then((row) => (row ? [row] : []))
-          : Promise.resolve([]));
+      const explicitScope = Boolean(options.requestId && options.invitationId);
+      const invitationsPromise = explicitScope
+        ? Promise.resolve([])
+        : (typeof client.listAcceptedInvitationsBetween === 'function'
+          ? client.listAcceptedInvitationsBetween(userId, contactId, { limit: 20 })
+          : (typeof client.getActiveInvitationBetween === 'function'
+            ? client.getActiveInvitationBetween(userId, contactId).then((row) => (row ? [row] : []))
+            : Promise.resolve([])));
       const missionsPromise = typeof client.listMissionsBetween === 'function'
         ? client.listMissionsBetween(userId, contactId)
         : Promise.resolve([]);

@@ -1369,8 +1369,29 @@ function rememberLastActiveContact() {
     try { localStorage.setItem('lyann_last_active_contact', JSON.stringify(record)); } catch (_) {}
 }
 
+function noteThreadTiming(phase, startedAt) {
+    const timing = window.__LYANN_THREAD_TIMING || {};
+    const origin = Number(startedAt) || Number(timing.openedAt) || performance.now();
+    if (!timing.openedAt) timing.openedAt = origin;
+    timing[phase] = Math.round(performance.now() - origin);
+    window.__LYANN_THREAD_TIMING = timing;
+    let note = document.getElementById('lyannPerfNote');
+    if (!note) {
+        note = document.createElement('div');
+        note.id = 'lyannPerfNote';
+        note.setAttribute('role', 'status');
+        note.style.cssText = 'position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)';
+        document.body.appendChild(note);
+    }
+    const parts = ['shell', 'wait', 'context', 'card', 'amount', 'interactive']
+        .filter((key) => timing[key] != null)
+        .map((key) => key + '=' + timing[key]);
+    note.textContent = 'lyann-perf ' + parts.join(' ');
+}
+
 window.__LYANN_CHAT_CORE_OPEN = async function (name, avatar, contactId = name, initialNeed = null) {
     const openedAt = performance.now();
+    window.__LYANN_THREAD_TIMING = { openedAt: openedAt };
     const generation = ++threadGeneration;
     cancelDealContextRefresh();
     const isUUID = (str) => typeof window.isUUID === 'function' ? window.isUUID(str) : (typeof str === 'string' && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(str));
@@ -1414,9 +1435,7 @@ window.__LYANN_CHAT_CORE_OPEN = async function (name, avatar, contactId = name, 
     } else if (messageBox) {
         messageBox.innerHTML = '<div class="chat-thread-pending" role="status">Chargement…</div>';
     }
-    const paintedMs = Math.round(performance.now() - openedAt);
-    window.__LYANN_THREAD_TIMING = Object.assign(window.__LYANN_THREAD_TIMING || {}, { paintedMs });
-    console.info('[MESSAGING] thread shell ' + paintedMs + 'ms');
+    noteThreadTiming('shell', openedAt);
 
     const supportPromise = window.LYANN_SUPPORT_USER_ID || !window.LYANN_API_CLIENT?.getSupportUserId
         ? Promise.resolve(window.LYANN_SUPPORT_USER_ID || null)
@@ -1554,11 +1573,7 @@ window.__LYANN_CHAT_CORE_OPEN = async function (name, avatar, contactId = name, 
     }
 
     await refreshChatUI();
-    if (generation === threadGeneration) {
-        const readyMs = Math.round(performance.now() - openedAt);
-        window.__LYANN_THREAD_TIMING = Object.assign(window.__LYANN_THREAD_TIMING || {}, { readyMs });
-        console.info('[MESSAGING] thread ready ' + readyMs + 'ms');
-    }
+    if (generation === threadGeneration) noteThreadTiming('interactive', openedAt);
 };
 
 let chatRefreshInFlight = false;
@@ -1702,9 +1717,20 @@ window.refreshChatUI = async function () {
     }
 
     const messagesPromise = renderMessages(null, { fresh: true });
+    const scopedDossierFirst = !supportThread && !!(currentChatContact.requestId || currentChatContact.invitationId);
+    if (scopedDossierFirst) noteDealContextConversation(currentChatContact);
+    const earlyDeal = scopedDossierFirst ? refreshDealContext('thread-open') : null;
+    if (scopedDossierFirst) {
+        paintScopedDossierWait();
+        noteThreadTiming('wait');
+        await messagesPromise;
+        try { await earlyDeal; } catch (_) { /* keep the waiting state */ }
+        if (token !== chatRefreshToken || currentChatContact?.id !== contactId) return;
+        noteThreadTiming('context');
+        paintActiveDossierCard();
+    }
 
-    // Context and mission are independent. Load them together so the banner
-    // does not wait for a second round trip after the messages are visible.
+    // The pair catalog is the mission picker. It must not run ahead of a known dossier.
     let requestContext = null;
     let mission = null;
     const reqHint = (currentChatContact && currentChatContact.requestId) ? currentChatContact.requestId : null;
@@ -1856,10 +1882,16 @@ window.refreshChatUI = async function () {
 
     if (token !== chatRefreshToken || currentChatContact?.id !== contactId) return;
     await messagesPromise;
+    if (earlyDeal) {
+        try { await earlyDeal; } catch (_) { /* the card stays on the waiting state */ }
+        if (token !== chatRefreshToken || currentChatContact?.id !== contactId) return;
+        noteThreadTiming('context');
+        paintActiveDossierCard();
+    }
     if (token !== chatRefreshToken || currentChatContact?.id !== contactId) return;
     // E5.1: always rebuild ActionPanel from explicit E1 scope + server quote state.
-    // Banner alone must never be the only chrome after context switch / empty thread.
-    if (!supportThread) {
+    // A scoped dossier already started this refresh before the pair catalog.
+    if (!supportThread && !earlyDeal) {
         noteDealContextConversation(currentChatContact);
         void refreshDealContext('thread-open');
     }
@@ -4823,10 +4855,42 @@ function ensurePendingActionBanner() {
     return bar;
 }
 
+function activeDossierCardVisible() {
+    const card = document.getElementById('chatActiveDossier');
+    return !!(card && card.isConnected && card.childElementCount && card.dataset.quoteId);
+}
+
+function paintScopedDossierWait() {
+    const contact = currentChatContact;
+    if (!contact || (!contact.requestId && !contact.invitationId)) return;
+    if (contact.dealContextReady === true || contact.dealLookupFailed === true) return;
+    if (activeDossierCardVisible()) return;
+    const bar = ensurePendingActionBanner();
+    if (!bar) return;
+    bar.hidden = false;
+    bar.replaceChildren();
+    const status = document.createElement('p');
+    status.className = 'chat-todo-context';
+    status.setAttribute('role', 'status');
+    status.textContent = 'Ouverture du dossier…';
+    bar.appendChild(status);
+    paintChatPairButtons();
+}
+
 function paintPendingActionBanner() {
     const bar = ensurePendingActionBanner();
     if (!bar) return;
     const contact = currentChatContact;
+    if (contact && contact.requestId && activeDossierCardVisible()) {
+        bar.replaceChildren();
+        bar.hidden = true;
+        paintChatPairButtons();
+        return;
+    }
+    if (contact && (contact.requestId || contact.invitationId) && contact.dealContextReady !== true && contact.dealLookupFailed !== true) {
+        paintScopedDossierWait();
+        return;
+    }
     const userId = typeof getMyId === 'function' ? getMyId() : null;
     let pending = pendingDossierActions(contact, userId);
     if (contact && contact.requestId) {
@@ -6452,7 +6516,12 @@ function paintActiveDossierCard() {
         });
         card.appendChild(details);
     }
+    const preserveScroll = !threadIsNearBottom(thread);
+    const previousScroll = thread.scrollTop;
     if (card.parentNode !== thread) thread.insertBefore(card, thread.firstChild);
+    if (preserveScroll) thread.scrollTop = previousScroll;
+    noteThreadTiming('card');
+    if (card.querySelector('.chat-timeline-meta') && /À payer/.test(card.textContent || '')) noteThreadTiming('amount');
     paintChatPairButtons();
     paintPendingActionBanner();
     const bar = document.getElementById('chatPendingActionsBanner');

@@ -86,6 +86,30 @@ test('start and completion refresh the session and do not create another payment
     assert.doesNotMatch(route, /stripe\.transfers|paymentIntents\.create|create-milestone-intent/);
 });
 
+test('a known dossier paints before the pair catalog and keeps one financial action', () => {
+    const refresh = chat.slice(chat.indexOf('window.refreshChatUI = async function'), chat.indexOf('const quoteActionLocks'));
+    const first = refresh.indexOf('const scopedDossierFirst');
+    const deal = refresh.indexOf('refreshDealContext(\'thread-open\')');
+    const catalog = refresh.indexOf('await loadPairDossiers');
+    assert.ok(first > 0);
+    assert.ok(deal > first);
+    assert.ok(catalog > deal);
+    assert.match(refresh, /The pair catalog is the mission picker/);
+    const banner = chat.slice(chat.indexOf('function paintPendingActionBanner'), chat.indexOf('window.paintPendingActionBanner'));
+    const owned = banner.indexOf('activeDossierCardVisible');
+    const button = banner.indexOf('chat-todo-action');
+    assert.ok(owned > 0);
+    assert.ok(button > owned);
+    assert.match(banner, /bar\.hidden = true/);
+    const wait = chat.slice(chat.indexOf('function paintScopedDossierWait'), chat.indexOf('function paintPendingActionBanner'));
+    assert.match(wait, /Ouverture du dossier…/);
+    assert.doesNotMatch(wait, /createElement\('button'\)/);
+    const quoteContext = fs.readFileSync(path.join(__dirname, '..', 'messaging-repository.js'), 'utf8');
+    const loader = quoteContext.slice(quoteContext.indexOf('async function getQuoteContext'), quoteContext.indexOf('function invalidateConversation'));
+    assert.match(loader, /options\.requestId && options\.invitationId/);
+    assert.match(loader, /explicitScope/);
+});
+
 test('quote actions stay hidden until the opened dossier is ready', () => {
     const buttons = chat.slice(chat.indexOf('function paintChatPairButtons'), chat.indexOf('function pendingActionCopy'));
     assert.match(buttons, /dealContextReady !== true/);

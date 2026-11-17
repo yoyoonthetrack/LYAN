@@ -225,7 +225,16 @@
             seen.add(key);
             accessible.push(dossier);
         });
-        accessible.sort((left, right) => activityTime(right) - activityTime(left));
+        function needsDecision(dossier) {
+            const quote = text(dossier.quoteStatus).toUpperCase();
+            const mission = text(dossier.missionStatus).toUpperCase();
+            return quote === 'ACCEPTED' && ['AGREED', 'IN_PROGRESS', 'WORK_MARKED_COMPLETE'].indexOf(mission) !== -1;
+        }
+        accessible.sort((left, right) => {
+            const rank = Number(needsDecision(right)) - Number(needsDecision(left));
+            if (rank) return rank;
+            return activityTime(right) - activityTime(left);
+        });
         if (!accessible.length) return { action: 'thread', payload: thread };
         if (accessible.length === 1) {
             return { action: 'open', payload: dossierPayload(conversation, accessible[0]) };

@@ -61,6 +61,31 @@ test('a missing viewer does not open a bare thread when a dossier exists', () =>
     assert.equal(plan.reason, 'viewer');
 });
 
+test('a dossier waiting for validation is listed before a newer discussion', () => {
+    const plan = resume.inboxOpenPlan(row([
+        dossier({
+            requestId: requestA,
+            invitationId: invitationA,
+            title: 'Discussion',
+            quoteStatus: 'SENT',
+            missionStatus: 'DISCUSSION',
+            activityAt: '2026-11-18T00:00:00.000Z'
+        }),
+        dossier({
+            requestId: requestB,
+            invitationId: invitationB,
+            title: 'Besoin audit simulateur',
+            quoteStatus: 'ACCEPTED',
+            missionStatus: 'AGREED',
+            missionId: missionA,
+            activityAt: '2026-11-01T00:00:00.000Z'
+        })
+    ]), me);
+    assert.equal(plan.action, 'choose');
+    assert.equal(plan.dossiers[0].requestId, requestB);
+    assert.equal(plan.dossiers[1].requestId, requestA);
+});
+
 test('a contact with several dossiers asks for a choice', () => {
     const plan = resume.inboxOpenPlan(row([
         dossier({ requestId: requestA, invitationId: invitationA, title: 'Haie', quoteStatus: 'ACCEPTED', missionId: missionA }),
