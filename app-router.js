@@ -215,6 +215,10 @@
       return false;
     }
     if (!knownLoggedOut()) return true;
+    if (action === 'publish') {
+      const draft = document.getElementById('wizardDescInput')?.value?.trim() || '';
+      if (draft.length >= 10) window._lyannPublishResumeStep = 6;
+    }
     const payload = {};
     for (const key of intentFields) if (typeof context[key] === 'string') payload[key] = context[key].slice(0, 1000);
     pendingIntent = { action, payload, destination: window.location.pathname + window.location.search + (window.location.hash || ''), createdAt: Date.now() };

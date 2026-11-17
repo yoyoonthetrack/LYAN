@@ -83,7 +83,11 @@
 
     // Accueil : « Bonjour Prénom » pour un membre dont le prénom est connu, sinon « Bienvenue sur LYANN ». Jamais de prénom inventé.
     function greetingFor(profile) {
-        const raw = String(profile?.first_name || '').trim().split(/\s+/)[0];
+        const rawFirst = String(profile?.first_name || '').trim().split(/\s+/)[0];
+        const publicName = !rawFirst && typeof window !== 'undefined' && typeof window.formatPublicName === 'function'
+            ? String(window.formatPublicName(profile, null, '') || '').trim().split(/\s+/)[0]
+            : '';
+        const raw = rawFirst || publicName;
         if (!raw) return 'Bienvenue sur LYANN';
         const name = typeof window !== 'undefined' && typeof window.capitalizeLyannName === 'function' ? window.capitalizeLyannName(raw) : raw.charAt(0).toUpperCase() + raw.slice(1);
         return `Bonjour ${name}`;

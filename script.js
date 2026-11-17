@@ -10680,19 +10680,23 @@ safeDomReady(() => {
         window._lyannDirectAskContactName = directAsk?.directContactName || '';
         if (!await window.LYANN_ROUTER.requireAuthForInteraction('publish', { query: typeof prefillQuery === 'string' ? prefillQuery : null })) return;
         if(modalRequestHelp) {
-            window.wizardSelectedPhotos = [];
-            if (typeof window.renderWizardPhotoPreviews === 'function') {
-                window.renderWizardPhotoPreviews();
+            const resumeStep = window._lyannPublishResumeStep;
+            window._lyannPublishResumeStep = null;
+            const keepDraft = resumeStep && document.getElementById('wizardDescInput')?.value?.trim().length >= 10;
+            if (!keepDraft) {
+                window.wizardSelectedPhotos = [];
+                if (typeof window.renderWizardPhotoPreviews === 'function') window.renderWizardPhotoPreviews();
             }
             syncDirectAudience();
             modalRequestHelp.classList.add('active');
             if (typeof window.lyannRaiseWindow === 'function') window.lyannRaiseWindow(modalRequestHelp);
             document.body.style.overflow = 'hidden';
-            goToStep(1);
-            if (typeof prefillQuery === 'string' && prefillQuery) {
-                const wizardDescInput = document.getElementById('wizardDescInput');
-                if (wizardDescInput) {
-                    wizardDescInput.value = prefillQuery;
+            if (keepDraft) goToStep(resumeStep);
+            else {
+                goToStep(1);
+                if (typeof prefillQuery === 'string' && prefillQuery) {
+                    const wizardDescInput = document.getElementById('wizardDescInput');
+                    if (wizardDescInput) wizardDescInput.value = prefillQuery;
                 }
             }
         }
@@ -11127,10 +11131,16 @@ safeDomReady(() => {
 
         const proposed = distinctWizardTitles([].concat(result?.titles || [], threeTitlesFromNeed(description)), description);
         if (proposed.length) {
+            const choices = proposed.slice(0, 3);
+            renderWizardTitleChoices(choices);
+            const first = titleChoices?.querySelector('input[name="wizardTitleChoice"]');
+            if (first && !titleTouched) {
+                first.checked = true;
+                applyWizardTitle(choices[0], { picked: true });
+            }
             setWizardTitleStatus(result?.error === 'RATE'
-                ? 'Trop de propositions demandées. Choisissez un titre, ou gardez le vôtre.'
-                : 'Choisissez un titre, ou gardez celui que vous avez écrit.');
-            renderWizardTitleChoices(proposed.slice(0, 3));
+                ? 'Trop de propositions demandées. Le premier titre est retenu : vous pouvez le modifier.'
+                : 'Ce titre est proposé. Vous pouvez le modifier.');
             if (titleSuggestBtn) titleSuggestBtn.hidden = false;
             return;
         }
@@ -11305,11 +11315,36 @@ safeDomReady(() => {
                     return;
                 }
                 if (document.activeElement && typeof document.activeElement.blur === 'function') document.activeElement.blur();
+                const descField = document.getElementById('wizardDescInput');
+                if (descField) {
+                    descField.readOnly = true;
+                    setTimeout(() => { descField.readOnly = false; }, 350);
+                }
                 
                 // Show loader
-                const originalText = btnNext.innerHTML;
-                btnNext.innerHTML = '<i class="ph ph-spinner ph-spin"></i> LYANN organise...';
                 btnNext.disabled = true;
+                btnNext.setAttribute('aria-busy', 'true');
+                btnNext.classList.add('is-working');
+                let wait = document.getElementById('wizardWaitStatus');
+                if (!wait && btnNext.parentElement) {
+                    wait = document.createElement('p');
+                    wait.id = 'wizardWaitStatus';
+                    wait.className = 'wizard-wait-status';
+                    wait.setAttribute('role', 'status');
+                    btnNext.parentElement.insertBefore(wait, btnNext);
+                }
+                if (wait) {
+                    wait.hidden = false;
+                    wait.textContent = 'Nous préparons le titre et la catégorie.';
+                }
+                try { window.Capacitor?.Plugins?.Haptics?.impact?.({ style: 'LIGHT' }); } catch (_) {}
+
+                const restoreNext = () => {
+                    btnNext.disabled = false;
+                    btnNext.removeAttribute('aria-busy');
+                    btnNext.classList.remove('is-working');
+                    if (wait) wait.hidden = true;
+                };
 
                 try {
                     window.__REAL_CLASSIFY_COUNT = (window.__REAL_CLASSIFY_COUNT || 0) + 1;
@@ -11324,8 +11359,7 @@ safeDomReady(() => {
 
                     if (result.needs_clarification && desc.length < 5) {
                         alert("Précision requise : " + (result.clarification_question || "Veuillez donner quelques précisions sur votre besoin."));
-                        btnNext.innerHTML = originalText;
-                        btnNext.disabled = false;
+                        restoreNext();
                         return; // stay on step 1
                     }
 
@@ -11372,8 +11406,8 @@ safeDomReady(() => {
                         }
                     }
 
-                    btnNext.innerHTML = originalText;
-                    btnNext.disabled = false;
+                    window._lyannWizardClassification = result || null;
+                    restoreNext();
                     goToStep(2);
 
                     if (domainSelect) console.log('[STEP17 OPTIONS DOMAIN]', Array.from(domainSelect.options).map(o => [o.value, o.selected]));
@@ -11381,8 +11415,7 @@ safeDomReady(() => {
                     if (subCatSelect) console.log('[STEP17 OPTIONS SUBCAT]', Array.from(subCatSelect.options).map(o => [o.value, o.selected]));
                 } catch (e) {
                     console.error("AI Error:", e);
-                    btnNext.innerHTML = originalText;
-                    btnNext.disabled = false;
+                    restoreNext();
 
                     // Distinguish classification failure from JS runtime error
                     if (e instanceof ReferenceError || e instanceof TypeError || e instanceof SyntaxError) {
@@ -11413,6 +11446,15 @@ safeDomReady(() => {
                     const title = (document.getElementById('wizardTitleInput')?.value || '').trim();
                     if (title.length < 3) {
                         alert('Choisissez un titre, ou écrivez-en un.');
+                        return;
+                    }
+                }
+                if (currentStep === 4) {
+                    const city = document.getElementById('wizardCitySelect')?.value || '';
+                    if (!city) {
+                        const message = 'Choisissez la commune de la mission.';
+                        if (window.NotificationService) window.NotificationService.showToast('error', message);
+                        else alert(message);
                         return;
                     }
                 }
@@ -11449,13 +11491,8 @@ safeDomReady(() => {
             const currentUser = await window.LYANN_API_CLIENT.getCurrentUser();
             if (!currentUser) {
                 releasePublishLock();
-                if (window.NotificationService) {
-                    window.NotificationService.showToast('warning', "Veuillez vous connecter pour publier votre besoin.");
-                }
-                modalRequestHelp.classList.remove('active');
-                document.body.style.overflow = '';
-                const authModal = document.getElementById('authModal');
-                if (authModal) authModal.classList.add('active');
+                window._lyannPublishResumeStep = 6;
+                if (typeof window.openLoginModal === 'function') window.openLoginModal();
                 return;
             }
 
@@ -11501,6 +11538,10 @@ safeDomReady(() => {
                 refuse("Donnez un titre court à votre annonce (3 à 60 caractères).", 2);
                 return;
             }
+            if (!cityVal) {
+                refuse('Choisissez la commune de la mission.', 4);
+                return;
+            }
 
             const schedule = readWizardSchedule();
             if (schedule.date_mode === 'EXACT' && !schedule.scheduled_at) {
@@ -11525,7 +11566,9 @@ safeDomReady(() => {
             // `urgency` predates date_mode and still feeds legacy reads; keep the two
             // consistent rather than letting them drift apart.
             const urgencyVal = { ASAP: 'urgent', FLEXIBLE: 'flexible', EXACT: 'date', TO_AGREE: 'date' }[schedule.date_mode] || 'flexible';
+            const territoryKey = territorySelect?.value || '';
             const location = `${cityVal} (${territoryVal})`;
+            const classificationFor = (row) => (row ? 'CLASSIFIED' : 'UNCLASSIFIED');
 
             const editingId = window._lyannEditingRequestId || null;
             btnSubmit.disabled = true;
@@ -11546,6 +11589,9 @@ safeDomReady(() => {
                         description: desc,
                         category: categoryText,
                         taxonomy_id: selectedTaxonomy?.id || null,
+                        classification_status: classificationFor(selectedTaxonomy),
+                        city: cityVal,
+                        territory: territoryKey,
                         location,
                         budget: price.budget,
                         budget_max: price.budget_max,
@@ -11587,6 +11633,9 @@ safeDomReady(() => {
                     description: desc,
                     category: categoryText,
                     taxonomy_id: selectedTaxonomy?.id || null,
+                    classification_status: classificationFor(selectedTaxonomy),
+                    city: cityVal,
+                    territory: territoryKey,
                     location: location,
                     budget: price.budget,
                     budget_max: price.budget_max,
@@ -11764,8 +11813,8 @@ async function showWizardPostPublishStep(createdRequest, insertedCount = 0) {
 
     const countNum = Number(insertedCount) || 0;
     const notificationMsg = countNum > 0
-        ? `Nous l'avons également partagé à <strong>${countNum} Lyanneur${countNum > 1 ? 's' : ''}</strong> correspondant à ton besoin.`
-        : `Ton besoin est maintenant visible dans Annonces. Aucun Lyanneur direct n'a encore été notifié.`;
+        ? `Nous l'avons également partagé à <strong>${countNum} Lyanneur${countNum > 1 ? 's' : ''}</strong> correspondant à votre besoin.`
+        : `Votre besoin est maintenant visible dans Annonces. Aucun Lyanneur n'a encore été prévenu.`;
 
     stepPost.innerHTML = `
         <div style="text-align: center; padding: 10px 0;">
@@ -11796,10 +11845,10 @@ async function showWizardPostPublishStep(createdRequest, insertedCount = 0) {
     modalFooter.innerHTML = `
         <div style="display: flex; flex-direction: column; gap: 10px; width: 100%;">
             <button type="button" class="btn btn-primary" id="btnPostPublishViewMyLyann" style="width: 100%; justify-content: center; font-weight: 800; font-size: 1rem; padding: 12px;">
-                Voir mon Lyann <i class="ph ph-arrow-right"></i>
+                Voir mon annonce <i class="ph ph-arrow-right"></i>
             </button>
             <button type="button" class="btn btn-outline" id="btnPostPublishGoBokantaj" style="width: 100%; justify-content: center; font-weight: 600; font-size: 0.9rem; padding: 10px;">
-                Voir les annonces
+                Retour aux annonces
             </button>
         </div>
     `;

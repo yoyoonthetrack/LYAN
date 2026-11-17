@@ -3036,7 +3036,9 @@ const LYANN_API_CLIENT = {
             title: payload.title || "Demande d'aide",
             description: payload.description || "",
             category: payload.category || "Général",
-            location: payload.location || "Guadeloupe",
+            location: payload.location || null,
+            city: payload.city || null,
+            territory: payload.territory || null,
             budget: payload.budget !== undefined && payload.budget !== null && payload.budget !== '' ? Number(payload.budget) : null,
             urgency: payload.urgency || "Normale",
             // Structured date and price. `budget` stays the primary amount: exact in
@@ -3091,7 +3093,7 @@ const LYANN_API_CLIENT = {
         // shape instead of failing in the author's face.
         if (error && isMissingColumnError(error)) {
             const legacy = { ...requestData };
-            for (const column of ['date_mode', 'scheduled_at', 'price_mode', 'budget_max', 'visibility', 'target_user_id']) delete legacy[column];
+            for (const column of ['date_mode', 'scheduled_at', 'price_mode', 'budget_max', 'visibility', 'target_user_id', 'city', 'territory']) delete legacy[column];
             ({ data, error } = await insert(legacy));
         }
 

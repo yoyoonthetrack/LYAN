@@ -133,7 +133,7 @@
                     </ul>
                 </div>
                 <div class="explorer-person explorer-person-zone explorer-annonce-author">${profileZoneTrigger(r.requester_id || r.profiles?.id, authorName)}<span class="explorer-person-name">${escape(authorName)}${own ? ' · Votre annonce' : ''}</span>${badge ? `<span class="explorer-person-badge"><i class="ph-fill ph-seal-check" aria-hidden="true"></i>${escape(badge)}</span>` : ''}${rating ? `<span class="explorer-person-rating"><i class="ph-fill ph-star" aria-hidden="true"></i><span class="sr-only">Note : </span>${escape(rating)}</span>` : ''}</div>
-                <div class="explorer-card-actions explorer-annonce-actions"><button class="btn btn-primary" data-action="detail" data-id="${escape(r.id)}">Voir l'annonce →</button>${!own && r.status === 'OPEN' ? `<button class="btn btn-outline explorer-btn-lyanner" data-action="help" data-id="${escape(r.id)}"><i class="ph ph-handshake" aria-hidden="true"></i> Lyanner</button>` : ''}</div>
+                <div class="explorer-card-actions explorer-annonce-actions">${!own && r.status === 'OPEN' ? `<button class="btn btn-primary explorer-btn-lyanner" data-action="help" data-id="${escape(r.id)}"><i class="ph ph-handshake" aria-hidden="true"></i> Lyanner</button>` : ''}<button class="btn ${!own && r.status === 'OPEN' ? 'btn-outline' : 'btn-primary'}" data-action="detail" data-id="${escape(r.id)}">Voir l'annonce</button></div>
             </article>`;
         }
         function formatDisplayName(p) {
