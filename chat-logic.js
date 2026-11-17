@@ -8044,6 +8044,14 @@ document.addEventListener('touchstart', (e) => {
         btnChooseDirectPrice.addEventListener('click', () => {
             closeAllOverlays();
             if (chatDirectPriceForm) {
+                const sendButton = directOfferButton();
+                if (sendButton) {
+                    sendButton.disabled = false;
+                    sendButton.removeAttribute('aria-busy');
+                    if (sendButton.dataset.offerLabel) sendButton.textContent = sendButton.dataset.offerLabel;
+                }
+                const status = document.getElementById('directOfferStatus');
+                if (status) status.textContent = '';
                 openChatChildSurface('chatDirectPriceForm');
                 const firstRequired = chatDirectPriceForm.querySelector('[required]');
                 if (firstRequired) requestAnimationFrame(() => firstRequired.focus());
@@ -8073,15 +8081,74 @@ document.addEventListener('touchstart', (e) => {
     });
 
     // SUBMIT DIRECT PRICE
+    let directOfferSendLock = false;
+
+    function directOfferButton() {
+        return document.getElementById('btnSendDirectOffer')
+            || document.querySelector('#directPriceForm button[type="submit"], #directPriceForm button[type="button"]');
+    }
+
+    function setDirectOfferStatus(message, kind) {
+        const form = document.getElementById('directPriceForm');
+        if (!form) return;
+        let node = document.getElementById('directOfferStatus');
+        if (!node) {
+            node = document.createElement('p');
+            node.id = 'directOfferStatus';
+            node.className = 'direct-offer-status';
+            node.setAttribute('role', 'status');
+            form.insertBefore(node, form.firstChild);
+        }
+        node.classList.toggle('is-error', kind === 'error');
+        node.classList.toggle('is-pending', kind === 'pending');
+        node.textContent = message || '';
+    }
+
+    function setDirectOfferBusy(busy) {
+        const button = directOfferButton();
+        if (!button) return;
+        if (busy) {
+            if (!button.dataset.offerLabel) button.dataset.offerLabel = button.textContent.trim() || 'Envoyer l\'offre';
+            button.disabled = true;
+            button.setAttribute('aria-busy', 'true');
+            button.textContent = 'Envoi…';
+            return;
+        }
+        button.disabled = false;
+        button.removeAttribute('aria-busy');
+        if (button.dataset.offerLabel) button.textContent = button.dataset.offerLabel;
+    }
+
+    function reportDirectOffer(message, kind) {
+        setDirectOfferStatus(message, kind || 'error');
+        console.warn('[LYANN] offer-result', kind || 'error', message);
+        if (window.showToast) window.showToast(message, kind === 'ok' ? 'success' : 'error');
+        else if (window.lyannAlert) window.lyannAlert(message);
+    }
+
     async function handleDirectPriceFormSubmit(e) {
         if (e && typeof e.preventDefault === 'function') {
             e.preventDefault();
         }
+        if (directOfferSendLock) return;
+        directOfferSendLock = true;
+        setDirectOfferBusy(true);
+        setDirectOfferStatus('Envoi de l’offre…', 'pending');
+        let sent = false;
         try {
             const descInput = document.getElementById('dpDescription');
             const amountInput = document.getElementById('dpAmount');
+            if (descInput) descInput.blur();
+            if (amountInput) amountInput.blur();
             const desc = descInput ? descInput.value.trim() : '';
-            const amount = amountInput ? parseFloat(amountInput.value) : 0;
+            const amount = amountInput ? parseFloat(String(amountInput.value).replace(',', '.')) : 0;
+            console.warn('[LYANN] offer-submit', JSON.stringify({
+                desc: desc.length,
+                amount: Number.isFinite(amount) ? amount : null,
+                requestId: (currentChatContact && currentChatContact.requestId) || null,
+                contact: !!(currentChatContact && currentChatContact.id),
+                me: typeof getMyId === 'function' ? getMyId() : null
+            }));
 
             let contact = currentChatContact || window.LYANN_ACTIVE_CHAT_CONTACT;
             if (!contact || !contact.id) {
@@ -8099,10 +8166,7 @@ document.addEventListener('touchstart', (e) => {
                 ? window.LYANN_QUOTE_REVISION.validateQuoteAmount(amount)
                 : { ok: Number.isFinite(amount) && amount > 0, amount };
             if (!desc || !amountCheck.ok) {
-                const alertMsg = amountCheck.message || "Veuillez remplir la description et indiquer un montant valide.";
-                if (window.showToast) window.showToast(alertMsg, 'error');
-                else if (window.lyannAlert) window.lyannAlert(alertMsg);
-                else alert(alertMsg);
+                reportDirectOffer(amountCheck.message || 'Veuillez remplir la description et indiquer un montant valide.');
                 return;
             }
 
@@ -8110,34 +8174,43 @@ document.addEventListener('touchstart', (e) => {
                 await createProductionQuoteForContact(contact.id, desc, amountCheck.amount);
             } catch (invErr) {
                 notifyQuoteUnavailable(invErr);
+                setDirectOfferStatus((invErr && invErr.message) ? String(invErr.message) : 'Proposition indisponible.', 'error');
                 return;
             }
 
+            sent = true;
+            setDirectOfferStatus('Offre envoyée.', 'ok');
             if (descInput) descInput.value = '';
             if (amountInput) amountInput.value = '';
             closeAllOverlays();
             if (typeof refreshChatUI === 'function') {
                 await refreshOpenBusinessCards();
             }
-
             window.dispatchEvent(new CustomEvent('lyann_chat_action_taken', { detail: { actionId: 'PROPOSE_PRICE', contactId: contact.id } }));
         } catch (err) {
             console.error("Error in directPriceForm submit:", err);
-            if (window.showToast) window.showToast("Erreur lors de l'envoi de l'offre : " + err.message, 'error');
-            else if (window.lyannAlert) window.lyannAlert("Erreur lors de l'envoi de l'offre : " + err.message);
+            reportDirectOffer('Erreur lors de l’envoi de l’offre : ' + (err && err.message ? err.message : 'réessayez.'));
+        } finally {
+            directOfferSendLock = false;
+            if (!sent) setDirectOfferBusy(false);
         }
     }
     window.handleDirectPriceFormSubmit = handleDirectPriceFormSubmit;
 
     const directPriceForm = document.getElementById('directPriceForm');
+    const directOfferButtonEl = directOfferButton();
+    if (directOfferButtonEl && directOfferButtonEl.dataset.offerBound !== '1') {
+        directOfferButtonEl.dataset.offerBound = '1';
+        if (!directOfferButtonEl.id) directOfferButtonEl.id = 'btnSendDirectOffer';
+        directOfferButtonEl.type = 'button';
+        directOfferButtonEl.addEventListener('click', (event) => {
+            console.warn('[LYANN] offer-click');
+            handleDirectPriceFormSubmit(event);
+        });
+    }
     if (directPriceForm) {
         directPriceForm.addEventListener('submit', handleDirectPriceFormSubmit);
     }
-    document.addEventListener('submit', (e) => {
-        if (e.target && (e.target.id === 'directPriceForm' || e.target.closest('#directPriceForm'))) {
-            handleDirectPriceFormSubmit(e);
-        }
-    });
 
     // SUBMIT PROPOSE DATE
     async function handleProposeDateFormSubmit(e) {
