@@ -828,7 +828,13 @@
       const missionsPromise = typeof client.listMissionsBetween === 'function'
         ? client.listMissionsBetween(userId, contactId)
         : Promise.resolve([]);
-      let [invitations, missions] = await Promise.all([invitationsPromise, missionsPromise]);
+      let invitations;
+      let missions;
+      try {
+        [invitations, missions] = await Promise.all([invitationsPromise, missionsPromise]);
+      } catch (err) {
+        return tagQuoteContext([], { ok: false, ambiguous: false, code: 'unavailable' });
+      }
       invitations = await mergeExplicitInvitation(client, userId, contactId, invitations, options);
       const selector = window.LYANN_QUOTE_REVISION && typeof window.LYANN_QUOTE_REVISION.resolveQuoteContextSelection === 'function'
         ? window.LYANN_QUOTE_REVISION.resolveQuoteContextSelection

@@ -210,6 +210,9 @@
             return { action: 'ignore' };
         }
         const thread = threadPayload(conversation);
+        if (!uuid(viewerId) && (Array.isArray(conversation.dossiers) ? conversation.dossiers : []).some((dossier) => uuid(dossier && dossier.requestId))) {
+            return { action: 'wait', reason: 'viewer' };
+        }
         if (isSupport(conversation) || conversation.isSupport === true) {
             return { action: 'thread', payload: thread };
         }

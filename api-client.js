@@ -500,7 +500,8 @@ async function authorizedBackendResult(client, path, options, policy) {
     } catch (err) {
         return { error: { message: err.message || 'Erreur de connexion serveur.' }, status: 0, res: null };
     }
-    if (res.status === 401 && retryAuth) {
+        if (res.status === 401 && retryAuth) {
+        if (client && client.traceAuthRetry) console.warn('[LYANN] auth-retry', path, 401);
         token = await client.freshAccessToken(true);
         if (!token) return { error: { message: SESSION_RENEWAL_ERROR }, status: 401, res };
         try {
@@ -508,6 +509,7 @@ async function authorizedBackendResult(client, path, options, policy) {
         } catch (err) {
             return { error: { message: err.message || 'Erreur de connexion serveur.' }, status: 0, res: null };
         }
+        if (client && client.traceAuthRetry) console.warn('[LYANN] auth-retry', path, res.status);
     }
     let data = null;
     try { data = await res.json(); } catch (_) { data = {}; }
@@ -853,11 +855,17 @@ const LYANN_API_CLIENT = {
         const current = await this.getSession();
         if (!current?.data?.session?.refresh_token) return { error: { message: SESSION_RENEWAL_ERROR }, status: 401 };
         nextAccessTokenOverride = 'spoiled-access-token';
-        const outcome = await this.authorizedBackendJson('/v1/me/helpdesk', {
-            method: 'GET',
-            headers: { Accept: 'application/json' }
-        }, { retryAuth: true, retryTransport: false });
-        nextAccessTokenOverride = '';
+        this.traceAuthRetry = true;
+        let outcome;
+        try {
+            outcome = await this.authorizedBackendJson('/v1/me/helpdesk', {
+                method: 'GET',
+                headers: { Accept: 'application/json' }
+            }, { retryAuth: true, retryTransport: false });
+        } finally {
+            nextAccessTokenOverride = '';
+            this.traceAuthRetry = false;
+        }
         if (!outcome || outcome.status === 401 || outcome.status === 0) {
             return { error: { message: SESSION_RENEWAL_ERROR }, status: outcome && outcome.status || 401 };
         }
@@ -2396,8 +2404,8 @@ const LYANN_API_CLIENT = {
             if (error) throw error;
             return Array.isArray(data) ? data : [];
         } catch (error) {
-            console.error('[MISSIONS] pair mission query failed', error);
-            return [];
+            console.error('[MISSIONS] pair mission query failed', error && error.message ? error.message : 'error');
+            throw error;
         }
     },
 
@@ -2810,8 +2818,8 @@ const LYANN_API_CLIENT = {
             .eq('status', 'ACCEPTED')
             .order('created_at', { ascending: false })
             .limit(limit);
-        if (error || !Array.isArray(data)) return [];
-        return data;
+        if (error) throw error;
+        return Array.isArray(data) ? data : [];
     },
 
     /** @deprecated Legacy mission writers are disabled: missions only change through server RPCs. */

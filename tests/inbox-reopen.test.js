@@ -51,6 +51,16 @@ test('reopening one dossier keeps its verified ids', () => {
     assert.equal(resume.resumeTriggersPayment(plan.payload), false);
 });
 
+test('a missing viewer does not open a bare thread when a dossier exists', () => {
+    const plan = resume.inboxOpenPlan(row([dossier({
+        requestId: requestA,
+        invitationId: invitationA,
+        title: 'Haie'
+    })]), null);
+    assert.equal(plan.action, 'wait');
+    assert.equal(plan.reason, 'viewer');
+});
+
 test('a contact with several dossiers asks for a choice', () => {
     const plan = resume.inboxOpenPlan(row([
         dossier({ requestId: requestA, invitationId: invitationA, title: 'Haie', quoteStatus: 'ACCEPTED', missionId: missionA }),

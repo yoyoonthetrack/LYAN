@@ -89,6 +89,7 @@ test('start and completion refresh the session and do not create another payment
 test('quote actions stay hidden until the opened dossier is ready', () => {
     const buttons = chat.slice(chat.indexOf('function paintChatPairButtons'), chat.indexOf('function pendingActionCopy'));
     assert.match(buttons, /dealContextReady !== true/);
+    assert.match(buttons, /bareThreadConfirmed/);
     assert.match(buttons, /row\.hidden = !!scopedQuote \|\| dossierStillLoading/);
     const open = chat.slice(chat.indexOf('currentChatContact = { id: contactId, name: displayName, avatar: displayAvatar, dealContextReady: false }'), chat.indexOf('currentChatContact = { id: contactId, name: displayName, avatar: displayAvatar, dealContextReady: false }') + 700);
     assert.match(open, /currentChatContact\.requestId = initialNeed\.requestId/);

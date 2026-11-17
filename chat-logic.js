@@ -1573,6 +1573,7 @@ async function loadPairDossiers(contact) {
         if (contact) contact.dossiers = [];
         return [];
     }
+    contact.dealLookupFailed = false;
     try {
         const invitationsPromise = typeof api.listAcceptedInvitationsBetween === 'function'
             ? api.listAcceptedInvitationsBetween(myUserId, contact.id, { limit: 50 })
@@ -1635,6 +1636,8 @@ async function loadPairDossiers(contact) {
         window.__lyannChatContact = contact;
         return dossiers;
     } catch (_) {
+        contact.dealLookupFailed = true;
+        contact.bareThreadConfirmed = false;
         contact.dossiers = contact.dossiers || [];
         return contact.dossiers;
     }
@@ -1712,8 +1715,14 @@ window.refreshChatUI = async function () {
         const missionPromise = typeof window.LYANN_API_CLIENT.listMissionsBetween === 'function'
             ? window.LYANN_API_CLIENT.listMissionsBetween(myUserId, currentChatContact.id)
             : null;
-        [requestContext, mission] = await Promise.all([contextPromise, missionPromise]);
-        await loadPairDossiers(currentChatContact);
+        try {
+            [requestContext, mission] = await Promise.all([contextPromise, missionPromise]);
+            await loadPairDossiers(currentChatContact);
+        } catch (_) {
+            currentChatContact.dealLookupFailed = true;
+            currentChatContact.bareThreadConfirmed = false;
+            mission = [];
+        }
         paintPendingActionBanner();
         (currentChatContact.dossiers || []).forEach((dossier) => {
             (dossier.quotes || []).forEach((quote) => {
@@ -1801,6 +1810,8 @@ window.refreshChatUI = async function () {
                     requestId: deal.requestId
                 });
                 if (!currentChatContact.requestId) currentChatContact.requestId = deal.requestId;
+                if (deal.invitationId && !currentChatContact.invitationId) currentChatContact.invitationId = deal.invitationId;
+                if (deal.missionId && !currentChatContact.missionId) currentChatContact.missionId = deal.missionId;
             }
         }
         currentChatContact.threadRequest = requestContext && requestContext.request ? requestContext : null;
@@ -1822,6 +1833,13 @@ window.refreshChatUI = async function () {
             Boolean(selection.ambiguous) || Boolean(dossierPick.ambiguous) || (multiRequestThread && !explicitRequestId && !dossierPick.ok)
         );
         if (currentChatContact.missionAmbiguous) currentChatContact.threadMission = null;
+        const openDossier = Boolean(
+            currentChatContact.requestId
+            || currentChatContact.threadMission
+            || currentChatContact.missionAmbiguous
+            || (Array.isArray(currentChatContact.dossiers) && currentChatContact.dossiers.length)
+        );
+        currentChatContact.bareThreadConfirmed = !currentChatContact.dealLookupFailed && !openDossier;
         if (dossierPick.ok && dossierPick.dossier && dossierSession && dossierSession.begin) {
             dossierSession.begin(dossierPick.dossier.key);
         }
@@ -4626,7 +4644,8 @@ function paintChatPairButtons() {
     }
     const scopedQuote = collectThreadQuotes().find((quote) => quote && (quote.status === 'SENT' || quote.status === 'ACCEPTED' || quote.status === 'REJECTED'));
     const dossierStillLoading = contact.dealContextReady !== true;
-    row.hidden = !!scopedQuote || dossierStillLoading;
+    const bareConfirmed = contact.bareThreadConfirmed === true;
+    row.hidden = !!scopedQuote || dossierStillLoading || !bareConfirmed;
     const rate = row.querySelector('#chatPairRate');
     if (rate) rate.hidden = true;
 }
@@ -6165,12 +6184,12 @@ async function paintDealContextFromServer(contact, userId, token, scopeSnap) {
             contact
         );
     } catch (err) {
-        console.warn('[DEAL CONTEXT] refresh failed', err);
+        console.warn('[DEAL CONTEXT] refresh failed', err && err.message ? err.message : 'error');
         if (dealContextRefresh && !dealContextRefresh.shouldAccept(token, scopeSnap)) return { applied: false, stale: true };
         if (!currentChatContact || currentChatContact.id !== contactId) return { applied: false, stale: true };
         const errBox = document.getElementById('chatMessagesContainer');
-        // E5.1: honest error state instead of a vanished panel or a stuck loader.
-        markDealContextReady(contact);
+        contact.bareThreadConfirmed = false;
+        contact.dealLookupFailed = true;
         if (errBox) paintDealRecaps(errBox, [], { panel: 'error' });
         paintChatPairButtons();
         return { applied: true, error: true };
@@ -6183,7 +6202,15 @@ async function paintDealContextFromServer(contact, userId, token, scopeSnap) {
     }
     const box = document.getElementById('chatMessagesContainer');
     if (!box || !Array.isArray(quotes)) return { applied: false };
+    if (quotes.selectionCode === 'unavailable') {
+        contact.bareThreadConfirmed = false;
+        contact.dealLookupFailed = true;
+        if (box) paintDealRecaps(box, [], { panel: 'error' });
+        paintChatPairButtons();
+        return { applied: true, error: true };
+    }
     markDealContextReady(contact);
+    if (quotes.length || quotes.requestId || scoped.requestId) contact.bareThreadConfirmed = false;
     if (quotes.ambiguous || (contact.missionAmbiguous && !scoped.requestId)) {
         paintDealRecaps(box, [], { panel: 'ambiguous' });
         if (typeof paintThreadBusinessBanner === 'function') paintThreadBusinessBanner();

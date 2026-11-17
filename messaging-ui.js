@@ -437,6 +437,7 @@
                     missionId: null
                 }
             };
+        if (plan.action === 'wait') return;
         if (plan.action === 'choose') {
             toggleInboxChoices(row, conversation, plan);
             return;
