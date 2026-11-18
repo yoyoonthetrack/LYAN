@@ -6346,8 +6346,11 @@ async function paintDealContextFromServer(contact, userId, token, scopeSnap) {
         }
     }
     if (scoped.requestId) {
+        const shownCard = document.getElementById('chatActiveDossier');
+        const shownQuoteId = shownCard && shownCard.dataset.quoteId ? String(shownCard.dataset.quoteId) : '';
         timelineQuotes.forEach((value, key) => {
             if (String(key || '').startsWith('milestone:')) return;
+            if (shownQuoteId && value && String(value.id) === shownQuoteId) return;
             const dossierApi = window.LYANN_MISSION_DOSSIER;
             if (dossierApi && typeof dossierApi.quoteBelongsToDossier === 'function') {
                 if (!dossierApi.quoteBelongsToDossier(value, { requestId: scoped.requestId, invitationId: scoped.invitationId })) {
@@ -6425,10 +6428,15 @@ function dossierHistoryLines(quote) {
 function paintActiveDossierCard() {
     const thread = document.getElementById('chatMessagesContainer');
     if (!thread) return;
-    const quote = collectThreadQuotes().find((item) => item && (item.status === 'ACCEPTED' || item.status === 'SENT' || item.status === 'REJECTED')) || null;
+    let quote = collectThreadQuotes().find((item) => item && (item.status === 'ACCEPTED' || item.status === 'SENT' || item.status === 'REJECTED')) || null;
+    const saved = currentChatContact && currentChatContact.serverDossierQuote;
+    const savedRequest = saved && (saved.request_id || saved.requestId);
+    const openRequest = currentChatContact && currentChatContact.requestId;
+    const savedMatches = !!(saved && saved.id && openRequest && (!savedRequest || String(savedRequest) === String(openRequest)));
+    if (!quote && savedMatches && (currentChatContact.dealLookupFailed === true || currentChatContact.dealContextReady !== true || !collectThreadQuotes().length)) quote = saved;
     const existing = document.getElementById('chatActiveDossier');
     if (!quote) {
-        if (existing && existing.childElementCount) return;
+        if (existing && (existing.childElementCount || existing.dataset.quoteId)) return;
         if (existing) existing.remove();
         paintChatPairButtons();
         return;
@@ -6444,6 +6452,7 @@ function paintActiveDossierCard() {
     card.id = 'chatActiveDossier';
     card.className = 'chat-timeline-card chat-active-dossier';
     card.dataset.quoteId = String(quote.id || '');
+    if (currentChatContact && quote !== saved) currentChatContact.serverDossierQuote = quote;
     card.replaceChildren();
     const title = document.createElement('div');
     title.className = 'chat-timeline-title';
@@ -6625,6 +6634,8 @@ async function renderMessages(passedMessages = null, options = {}) {
 
     // Full rebuild is reserved for the first paint and a conversation change.
     // Pending outgoing bubbles are put back afterwards so a refresh cannot erase them.
+    let keptDossier = null;
+    try {
     const pendingOptimistic = [...container.querySelectorAll('[data-optimistic-status="sending"], [data-optimistic-status="failed"], [data-optimistic-status="offline"]')]
         .map((status) => status.closest('.chat-msg-bubble-wrap'))
         .filter((node) => node && !node.dataset.messageId);
@@ -6632,7 +6643,7 @@ async function renderMessages(passedMessages = null, options = {}) {
     const hadActionPanel = !!container.querySelector('[data-action-panel]');
     const sameThread = container.dataset.renderedContact === String(currentChatContact.id);
     const keptScroll = sameThread && !threadIsNearBottom(container) ? container.scrollTop : null;
-    const keptDossier = container.querySelector('#chatActiveDossier');
+    keptDossier = container.querySelector('#chatActiveDossier');
     if (keptDossier) keptDossier.remove();
     container.innerHTML = '';
     delete container.dataset.dealRecapFp;
@@ -6939,6 +6950,11 @@ async function renderMessages(passedMessages = null, options = {}) {
     if (keptDossier && !container.querySelector('#chatActiveDossier')) container.insertBefore(keptDossier, container.firstChild);
     if (keptScroll != null) container.scrollTop = keptScroll;
     else scrollThreadToBottom(container, false);
+    } finally {
+        if (keptDossier && container && !container.querySelector('#chatActiveDossier')) {
+            container.insertBefore(keptDossier, container.firstChild);
+        }
+    }
 }
 
 const threadHistory = { contactId: null, hasMore: false, loading: false };

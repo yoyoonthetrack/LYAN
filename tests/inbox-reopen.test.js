@@ -213,7 +213,7 @@ test('duplicate dossier rows collapse to one choice', () => {
     assert.equal(plan.action, 'open');
 });
 
-test('reload restore still verifies the saved dossier', () => {
+test('a reload does not open the saved dossier, an explicit entry still verifies it', () => {
     const stored = {
         id: pro,
         ownerId: me,
@@ -229,7 +229,17 @@ test('reload restore still verifies the saved dossier', () => {
         alreadyAttempted: false,
         stored: stored
     });
-    assert.equal(decision.action, 'verify');
+    assert.equal(decision.action, 'skip');
+    assert.equal(decision.reason, 'launch');
+    const explicit = resume.resumePlan({
+        event: 'INITIAL_SESSION',
+        sessionUserId: me,
+        conversationOpen: false,
+        alreadyAttempted: false,
+        explicitEntry: true,
+        stored: stored
+    });
+    assert.equal(explicit.action, 'verify');
     const access = resume.accessPlan(stored, [{
         contactId: pro,
         conversationId: conversation,

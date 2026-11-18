@@ -55,6 +55,16 @@
         return null;
     }
 
+    function explicitEntry(search, hash) {
+        const params = new URLSearchParams(text(search).replace(/^\?/, ''));
+        const hashParams = new URLSearchParams(text(hash).replace(/^#\??/, ''));
+        const keys = ['contact', 'contactId', 'chat', 'conversation', 'conversationId'];
+        for (let i = 0; i < keys.length; i += 1) {
+            if (uuid(params.get(keys[i])) || uuid(hashParams.get(keys[i]))) return true;
+        }
+        return false;
+    }
+
     function resumePlan(input) {
         const source = input || {};
         if (source.event === 'SIGNED_OUT') return { action: 'clear' };
@@ -70,6 +80,10 @@
         if (stored.ownerId && !same(stored.ownerId, source.sessionUserId)) {
             return { action: 'clear', reason: 'account' };
         }
+        // A stored thread is a pointer for the next voluntary open. A launch
+        // restores the session only. A conversation opens from a deep link
+        // that names it, or from a tap in Messages.
+        if (source.explicitEntry !== true) return { action: 'skip', reason: 'launch' };
         return { action: 'verify', contact: stored };
     }
 
@@ -258,6 +272,7 @@
     return {
         persistableContact: persistableContact,
         readableMessage: readableMessage,
+        explicitEntry: explicitEntry,
         resumePlan: resumePlan,
         accessPlan: accessPlan,
         shortcutPayload: shortcutPayload,

@@ -9361,6 +9361,7 @@ safeDomReady(() => {
             conversationOpen: document.body.classList.contains('chat-conversation-open'),
             alreadyAttempted: lyannResumeAttempted,
             leftForNavigation: leftForNavigation,
+            explicitEntry: typeof api.explicitEntry === 'function' && api.explicitEntry(window.location.search, window.location.hash),
             stored: stored
         });
         if (plan.action === 'clear') {

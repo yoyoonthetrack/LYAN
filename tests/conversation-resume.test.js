@@ -42,7 +42,7 @@ function visible(requestId, extra) {
     }, extra || {}, requestId ? { requestId: requestId } : {});
 }
 
-test('a reload restores the active dossier for the signed-in account', () => {
+test('a normal launch keeps the stored dossier without opening it', () => {
     const stored = storedDeal();
     const plan = resume.resumePlan({
         event: 'INITIAL_SESSION',
@@ -51,8 +51,21 @@ test('a reload restores the active dossier for the signed-in account', () => {
         alreadyAttempted: false,
         stored: stored
     });
-    assert.equal(plan.action, 'verify');
-    const access = resume.accessPlan(plan.contact, [visible()], null);
+    assert.equal(plan.action, 'skip');
+    assert.equal(plan.reason, 'launch');
+    assert.equal(resume.explicitEntry('', ''), false);
+    assert.equal(resume.explicitEntry('?action=messages', ''), false);
+    assert.equal(resume.explicitEntry('?conversation=' + conversation, ''), true);
+    const opened = resume.resumePlan({
+        event: 'INITIAL_SESSION',
+        sessionUserId: me,
+        conversationOpen: false,
+        alreadyAttempted: false,
+        explicitEntry: true,
+        stored: stored
+    });
+    assert.equal(opened.action, 'verify');
+    const access = resume.accessPlan(opened.contact, [visible()], null);
     assert.equal(access.action, 'open');
     assert.equal(access.payload.contactId, pro);
     assert.equal(access.payload.requestId, requestA);
@@ -79,6 +92,14 @@ test('leaving for another screen does not reopen the thread, a later reload in m
         conversationOpen: false,
         leftForNavigation: false,
         stored: stored
+    }).reason, 'launch');
+    assert.equal(resume.resumePlan({
+        event: 'INITIAL_SESSION',
+        sessionUserId: me,
+        conversationOpen: false,
+        leftForNavigation: false,
+        explicitEntry: true,
+        stored: stored
     }).action, 'verify');
 });
 
@@ -86,6 +107,9 @@ test('closing the thread leaves it restorable, and an already open thread is not
     const stored = storedDeal();
     assert.equal(resume.resumePlan({
         event: 'INITIAL_SESSION', sessionUserId: me, conversationOpen: false, stored: stored
+    }).reason, 'launch');
+    assert.equal(resume.resumePlan({
+        event: 'INITIAL_SESSION', sessionUserId: me, conversationOpen: false, explicitEntry: true, stored: stored
     }).action, 'verify');
     assert.equal(resume.resumePlan({
         event: 'INITIAL_SESSION', sessionUserId: me, conversationOpen: true, stored: stored
@@ -170,6 +194,9 @@ test('an older record without an owner still opens only when the server lists it
     const legacy = { id: pro, name: 'Camille', avatar: 'camille.png' };
     assert.equal(resume.resumePlan({
         event: 'INITIAL_SESSION', sessionUserId: me, conversationOpen: false, stored: legacy
+    }).reason, 'launch');
+    assert.equal(resume.resumePlan({
+        event: 'INITIAL_SESSION', sessionUserId: me, conversationOpen: false, explicitEntry: true, stored: legacy
     }).action, 'verify');
     assert.equal(resume.accessPlan(legacy, [{ contactId: pro, conversationId: conversation }], null).payload.requestId, null);
     assert.equal(resume.shortcutPayload(legacy).contactId, pro);

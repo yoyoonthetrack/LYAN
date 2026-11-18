@@ -59,6 +59,14 @@ test('the thread rebuilds one dossier card and keeps history folded', () => {
     const chat = fs.readFileSync(path.join(root, 'chat-logic.js'), 'utf8');
     assert.match(chat, /isDealTimeline\(timelineType\)\) return/);
     assert.match(chat, /function paintActiveDossierCard/);
+    assert.match(chat, /serverDossierQuote/);
+    assert.match(chat, /existing\.dataset\.quoteId/);
+    assert.match(chat, /shownQuoteId && value && String\(value\.id\) === shownQuoteId/);
+    const render = chat.slice(chat.indexOf('async function renderMessages'), chat.indexOf('const threadHistory'));
+    assert.match(render, /finally/);
+    const script = fs.readFileSync(path.join(root, 'script.js'), 'utf8');
+    const resumeFn = script.slice(script.indexOf('async function resumeSavedConversation'), script.indexOf('// Subscribe to Supabase Auth Changes'));
+    assert.match(resumeFn, /explicitEntry/);
     assert.match(chat, /Historique/);
     assert.match(chat, /Ce devis est déjà accepté/);
     const live = chat.slice(chat.indexOf('function appendLiveChatMessage'), chat.indexOf('function placeLiveMessage'));
