@@ -9460,8 +9460,8 @@ safeDomReady(() => {
                     const kind = window.LYANN_MOBILE_AUTH && typeof window.LYANN_MOBILE_AUTH.classifyPath === 'function'
                         ? window.LYANN_MOBILE_AUTH.classifyPath(path)
                         : '';
-                    const isHome = path.endsWith('index.html') || path.endsWith('/') || !path.includes('.html');
-                    // A public page stays put. A private page returns to Découvrir.
+                    const isHome = isLegacyHomePath(path);
+                    // A public page stays put. A private page, including Bokantaj, returns to Découvrir.
                     if (!isHome && kind !== 'public' && kind !== 'guest-entry' && kind !== 'open') {
                         window.location.replace('discover.html');
                     }
@@ -9800,9 +9800,7 @@ safeDomReady(() => {
                 showLyanToast('info', 'Déconnexion réussie');
             }
 
-            const path = window.location.pathname;
-            const isHome = path.endsWith('index.html') || path.endsWith('/') || (!path.includes('.html'));
-            if (!isHome) {
+            if (!isLegacyHomePath(window.location.pathname)) {
                 setTimeout(() => {
                     window.location.href = 'index.html';
                 }, 300);
