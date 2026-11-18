@@ -450,10 +450,17 @@ body.explorer-map-category-sheet-open .needs-map-canvas {
     pointer-events: none;
 }
 
-/* iPhone : la liste commence par les annonces. Le bandeau photo et le second bouton
-   de publication restent sur le web, où la hauteur d'écran les laisse au-dessus du pli. */
+/* iPhone : le bandeau photo reste dans le flux, sous la barre fixe, comme sur Lyanneurs.
+   Il ne recouvre pas la première carte. Le second bouton de publication reste sur le web. */
 body.is-native-app main#explorer[data-mode="annonces"] .results-v3-header {
-    display: none !important;
+    display: block;
+    position: relative;
+    z-index: 0;
+    overflow: hidden;
+}
+body.is-native-app main#explorer[data-mode="annonces"] .explorer-annonce-compact {
+    position: relative;
+    z-index: 1;
 }
 body.is-native-app .explorer-page[data-mode="annonces"] .explorer-results-heading {
     display: none !important;

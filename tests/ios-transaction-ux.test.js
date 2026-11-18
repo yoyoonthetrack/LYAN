@@ -32,8 +32,9 @@ test('a draft survives the login asked at publication', () => {
     assert.doesNotMatch(script, /modalRequestHelp\.classList\.remove\('active'\);\s*document\.body\.style\.overflow = '';\s*const authModal/);
 });
 
-test('on iPhone the annonce list leads with the card and its contact action', () => {
-    assert.match(css, /body\.is-native-app main#explorer\[data-mode="annonces"\] \.results-v3-header \{\s*display: none !important;/);
+test('on iPhone the annonce list keeps its photo header above the cards', () => {
+    assert.match(css, /body\.is-native-app main#explorer\[data-mode="annonces"\] \.results-v3-header \{\s*display: block;/);
+    assert.doesNotMatch(css, /results-v3-header \{\s*display: none !important;/);
     assert.match(css, /explorer-annonce-actions \{\s*flex-direction: column;/);
     const ui = fs.readFileSync(path.join(root, 'explorer-ui.js'), 'utf8');
     const card = ui.slice(ui.indexOf('function requestCard'), ui.indexOf('function formatDisplayName'));
