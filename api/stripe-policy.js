@@ -2646,6 +2646,20 @@ function stagingPublicOrigin(env) {
     }
 }
 
+// Loopback browser origins exist for the local Staging test server only. They need an explicit opt-in that no hosted
+// environment sets, and they stay refused on any Vercel runtime even if the flag leaked there.
+function loopbackBrowserOrigin(origin, env) {
+    if (!env || env.LYANN_ALLOW_LOOPBACK_ORIGINS !== '1' || env.VERCEL || env.VERCEL_ENV || env.VERCEL_URL) return false;
+    let url;
+    try {
+        url = new URL(String(origin || ''));
+    } catch (_) {
+        return false;
+    }
+    if (url.username || url.password || url.protocol !== 'http:') return false;
+    return url.hostname === '127.0.0.1' || url.hostname === 'localhost';
+}
+
 function stagingBrowserOriginAllowed(origin, env) {
     if (!origin) return true;
     const allowed = new Set([
@@ -2663,7 +2677,7 @@ function stagingBrowserOriginAllowed(origin, env) {
             if (name && name.endsWith('.vercel.app')) allowed.add('https://' + name);
         });
     }
-    return allowed.has(String(origin));
+    return allowed.has(String(origin)) || loopbackBrowserOrigin(origin, env);
 }
 
 function safeStripeReturnUrl(value, env) {
@@ -2697,6 +2711,7 @@ function safeStripeReturnUrl(value, env) {
 }
 
 module.exports = {
+    loopbackBrowserOrigin,
     inspectStripeEnv,
     LIVE_WEBHOOK_PLAN,
     liveActivationDecision,

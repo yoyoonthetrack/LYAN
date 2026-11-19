@@ -1121,6 +1121,10 @@ test('staging V2 return urls allow only 127.0.0.1:8098 and refuse lyann.app', ()
     assert.equal(stagingBrowserOriginAllowed('https://evil.example', withHost), false);
     assert.equal(stagingBrowserOriginAllowed('capacitor://localhost', withHost), true);
     assert.equal(stagingBrowserOriginAllowed('https://staging.lyann.app', withHost), true);
+    assert.equal(stagingBrowserOriginAllowed('http://127.0.0.1:8765', withHost), false);
+    assert.equal(stagingBrowserOriginAllowed('http://127.0.0.1:8765', { ...withHost, LYANN_ALLOW_LOOPBACK_ORIGINS: '1' }), true);
+    assert.equal(stagingBrowserOriginAllowed('http://127.0.0.1:8765', { ...withHost, LYANN_ALLOW_LOOPBACK_ORIGINS: '1', VERCEL: '1' }), false);
+    assert.equal(stagingBrowserOriginAllowed('http://192.168.1.20:8098', withHost), false);
     const previewHost = Object.assign({}, withHost, {
         VERCEL_ENV: 'preview',
         VERCEL_URL: 'lyan-git-feature-saved-cards-20261018-yoyo-d85d.vercel.app'

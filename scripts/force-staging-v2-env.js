@@ -64,6 +64,8 @@ function applyStaging() {
   process.env.LYANN_E2E_ALLOW_WRITES = '1';
   process.env.LYANN_E2E_WRITE_PROJECT_REF = STAGING_REF;
   process.env.LYANN_CUSTOMER_FEE_REFUND = 'retain';
+  // Local test server only: lets browsers on localhost / 127.0.0.1 call it. No hosted environment sets this.
+  process.env.LYANN_ALLOW_LOOPBACK_ORIGINS = '1';
   if (process.env.STRIPE_TEST_AUTO_REFUND !== 'true') process.env.STRIPE_TEST_AUTO_REFUND = 'false';
   if (!process.env.LYANN_API_BIND) process.env.LYANN_API_BIND = '0.0.0.0';
   delete process.env.VERCEL_ENV;

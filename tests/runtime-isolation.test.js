@@ -38,6 +38,20 @@ test('staging can publish from its own site, production cannot', () => {
     assert.equal(browserOriginAllowed('https://evil.vercel.app', staging), false);
     assert.equal(browserOriginAllowed('https://lyann-staging-preview.vercel.app.evil.example', staging), false);
     assert.equal(browserOriginAllowed('http://lyann-staging-preview-lstb80zsq-yoyo-d85d.vercel.app', staging), false);
+    // Loopback origins belong to the local test server only: refused unless explicitly opted in, never on Vercel.
+    assert.equal(browserOriginAllowed('http://127.0.0.1:8765', staging), false);
+    assert.equal(browserOriginAllowed('http://localhost:8765', staging), false);
+    const localOptIn = { ...staging, LYANN_ALLOW_LOOPBACK_ORIGINS: '1' };
+    assert.equal(browserOriginAllowed('http://127.0.0.1:8765', localOptIn), true);
+    assert.equal(browserOriginAllowed('http://127.0.0.1:8098', localOptIn), true);
+    assert.equal(browserOriginAllowed('http://localhost:8765', localOptIn), true);
+    assert.equal(browserOriginAllowed('http://127.0.0.1:8765', { ...localOptIn, VERCEL: '1' }), false);
+    assert.equal(browserOriginAllowed('http://127.0.0.1:8765', { ...localOptIn, VERCEL_ENV: 'preview' }), false);
+    assert.equal(browserOriginAllowed('http://127.0.0.1:8765', {
+        SUPABASE_URL: 'https://gzispjfoywklpqatjyop.supabase.co',
+        LYANN_ALLOW_LOOPBACK_ORIGINS: '1'
+    }), false);
+    assert.equal(browserOriginAllowed('http://192.168.1.20:8098', staging), false);
 });
 
 test('an unscoped local process is not treated as a hosted environment', () => {

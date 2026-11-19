@@ -1,6 +1,6 @@
 'use strict';
 
-const { inspectStripeEnv } = require('./stripe-policy');
+const { inspectStripeEnv, loopbackBrowserOrigin } = require('./stripe-policy');
 
 const PRODUCTION_REF = 'gzispjfoywklpqatjyop';
 const STAGING_REF = 'tdktfbtqceldlaeqjtow';
@@ -115,7 +115,7 @@ function browserOriginAllowed(origin, env) {
     if (known.has(origin)) return true;
     const ref = supabaseRefFromUrl((env && (env.SUPABASE_URL || env.LYANN_SUPABASE_URL)) || '');
     if (ref !== STAGING_REF) return false;
-    return origin === 'https://staging.lyann.app' || stagingPreviewOrigin(origin);
+    return origin === 'https://staging.lyann.app' || stagingPreviewOrigin(origin) || loopbackBrowserOrigin(origin, env);
 }
 
 module.exports = {
