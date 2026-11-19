@@ -489,9 +489,16 @@
                 } else if (phase === 'prestation') {
                     const started = milestones.some((milestone) => milestone && milestone.status === 'IN_PROGRESS');
                     const cancelAsked = milestones.some((milestone) => String(milestone && milestone.cancellation_status || '').toUpperCase() === 'REQUESTED');
-                    status = cancelAsked ? 'Annulation demandée' : 'Paiement sécurisé';
+                    // Accepted by the Lyanneur but not refunded: never reads as finished, the funds are still secured.
+                    const cancelAccepted = !cancelAsked && milestones.some((milestone) => milestone
+                        && String(milestone.cancellation_status || '').toUpperCase() === 'ACCEPTED'
+                        && milestone.status === 'IN_PROGRESS');
+                    status = cancelAsked ? 'Annulation demandée' : (cancelAccepted ? 'Annulation à traiter' : 'Paiement sécurisé');
                     actorToAct = cancelAsked ? 'provider' : (started ? 'provider' : 'provider');
-                    if (cancelAsked && role === 'requester') {
+                    if (cancelAccepted) {
+                        actorToAct = null;
+                        context = 'Annulation acceptée par le Lyanneur. Les fonds restent sécurisés : rien n’est encore remboursé. L’assistance LYANN traite le dossier.';
+                    } else if (cancelAsked && role === 'requester') {
                         context = 'Annulation envoyée. Le Lyanneur doit accepter ou continuer. Un remboursement n’est pas automatique : l’assistance LYANN peut traiter les fonds.';
                     } else if (cancelAsked) {
                         context = 'Le demandeur veut annuler. Accepter l’annulation ouvre le traitement manuel des fonds. Continuer garde la mission.';

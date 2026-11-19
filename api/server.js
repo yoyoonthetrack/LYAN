@@ -2142,6 +2142,7 @@ const { registerAdminOperations, registerMemberHelpdesk } = require('./admin-ope
 registerAdminOperations(app, { supabaseAdmin, verifyAdminPermission });
 const { registerAdminOpsDesk, handleOpsResource } = require('./admin-ops-desk');
 registerAdminOpsDesk(app, { supabaseAdmin, verifyAdminPermission, notifyDealParty });
+require('./cancellation-desk').registerCancellationDesk(app, { supabaseAdmin, verifyAdminPermission });
 registerMemberHelpdesk(app, { supabaseAdmin, requireBearerUser });
 
 function adminProfileName(profile) {
@@ -6412,6 +6413,7 @@ app.post('/v1/milestones/request-cancel', async (req, res) => {
         const { data: updated, error } = await supabaseAdmin.from('milestones').update({
             cancellation_status: 'REQUESTED',
             cancellation_requested_at: nowIso,
+            cancellation_reason: String((req.body && req.body.reason) || '').trim().slice(0, 500) || null,
             updated_at: nowIso
         }).eq('id', milestone.id).eq('status', 'IN_PROGRESS').select('id,cancellation_status').maybeSingle();
         if (error || !updated) {

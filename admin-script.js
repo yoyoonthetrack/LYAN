@@ -828,6 +828,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         'sec-invoices': { title: 'Facturation', crumb: 'Business & finances' },
         'sec-payouts': { title: 'Versements', crumb: 'Business & finances' },
         'sec-disputes': { title: 'Litiges', crumb: 'Confiance & support' },
+        'sec-cancellations': { title: 'Annulations à traiter', crumb: 'Confiance & support' },
         'sec-subscriptions': { title: 'Abonnements', crumb: 'Business & finances' },
         'sec-protection': { title: 'Assurance', crumb: 'Business & finances' },
         'sec-reviews': { title: 'Avis', crumb: 'Confiance & support' },
@@ -5106,6 +5107,36 @@ document.addEventListener('DOMContentLoaded', async () => {
                 </tr>`;
                 }).join('') : adminEmpty(6, 'Aucun litige ouvert.');
             },
+            'sec-cancellations': async () => {
+                const res = await window.fetchWithAdminAuth('/v1/admin/ops/cancellations');
+                const data = await res.json().catch(() => ({}));
+                const tbody = document.getElementById('cancellationsAdminTableBody');
+                const rows = data.rows || [];
+                const badge = document.getElementById('sidebarCancellationBadge');
+                if (badge) badge.textContent = String(data.to_process || 0);
+                const euro = (cents) => adminMoney((Number(cents) || 0) / 100);
+                tbody.innerHTML = rows.length ? rows.map((row) => {
+                    const actions = (row.actions || []).map((action) => {
+                        if (action === 'take_charge') return `<button class="admin-btn admin-btn-sm admin-btn-primary" onclick="window.adminHandleCancellation('${row.milestone_id}','take_charge')">Prendre en charge</button>`;
+                        if (action === 'note') return `<button class="admin-btn admin-btn-sm admin-btn-secondary" onclick="window.adminHandleCancellation('${row.milestone_id}','note')">Ajouter une note</button>`;
+                        if (action === 'reconcile') return `<button class="admin-btn admin-btn-sm admin-btn-secondary" onclick="window.adminRunReconciliation()">Réconcilier</button>`;
+                        return '';
+                    }).join(' ');
+                    const paymentLine = row.payment
+                        ? `${adminEscape(row.payment.status)} / ${adminEscape(row.payment.transfer_status || '—')}`
+                        : 'Aucun paiement';
+                    const history = (row.handling || []).slice(0, 3).map((h) => `${adminDate(h.at)} · ${adminEscape(h.by || 'Admin')}${h.note ? ' : ' + adminEscape(h.note) : ''}`).join('<br>');
+                    return `<tr>
+                        <td>${adminEscape(row.requester_name)} <span class="maison-muted">(demandeur)</span><br>${adminEscape(row.provider_name)} <span class="maison-muted">(Lyanneur)</span></td>
+                        <td>${adminEscape(row.mission_title || row.request_title || '—')}<br><span class="maison-muted" style="font-family:var(--admin-font-mono);">devis ${adminEscape(row.quote_id || '—')}</span></td>
+                        <td>${adminEscape(row.milestone_title || 'Jalon')} · ${adminMoney(row.milestone_amount)}<br><span class="maison-muted">${adminEscape(row.milestone_status)} · ${paymentLine}</span></td>
+                        <td>${euro(row.funds && row.funds.secured_cents)} · ${euro(row.funds && row.funds.released_cents)} · ${euro(row.funds && row.funds.refunded_cents)}</td>
+                        <td>${adminDate(row.requested_at)}<br><span class="maison-muted">par ${adminEscape(row.requested_by_name)}</span><br>${adminEscape(row.reason || 'Motif non renseigné')}</td>
+                        <td><strong>${adminEscape(row.status_label)}</strong>${history ? '<br><span class="maison-muted">' + history + '</span>' : ''}</td>
+                        <td>${actions || '—'}</td>
+                    </tr>`;
+                }).join('') : adminEmpty(7, 'Aucune annulation à traiter.');
+            },
             'sec-subscriptions': async () => {
                 const data = await fetchAdminOps('subscriptions');
                 const plansRoot = document.getElementById('subscriptionsPlansGrid');
@@ -5453,6 +5484,28 @@ document.addEventListener('DOMContentLoaded', async () => {
         const body = await res.json().catch(() => ({}));
         window.adminShowOutcome(body.message || body.error || (res.ok ? 'Décision enregistrée.' : 'Échec'), !res.ok);
         if (res.ok) window.loadAdminSection('sec-disputes');
+    };
+    window.adminHandleCancellation = async function(milestoneId, action) {
+        const note = action === 'note' ? (window.prompt('Note interne (obligatoire) :') || '') : (window.prompt('Note interne (optionnel) :') || '');
+        if (action === 'note' && !note.trim()) {
+            window.adminShowOutcome('Note obligatoire.', true);
+            return;
+        }
+        const res = await window.fetchWithAdminAuth(`/v1/admin/ops/cancellations/${milestoneId}/handle`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ action, note })
+        });
+        const body = await res.json().catch(() => ({}));
+        window.adminShowOutcome(body.error || (res.ok ? 'Traitement enregistré.' : 'Échec'), !res.ok);
+        if (res.ok) window.loadAdminSection('sec-cancellations');
+    };
+    window.adminRunReconciliation = async function() {
+        const res = await window.fetchWithAdminAuth('/v1/admin/ops/finance-reconciliation/run', { method: 'POST' });
+        const body = await res.json().catch(() => ({}));
+        const applied = (body.rows || []).filter((row) => row.applied).length;
+        window.adminShowOutcome(body.error || (res.ok ? `Réconciliation terminée : ${applied} jalon(s) synchronisé(s). Aucun fonds déplacé.` : 'Échec'), !res.ok);
+        if (res.ok) window.loadAdminSection('sec-cancellations');
     };
     window.adminDecideProtection = async function(claimId, status) {
         const note = window.prompt('Note de décision (optionnel) :') || '';

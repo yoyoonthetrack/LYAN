@@ -248,6 +248,10 @@
                     <div class="admin-nav-item-left"><i class="ph-bold ph-scales"></i> <span>Litiges</span></div>
                     <span class="admin-nav-badge" id="sidebarDisputeBadge">—</span>
                 </a>
+                <a href="#" class="admin-nav-item is-secondary" data-section="sec-cancellations" data-pole="confiance">
+                    <div class="admin-nav-item-left"><i class="ph-bold ph-arrow-u-up-left"></i> <span>Annulations</span></div>
+                    <span class="admin-nav-badge" id="sidebarCancellationBadge">—</span>
+                </a>
                 <a href="#" class="admin-nav-item is-secondary" data-section="sec-notifications" data-pole="confiance">
                     <div class="admin-nav-item-left"><i class="ph-bold ph-bell"></i> <span>Notifications</span></div>
                 </a>
@@ -978,6 +982,34 @@
             <!-- ==========================================================================
                  PÔLE 13 : CONSOLE DE GESTION DES LITIGES
                  ========================================================================== -->
+            <section id="sec-cancellations" class="admin-section">
+                <div class="admin-page-header">
+                    <div>
+                        <h1 class="admin-page-title">Annulations à traiter</h1>
+                        <p class="admin-page-sub">Annulations acceptées par le Lyanneur dont les fonds restent sécurisés. Ce n'est pas un litige : les deux parties sont d'accord.</p>
+                    </div>
+                </div>
+                <p class="maison-muted">Une annulation n'est terminée que lorsque le remboursement est confirmé. L'exécution des remboursements reste désactivée tant que la politique n'est pas validée.</p>
+                <div class="admin-card">
+                    <table class="admin-table">
+                        <thead>
+                            <tr>
+                                <th>Parties</th>
+                                <th>Mission / devis</th>
+                                <th>Jalon et paiement</th>
+                                <th>Montants (sécurisé · libéré · remboursé)</th>
+                                <th>Demande</th>
+                                <th>Statut</th>
+                                <th>Actions</th>
+                            </tr>
+                        </thead>
+                        <tbody id="cancellationsAdminTableBody">
+                            <tr><td colspan="7" class="admin-empty-cell">Chargement des annulations…</td></tr>
+                        </tbody>
+                    </table>
+                </div>
+            </section>
+
             <section id="sec-disputes" class="admin-section">
                 <div class="admin-page-header">
                     <div>
