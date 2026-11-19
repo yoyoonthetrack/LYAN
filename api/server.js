@@ -134,7 +134,7 @@ const PORT = process.env.PORT || 3000;
 app.use(cors({
     origin: (origin, callback) => callback(null, true),
     methods: ['GET', 'POST', 'PUT', 'DELETE', 'OPTIONS'],
-    allowedHeaders: ['Content-Type', 'Authorization', 'X-Platform-Client', 'Accept', 'Range'],
+    allowedHeaders: ['Content-Type', 'Authorization', 'Idempotency-Key', 'X-Platform-Client', 'Accept', 'Range'],
     exposedHeaders: ['Content-Range', 'Accept-Ranges', 'Content-Length'],
     credentials: true
 }));
@@ -5701,15 +5701,20 @@ async function retryMilestoneTransfer(milestoneId) {
                 error: 'Le versement Stripe est créé mais son enregistrement doit être repris. Aucun second versement ne sera créé.'
             };
         }
-        await supabaseAdmin
+        const releasedWrite = await supabaseAdmin
             .from('milestones')
             .update({ status: 'RELEASED', updated_at: nowIso })
             .eq('id', milestone.id);
+        if (releasedWrite.error) {
+            // The money has left. The milestone state is repaired by the next idempotent release call.
+            console.error('[LYANN TRANSFER] milestone RELEASED write refused', String(releasedWrite.error.code || ''), String(releasedWrite.error.message || '').slice(0, 120));
+        }
         await closeRequestWhenQuoteIsSettled(quote);
         return {
             success: true,
             status: "RELEASED",
             transfer_id: transferId,
+            state_synced: !releasedWrite.error,
             message: "Versement autorisé et libéré."
         };
     };
@@ -5898,10 +5903,25 @@ app.post('/v1/milestones/release-payment', async (req, res) => {
             return res.status(403).json({ error: "Seul le demandeur (client) peut valider la Partie." });
         }
         if (decision.action === 'already_transferred') {
+            let stateSynced = milestone.status === 'RELEASED';
+            if (!stateSynced) {
+                // Transfer already made, milestone left behind: repair the state, never move money again.
+                const repair = await supabaseAdmin
+                    .from('milestones')
+                    .update({ status: 'RELEASED', updated_at: new Date().toISOString() })
+                    .eq('id', milestone.id)
+                    .eq('status', 'COMPLETED');
+                stateSynced = !repair.error;
+                if (stateSynced) await closeRequestWhenQuoteIsSettled(quote);
+                if (repair.error) {
+                    console.error('[LYANN TRANSFER] milestone repair refused', String(repair.error.code || ''), String(repair.error.message || '').slice(0, 120));
+                }
+            }
             return res.json({
                 success: true,
                 already_transferred: true,
                 idempotent: true,
+                state_synced: stateSynced,
                 status: 'RELEASED',
                 transfer_id: decision.transfer_id,
                 message: 'Versement déjà effectué.'
