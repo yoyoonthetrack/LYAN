@@ -28,5 +28,6 @@ END;
 $function$;
 
 DROP FUNCTION IF EXISTS public.lyann_request_money_settled(uuid);
+DROP FUNCTION IF EXISTS public.lyann_request_cancelled_without_delivery(uuid);
 
 COMMIT;
