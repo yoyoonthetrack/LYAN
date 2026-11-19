@@ -60,8 +60,16 @@ function disputeDecisionCopy(action, role) {
                 + FROZEN + ' Aucun remboursement n’a encore été exécuté.'
         };
     case 'resolve_provider':
-        // The requester already receives WORK_TO_VALIDATE when the stage goes back to validation.
-        if (isRequester) return null;
+        // The requester also receives WORK_TO_VALIDATE when the stage goes back to validation. That message says the
+        // work is waiting; this one explains why, so the decision is never silent. The two types are distinct, so the
+        // one-notification-per-type-and-dossier index keeps each of them unique.
+        if (isRequester) {
+            return {
+                type: 'MISSION_DISPUTE_RESOLVED_PROVIDER',
+                title: 'Litige tranché en faveur du Lyanneur',
+                body: 'Après examen, LYANN a donné raison au Lyanneur. Aucun fonds n’est libéré sans votre validation : vérifiez la prestation puis validez-la pour libérer le paiement.'
+            };
+        }
         return {
             type: 'MISSION_DISPUTE_RESOLVED_PROVIDER',
             title: 'Litige : décision en votre faveur',

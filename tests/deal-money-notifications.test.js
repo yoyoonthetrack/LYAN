@@ -43,7 +43,7 @@ test('dispute decisions: one dedicated type per decision, for the right side', (
         under_review: ['MISSION_DISPUTE_REVIEW', 'MISSION_DISPUTE_REVIEW'],
         keep_frozen: ['MISSION_DISPUTE_REVIEW', 'MISSION_DISPUTE_REVIEW'],
         resolve_client: ['MISSION_DISPUTE_RESOLVED_CLIENT', 'MISSION_DISPUTE_RESOLVED_CLIENT'],
-        resolve_provider: [null, 'MISSION_DISPUTE_RESOLVED_PROVIDER'],
+        resolve_provider: ['MISSION_DISPUTE_RESOLVED_PROVIDER', 'MISSION_DISPUTE_RESOLVED_PROVIDER'],
         resolve_partial: ['MISSION_DISPUTE_RESOLVED_PARTIAL', 'MISSION_DISPUTE_RESOLVED_PARTIAL']
     };
     for (const [action, [requesterType, providerType]] of Object.entries(matrix)) {
@@ -68,8 +68,13 @@ test('dispute decisions: wording matches what the system really does (funds stay
     assert.match(disputeDecisionCopy('resolve_provider', 'provider').body, /valider la prestation pour libérer les fonds/);
 });
 
-test('resolve_provider does not duplicate the existing WORK_TO_VALIDATE sent to the requester', () => {
-    assert.equal(disputeDecisionCopy('resolve_provider', 'requester'), null);
+test('resolve_provider tells the requester explicitly, with a type distinct from WORK_TO_VALIDATE', () => {
+    const copy = disputeDecisionCopy('resolve_provider', 'requester');
+    assert.equal(copy.type, 'MISSION_DISPUTE_RESOLVED_PROVIDER');
+    assert.notEqual(copy.type, 'WORK_TO_VALIDATE');
+    assert.match(copy.title, /Lyanneur/);
+    assert.match(copy.body, /Aucun fonds n’est libéré sans votre validation/);
+    assert.doesNotMatch(copy.title + ' ' + copy.body, BANK_CLAIM);
     const sql = fs.readdirSync(root).filter((f) => /^\d+_.*\.sql$/.test(f)).map(read).join('\n');
     assert.match(sql, /WORK_TO_VALIDATE/);
 });
