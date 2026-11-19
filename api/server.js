@@ -86,6 +86,11 @@ const {
     postTransferFinancialExecutionEnabled
 } = require('./stripe-policy');
 const { fundsReleasedCopy, refundConfirmedCopy } = require('./deal-notification-copy');
+const { recordExternalRefundFinding, runRefundReconciliation } = require('./refund-reconciliation');
+// The customer fee policy is an explicit server setting. Only an explicit "retain" lowers the expected refund.
+function customerFeeRetained() {
+    return customerFeeRefundPolicy(process.env).includeCustomerFee === false;
+}
 const {
     isSavedCardId,
     isPaymentIntentId,
@@ -6890,6 +6895,43 @@ app.post('/v1/payments/refund-untransferred', async (req, res) => {
     }
 });
 
+// Finance reconciliation desk: aligns LYANN rows with refunds Stripe has already confirmed. No money moves here.
+app.get('/v1/admin/ops/finance-reconciliation', async (req, res) => {
+    try {
+        const admin = await verifyAdminPermission(req, 'finance.refund');
+        if (!admin.authorized) return res.status(admin.status).json({ success: false, error: admin.error });
+        const runtime = stripeRuntime();
+        const report = await runRefundReconciliation({ supabaseAdmin, stripe: runtime.stripe || null, apply: false, feeRetained: customerFeeRetained() });
+        return res.json({ success: true, dry_run: true, ...report });
+    } catch (e) {
+        return res.status(500).json({ success: false, error: 'Réconciliation impossible.' });
+    }
+});
+
+app.post('/v1/admin/ops/finance-reconciliation/run', async (req, res) => {
+    try {
+        if (rejectPaymentWritesOnProductionFromDev(req, res)) return;
+        const admin = await verifyAdminPermission(req, 'finance.refund');
+        if (!admin.authorized) return res.status(admin.status).json({ success: false, error: admin.error });
+        const runtime = stripeRuntime();
+        const report = await runRefundReconciliation({ supabaseAdmin, stripe: runtime.stripe || null, apply: true, feeRetained: customerFeeRetained() });
+        try {
+            await supabaseAdmin.from('admin_audit_events').insert({
+                actor_type: 'ADMIN', actor_id: admin.userId || null, actor_name: admin.email || admin.role || 'Admin',
+                action: 'FINANCE_RECONCILIATION_RUN', module_name: 'finance', target_type: 'payments', target_id: null,
+                metadata: {
+                    applied: (report.rows || []).filter((r) => r.applied).map((r) => r.payment_id),
+                    review: (report.rows || []).filter((r) => r.verdict === 'review').map((r) => r.payment_id)
+                },
+                created_at: new Date().toISOString()
+            });
+        } catch (_) { /* audit is best effort, the repair is idempotent */ }
+        return res.json({ success: true, dry_run: false, ...report });
+    } catch (e) {
+        return res.status(500).json({ success: false, error: 'Réconciliation impossible.' });
+    }
+});
+
 // 9. STRIPE WEBHOOK LISTENER (Server-side Source of Truth & Signed Idempotent Event Processor)
 app.post(['/v1/payments/webhook', '/v1/webhooks/stripe', '/payments/webhook', '/webhooks/stripe', '/api/payments/webhook', '/api/webhooks/stripe'], async (req, res) => {
     const sig = req.headers['stripe-signature'];
@@ -7177,23 +7219,37 @@ app.post(['/v1/payments/webhook', '/v1/webhooks/stripe', '/payments/webhook', '/
                     .select('*')
                     .eq('stripe_charge_id', charge && charge.id)
                     .maybeSingle();
-                const synced = applyChargeRefunded(refundedPayment, charge);
+                const synced = applyChargeRefunded(refundedPayment, charge, process.env);
                 if (synced.action === 'observe' && refundedPayment) {
-                    // Refund made outside LYANN (e.g. Dashboard): the row is not rewritten, an operator reconciles it.
+                    // Refund made outside LYANN (e.g. Dashboard): the payment row is not rewritten and no milestone is
+                    // cancelled. The finding is recorded once for the back-office reconciliation desk.
                     console.error('[PAYMENT CORE] REFUND_OUTSIDE_LYANN', refundedPayment.id, charge && charge.amount_refunded);
+                    await recordExternalRefundFinding(supabaseAdmin, refundedPayment, charge, event.id);
                 }
                 if (synced.apply && refundedPayment && synced.persist !== false) {
+                    const patch = {
+                        payment_status: synced.payment_status,
+                        stripe_refund_id: synced.stripe_refund_id
+                    };
+                    if (synced.amount_refunded_cents != null) patch.amount_refunded_cents = synced.amount_refunded_cents;
+                    // The database trigger (migration 102) cancels the milestone in the same transaction when, and only
+                    // when, the refund is full, confirmed, untransferred and undisputed.
                     const refundWrite = await supabaseAdmin
                         .from('payments')
-                        .update({
-                            payment_status: synced.payment_status,
-                            stripe_refund_id: synced.stripe_refund_id
-                        })
+                        .update(patch)
                         .eq('id', refundedPayment.id);
+                    if (refundWrite.error) throw new Error('REFUND_WRITE_FAILED');
                     // Stripe confirmed a refund LYANN had reserved and the row now says REFUNDED.
-                    if (!refundWrite.error && synced.payment_status === 'REFUNDED' && refundedPayment.milestone_id) {
+                    if (synced.payment_status === 'REFUNDED' && refundedPayment.milestone_id) {
+                        const resync = await supabaseAdmin.rpc('lyann_sync_refunded_milestone', { p_payment_id: refundedPayment.id, p_fee_retained: customerFeeRetained() });
+                        if (resync.error) throw new Error('REFUND_RESYNC_FAILED');
                         await notifyRefundConfirmed({ milestoneId: refundedPayment.milestone_id });
                     }
+                }
+                if (refundedPayment && synced.action === 'already_synced') {
+                    // Late or replayed event: re-apply the same idempotent rule in case a previous run stopped midway.
+                    const resync = await supabaseAdmin.rpc('lyann_sync_refunded_milestone', { p_payment_id: refundedPayment.id, p_fee_retained: customerFeeRetained() });
+                    if (resync.error) throw new Error('REFUND_RESYNC_FAILED');
                 }
                 break;
             }

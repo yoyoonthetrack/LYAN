@@ -2138,7 +2138,7 @@ function applyPaymentFailed(payment) {
     return { apply: true, preserve: false, payment_status: 'FAILED' };
 }
 
-function applyChargeRefunded(payment, charge) {
+function applyChargeRefunded(payment, charge, env = process.env) {
     if (paymentHasTransfer(payment)) {
         const post = applyPostTransferChargeRefunded(payment, charge);
         return { ...post, persist: postTransferWebhookPersistEnabled() && post.apply };
@@ -2149,12 +2149,25 @@ function applyChargeRefunded(payment, charge) {
         return { apply: false, action: 'already_synced', createRefund: false };
     }
     if (isRefundReservation(payment.stripe_refund_id) && incomingId) {
+        // Stripe reports the cumulative refunded amount. Only a refund that covers the whole customer total is
+        // REFUNDED; anything less is PARTIALLY_REFUNDED and never cancels the milestone. A charge without an
+        // amount keeps the historical reading (full) because the reservation itself is a full refund.
+        const reported = charge && charge.amount_refunded;
+        const known = reported != null && Number.isFinite(Number(reported));
+        const refundedCents = known ? toNonNegativeCents(reported) : null;
+        // Fee retained by LYANN (explicit server policy): the whole refund is total minus the customer fee.
+        // Undecided or invalid policy stays strict, the whole total.
+        const total = toNonNegativeCents(payment.customer_total_cents);
+        const fee = toNonNegativeCents(payment.customer_fee_cents);
+        const expected = customerFeeRefundPolicy(env).includeCustomerFee === false && total > fee ? total - fee : total;
+        const full = !known || refundedCents >= expected;
         return {
             apply: true,
             action: 'complete_reservation',
             createRefund: false,
-            payment_status: 'REFUNDED',
-            stripe_refund_id: incomingId
+            payment_status: full ? 'REFUNDED' : 'PARTIALLY_REFUNDED',
+            stripe_refund_id: incomingId,
+            amount_refunded_cents: known ? Number(refundedCents) : null
         };
     }
     return { apply: false, action: 'observe', createRefund: false };
@@ -2711,7 +2724,6 @@ function safeStripeReturnUrl(value, env) {
 }
 
 module.exports = {
-    loopbackBrowserOrigin,
     inspectStripeEnv,
     LIVE_WEBHOOK_PLAN,
     liveActivationDecision,
@@ -2866,6 +2878,7 @@ module.exports = {
     claimWebhookDecision,
     safeStripeReturnUrl,
     stagingPublicOrigin,
+    loopbackBrowserOrigin,
     stagingBrowserOriginAllowed,
     STAGING_V2_REF,
     PRODUCTION_REF,
