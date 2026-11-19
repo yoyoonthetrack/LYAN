@@ -234,6 +234,35 @@
 
     const STEP_LABELS = ['Devis', 'Paiement', 'Prestation', 'Validation'];
 
+    // A deal closed with some CANCELLED milestones is a partial closure, never a fully delivered service.
+    // The technical status stays COMPLETED; only the wording differs.
+    function closureCopy(quote, role) {
+        const all = (quote && quote.milestones) || [];
+        const cancelled = all.filter((m) => m && String(m.status || '').toUpperCase() === 'CANCELLED');
+        const released = all.filter((m) => m && milestoneFundsReleased(quote, m));
+        if (cancelled.length && released.length) {
+            const refunded = cancelled.every((m) => paymentsOf(quote).some((p) => p
+                && String(p.milestone_id || '') === String(m.id)
+                && String(p.payment_status || '').toUpperCase() === 'REFUNDED'));
+            return {
+                partial: true,
+                status: 'Mission clôturée partiellement',
+                context: role === 'provider'
+                    ? 'Les étapes réalisées ont été libérées vers votre compte de versement. Les autres étapes ont été annulées.'
+                    : (refunded
+                        ? 'Les étapes réalisées sont payées. Les étapes annulées ont été remboursées.'
+                        : 'Les étapes réalisées sont payées. Les autres étapes ont été annulées.')
+            };
+        }
+        return {
+            partial: false,
+            status: 'Prestation clôturée',
+            context: role === 'provider'
+                ? 'Le paiement a été libéré vers votre compte de versement.'
+                : 'Votre validation est confirmée. Le paiement a été libéré.'
+        };
+    }
+
     // A frozen milestone is never shown as waiting for payment: its funds are held and nothing is payable.
     function milestoneDisputed(quote, milestone) {
         if (!milestone) return false;
@@ -491,11 +520,10 @@
                             : 'En attente de la validation du demandeur.';
                     }
                 } else if (phase === 'closed') {
-                    status = 'Prestation clôturée';
+                    const closedCopy = closureCopy(quote, role);
+                    status = closedCopy.status;
                     actorToAct = null;
-                    context = role === 'provider'
-                        ? 'Le paiement a été libéré vers votre compte de versement.'
-                        : 'Votre validation est confirmée. Le paiement a été libéré.';
+                    context = closedCopy.context;
                 }
 
                 if (!payoutWait && !paymentInFlight) {
@@ -600,11 +628,10 @@
             status = 'Devis accepté';
             actorToAct = 'provider';
         } else {
-            status = 'Prestation clôturée';
+            const closedCopy = closureCopy(quote, role);
+            status = closedCopy.status;
             actorToAct = null;
-            context = role === 'provider'
-                ? 'Le paiement a été libéré vers votre compte de versement.'
-                : 'Votre validation est confirmée. Le paiement a été libéré.';
+            context = closedCopy.context;
         }
 
         // One jalon family in the header. Paired actions for that same

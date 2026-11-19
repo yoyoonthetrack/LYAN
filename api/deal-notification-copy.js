@@ -1,0 +1,81 @@
+'use strict';
+// In-app notification wording for money events and dispute decisions. No push.
+// Idempotence comes from the unique index (user_id, type, entity_id) on notifications:
+// one type per event, one entity id per milestone.
+// Wording rule: only what the server has confirmed. A Stripe Connect transfer is never announced as money
+// that reached a bank account, and a refund is never announced before Stripe confirms it.
+
+function eurosFromCents(cents) {
+    const value = Number(cents);
+    if (!Number.isFinite(value) || value <= 0) return '';
+    return (value / 100).toLocaleString('fr-FR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + ' €';
+}
+
+// Provider: the transfer to the Connect account is recorded server-side.
+function fundsReleasedCopy({ netCents } = {}) {
+    const amount = eurosFromCents(netCents);
+    return {
+        type: 'MISSION_PAYMENT_RELEASED',
+        title: 'Fonds libérés',
+        body: (amount ? 'Le paiement de ' + amount : 'Le paiement de cette étape')
+            + ' a été libéré vers votre compte de versement. Le transfert est confirmé.'
+    };
+}
+
+// Requester: Stripe confirmed the refund. Provider: the stage was refunded to the requester.
+function refundConfirmedCopy({ role, cents } = {}) {
+    if (role === 'provider') {
+        return {
+            type: 'MISSION_REFUNDED',
+            title: 'Étape remboursée',
+            body: 'Le paiement de cette étape a été remboursé au demandeur. Aucun versement ne vous est dû pour cette étape.'
+        };
+    }
+    const amount = eurosFromCents(cents);
+    return {
+        type: 'MISSION_REFUND_CONFIRMED',
+        title: 'Remboursement confirmé',
+        body: 'Le remboursement' + (amount ? ' de ' + amount : '') + ' est confirmé par notre prestataire de paiement.'
+    };
+}
+
+const FROZEN = 'Les fonds restent gelés.';
+
+// One type per decision, so a dispute that goes "en examen" then "résolu" notifies twice, and a replay never does.
+function disputeDecisionCopy(action, role) {
+    const isRequester = role === 'requester';
+    switch (action) {
+    case 'under_review':
+    case 'keep_frozen':
+        return {
+            type: 'MISSION_DISPUTE_REVIEW',
+            title: 'Litige en cours d’examen',
+            body: (isRequester ? 'LYANN examine votre litige. ' : 'LYANN examine le litige ouvert sur cette étape. ') + FROZEN
+        };
+    case 'resolve_client':
+        return {
+            type: 'MISSION_DISPUTE_RESOLVED_CLIENT',
+            title: isRequester ? 'Litige : décision en votre faveur' : 'Litige : décision en faveur du demandeur',
+            body: (isRequester ? 'LYANN a tranché en votre faveur. ' : 'LYANN a tranché en faveur du demandeur. ')
+                + FROZEN + ' Aucun remboursement n’a encore été exécuté.'
+        };
+    case 'resolve_provider':
+        // The requester already receives WORK_TO_VALIDATE when the stage goes back to validation.
+        if (isRequester) return null;
+        return {
+            type: 'MISSION_DISPUTE_RESOLVED_PROVIDER',
+            title: 'Litige : décision en votre faveur',
+            body: 'LYANN a tranché en votre faveur. Le demandeur peut maintenant valider la prestation pour libérer les fonds.'
+        };
+    case 'resolve_partial':
+        return {
+            type: 'MISSION_DISPUTE_RESOLVED_PARTIAL',
+            title: 'Litige : décision partielle',
+            body: 'LYANN a rendu une décision partielle. ' + FROZEN + ' Le règlement n’a pas encore été exécuté.'
+        };
+    default:
+        return null;
+    }
+}
+
+module.exports = { eurosFromCents, fundsReleasedCopy, refundConfirmedCopy, disputeDecisionCopy };

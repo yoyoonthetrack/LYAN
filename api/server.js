@@ -85,6 +85,7 @@ const {
     safeStripeReturnUrl,
     postTransferFinancialExecutionEnabled
 } = require('./stripe-policy');
+const { fundsReleasedCopy, refundConfirmedCopy } = require('./deal-notification-copy');
 const {
     isSavedCardId,
     isPaymentIntentId,
@@ -2135,7 +2136,7 @@ registerAdminModerationCenter(app, { supabaseAdmin, verifyAdminPermission, recor
 const { registerAdminOperations, registerMemberHelpdesk } = require('./admin-operations');
 registerAdminOperations(app, { supabaseAdmin, verifyAdminPermission });
 const { registerAdminOpsDesk, handleOpsResource } = require('./admin-ops-desk');
-registerAdminOpsDesk(app, { supabaseAdmin, verifyAdminPermission });
+registerAdminOpsDesk(app, { supabaseAdmin, verifyAdminPermission, notifyDealParty });
 registerMemberHelpdesk(app, { supabaseAdmin, requireBearerUser });
 
 function adminProfileName(profile) {
@@ -5701,6 +5702,8 @@ async function retryMilestoneTransfer(milestoneId) {
                 error: 'Le versement Stripe est créé mais son enregistrement doit être repris. Aucun second versement ne sera créé.'
             };
         }
+        // The transfer is confirmed and recorded: the Lyanneur is told once (unique per user, type and milestone).
+        await notifyFundsReleased({ quote, payment, milestoneId: milestone.id });
         const releasedWrite = await supabaseAdmin
             .from('milestones')
             .update({ status: 'RELEASED', updated_at: nowIso })
@@ -6317,6 +6320,55 @@ async function notifyDealParty({ userId, counterpartId, type, title, body, miles
     }
 }
 
+// The provider learns that the transfer to their Connect account is confirmed. Never "arrived at the bank".
+async function notifyFundsReleased({ quote, payment, milestoneId }) {
+    try {
+        if (!quote || !quote.provider_id || !quote.requester_id) return false;
+        const copy = fundsReleasedCopy({ netCents: payment && payment.provider_net_cents });
+        return await notifyDealParty({
+            userId: quote.provider_id,
+            counterpartId: quote.requester_id,
+            type: copy.type,
+            title: copy.title,
+            body: copy.body,
+            milestoneId,
+            requestId: quote.request_id
+        });
+    } catch (e) {
+        console.error('[deal-notification] funds released failed', e && e.message ? e.message : e);
+        return false;
+    }
+}
+
+// Sent only once the payment row itself says REFUNDED (route success or confirmed Stripe event).
+async function notifyRefundConfirmed({ milestoneId }) {
+    try {
+        const loaded = await loadMilestoneDeal(milestoneId);
+        if (loaded.error) return false;
+        const { quote, mission } = loaded;
+        const { data: refundedPayment } = await supabaseAdmin
+            .from('payments')
+            .select('amount_refunded_cents, payment_status')
+            .eq('milestone_id', milestoneId)
+            .eq('payment_status', 'REFUNDED')
+            .limit(1)
+            .maybeSingle();
+        // Nothing is announced unless the payment row itself says REFUNDED.
+        if (!refundedPayment) return false;
+        const requesterId = quote.requester_id || mission.requester_id;
+        const providerId = quote.provider_id || mission.helper_id;
+        const cents = refundedPayment.amount_refunded_cents;
+        const toRequester = refundConfirmedCopy({ role: 'requester', cents });
+        const toProvider = refundConfirmedCopy({ role: 'provider' });
+        await notifyDealParty({ userId: requesterId, counterpartId: providerId, type: toRequester.type, title: toRequester.title, body: toRequester.body, milestoneId, requestId: quote.request_id });
+        await notifyDealParty({ userId: providerId, counterpartId: requesterId, type: toProvider.type, title: toProvider.title, body: toProvider.body, milestoneId, requestId: quote.request_id });
+        return true;
+    } catch (e) {
+        console.error('[deal-notification] refund confirmed failed', e && e.message ? e.message : e);
+        return false;
+    }
+}
+
 const DEAL_NOTIFICATION_COPY = Object.freeze({
     cancelRequested: { type: 'MISSION_CANCEL_REQUESTED', title: 'Annulation demandée', body: 'Le demandeur souhaite annuler cette étape. Acceptez ou refusez depuis la conversation.' },
     cancelAccepted: { type: 'MISSION_CANCEL_ACCEPTED', title: 'Annulation acceptée', body: 'Le Lyanneur a accepté l’annulation de cette étape. Les fonds restent sécurisés en attendant la suite.' },
@@ -6716,6 +6768,7 @@ app.post('/v1/payments/refund-untransferred', async (req, res) => {
                 stripe_refund_id: prepared.refund_id
             }).eq('id', payment.id);
             await supabaseAdmin.from('milestones').update({ status: 'CANCELLED', updated_at: nowIso }).eq('id', milestone.id);
+            await notifyRefundConfirmed({ milestoneId: milestone.id });
             return res.json({ success: true, code: 'RECONCILE_EXISTING_REFUND', refund_id: prepared.refund_id, create: false });
         }
         if (prepared.execute !== true) {
@@ -6748,6 +6801,7 @@ app.post('/v1/payments/refund-untransferred', async (req, res) => {
                 stripe_refund_id: listedRefunds[0].id
             }).eq('id', payment.id);
             await supabaseAdmin.from('milestones').update({ status: 'CANCELLED', updated_at: nowIso }).eq('id', milestone.id);
+            await notifyRefundConfirmed({ milestoneId: milestone.id });
             return res.json({ success: true, code: 'RECONCILE_EXISTING_REFUND', refund_id: listedRefunds[0].id, create: false });
         }
 
@@ -6809,6 +6863,7 @@ app.post('/v1/payments/refund-untransferred', async (req, res) => {
                 stripe_refund_id: refund.id
             }).eq('id', payment.id);
             await supabaseAdmin.from('milestones').update({ status: 'CANCELLED', updated_at: nowIso }).eq('id', milestone.id);
+            await notifyRefundConfirmed({ milestoneId: milestone.id });
             return res.json({ success: true, code: 'REFUNDED', refund_id: refund.id });
         } catch (trErr) {
             const recovered = trErr && (trErr.refund || (trErr.raw && trErr.raw.refund));
@@ -6821,6 +6876,7 @@ app.post('/v1/payments/refund-untransferred', async (req, res) => {
                     stripe_refund_id: failure.refundId
                 }).eq('id', payment.id);
                 await supabaseAdmin.from('milestones').update({ status: 'CANCELLED', updated_at: nowIso }).eq('id', milestone.id);
+            await notifyRefundConfirmed({ milestoneId: milestone.id });
                 return res.json({ success: true, code: 'REFUNDED', refund_id: failure.refundId, recovered: true });
             }
             return res.status(500).json({
@@ -7127,13 +7183,17 @@ app.post(['/v1/payments/webhook', '/v1/webhooks/stripe', '/payments/webhook', '/
                     console.error('[PAYMENT CORE] REFUND_OUTSIDE_LYANN', refundedPayment.id, charge && charge.amount_refunded);
                 }
                 if (synced.apply && refundedPayment && synced.persist !== false) {
-                    await supabaseAdmin
+                    const refundWrite = await supabaseAdmin
                         .from('payments')
                         .update({
                             payment_status: synced.payment_status,
                             stripe_refund_id: synced.stripe_refund_id
                         })
                         .eq('id', refundedPayment.id);
+                    // Stripe confirmed a refund LYANN had reserved and the row now says REFUNDED.
+                    if (!refundWrite.error && synced.payment_status === 'REFUNDED' && refundedPayment.milestone_id) {
+                        await notifyRefundConfirmed({ milestoneId: refundedPayment.milestone_id });
+                    }
                 }
                 break;
             }

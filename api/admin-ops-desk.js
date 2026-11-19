@@ -1,5 +1,7 @@
 'use strict';
 
+const { disputeDecisionCopy } = require('./deal-notification-copy');
+
 /**
  * Admin desk wiring for shells that already have Staging tables:
  * subscriptions, insurance claims, notifications, RBAC, audit, dispute decisions.
@@ -206,7 +208,39 @@ async function handleOpsResource(supabaseAdmin, resource, limit) {
     return null;
 }
 
-function registerAdminOpsDesk(app, { supabaseAdmin, verifyAdminPermission }) {
+// Both parties learn about an admin decision. A failed alert never changes the decision.
+async function notifyDisputeDecision(supabaseAdmin, notifyDealParty, dispute, action) {
+    try {
+        if (typeof notifyDealParty !== 'function' || !dispute || !dispute.milestone_id) return;
+        const { data: ms } = await supabaseAdmin
+            .from('milestones')
+            .select('id, quotes(request_id)')
+            .eq('id', dispute.milestone_id)
+            .maybeSingle();
+        const requestId = (ms && ms.quotes && ms.quotes.request_id) || null;
+        const sides = [
+            ['requester', dispute.requester_id, dispute.provider_id],
+            ['provider', dispute.provider_id, dispute.requester_id]
+        ];
+        for (const [role, userId, counterpartId] of sides) {
+            const copy = disputeDecisionCopy(action, role);
+            if (!copy || !userId || !counterpartId) continue;
+            await notifyDealParty({
+                userId,
+                counterpartId,
+                type: copy.type,
+                title: copy.title,
+                body: copy.body,
+                milestoneId: dispute.milestone_id,
+                requestId
+            });
+        }
+    } catch (e) {
+        console.warn('[admin-ops-desk] dispute notification skipped', e && e.message ? e.message : e);
+    }
+}
+
+function registerAdminOpsDesk(app, { supabaseAdmin, verifyAdminPermission, notifyDealParty }) {
     app.post('/v1/admin/ops/disputes/:id/decide', async (req, res) => {
         const auth = await verifyAdminPermission(req, 'disputes.manage');
         if (!auth.authorized) {
@@ -256,13 +290,20 @@ function registerAdminOpsDesk(app, { supabaseAdmin, verifyAdminPermission }) {
                 patch.resolved_by = auth.userId;
             }
 
+            // The write itself refuses a dispute that closed in the meantime: two simultaneous decisions
+            // produce one winner, one set of side effects and one set of notifications.
             const updated = await supabaseAdmin
                 .from('disputes')
                 .update(patch)
                 .eq('id', dispute.id)
+                .not('status', 'in', '(' + Array.from(DISPUTE_CLOSED).join(',') + ')')
                 .select('*')
                 .maybeSingle();
             if (updated.error) return res.status(500).json({ success: false, error: updated.error.message });
+            if (!updated.data) {
+                const { data: current } = await supabaseAdmin.from('disputes').select('*').eq('id', dispute.id).maybeSingle();
+                return res.json({ success: true, idempotent: true, row: current || dispute, message: 'Litige déjà clos.' });
+            }
 
             if (action === 'resolve_provider' && dispute.payment_id) {
                 await supabaseAdmin
@@ -292,6 +333,7 @@ function registerAdminOpsDesk(app, { supabaseAdmin, verifyAdminPermission }) {
                 note: note || null,
                 stripe_execution: false
             });
+            await notifyDisputeDecision(supabaseAdmin, notifyDealParty, dispute, action);
 
             return res.json({
                 success: true,
