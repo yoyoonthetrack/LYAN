@@ -6232,6 +6232,22 @@ app.post('/v1/milestones/raise-dispute', async (req, res) => {
         if (!adminRow.disputeId) {
             console.error('[raise-dispute] freeze ok but admin dispute missing', milestone.id, adminRow.error || '');
         }
+        if (adminRow.created && providerId) {
+            await notifyDealParty({
+                ...DEAL_NOTIFICATION_COPY.disputeOpenedProvider,
+                userId: providerId,
+                counterpartId: mission.requester_id,
+                milestoneId: milestone.id,
+                requestId: mission.related_request_id
+            });
+            await notifyDealParty({
+                ...DEAL_NOTIFICATION_COPY.disputeOpenedRequester,
+                userId: mission.requester_id,
+                counterpartId: providerId,
+                milestoneId: milestone.id,
+                requestId: mission.related_request_id
+            });
+        }
 
         console.log(`⚠️ [DISPUTE RAISED] Litige ouvert par le client sur Partie ${milestone.id}. Raison: ${reason}`);
 
@@ -6258,6 +6274,36 @@ async function loadMilestoneDeal(milestoneId) {
     if (!mission) return { error: { http: 400, body: { error: 'Mission introuvable.' } } };
     return { milestone, quote, mission };
 }
+
+// In-app alert for a deal event that needs the other party's attention. The id format is the structured
+// one the app already resolves (counterpart:milestone:request). A failed alert never changes the money step.
+async function notifyDealParty({ userId, counterpartId, type, title, body, milestoneId, requestId }) {
+    try {
+        if (!userId || !counterpartId || !milestoneId) return false;
+        const entityId = [counterpartId, milestoneId, requestId].filter(Boolean).join(':');
+        const { error } = await supabaseAdmin.rpc('lyann_insert_notification', {
+            p_user_id: userId,
+            p_type: type,
+            p_title: title,
+            p_body: body,
+            p_entity_type: 'milestone',
+            p_entity_id: entityId
+        });
+        if (error) console.error('[deal-notification] insert failed', type, error.code || '', error.message || error);
+        return !error;
+    } catch (e) {
+        console.error('[deal-notification] failed', type, e && e.message ? e.message : e);
+        return false;
+    }
+}
+
+const DEAL_NOTIFICATION_COPY = Object.freeze({
+    cancelRequested: { type: 'MISSION_CANCEL_REQUESTED', title: 'Annulation demandée', body: 'Le demandeur souhaite annuler cette étape. Acceptez ou refusez depuis la conversation.' },
+    cancelAccepted: { type: 'MISSION_CANCEL_ACCEPTED', title: 'Annulation acceptée', body: 'Le Lyanneur a accepté l’annulation de cette étape. Les fonds restent sécurisés en attendant la suite.' },
+    cancelRefused: { type: 'MISSION_CANCEL_REFUSED', title: 'Annulation refusée', body: 'Le Lyanneur poursuit la prestation. Vous pouvez signaler un problème depuis la conversation.' },
+    disputeOpenedProvider: { type: 'MISSION_DISPUTE_OPENED', title: 'Litige ouvert', body: 'Le demandeur a signalé un problème sur cette étape. Le versement est gelé le temps de l’examen par LYANN.' },
+    disputeOpenedRequester: { type: 'MISSION_DISPUTE_RECEIVED', title: 'Signalement reçu', body: 'Votre litige est enregistré. Le versement reste gelé et LYANN l’examine.' }
+});
 
 app.post('/v1/milestones/request-cancel', async (req, res) => {
     try {
@@ -6294,6 +6340,13 @@ app.post('/v1/milestones/request-cancel', async (req, res) => {
         if (error || !updated) {
             return res.status(409).json({ error: 'La demande d’annulation n’a pas abouti.' });
         }
+        await notifyDealParty({
+            ...DEAL_NOTIFICATION_COPY.cancelRequested,
+            userId: loaded.mission.helper_id || loaded.quote.provider_id,
+            counterpartId: user.id,
+            milestoneId: milestone.id,
+            requestId: mission.related_request_id
+        });
         return res.json({ success: true, cancellation_status: 'REQUESTED' });
     } catch (e) {
         return res.status(500).json({ error: 'Demande d’annulation impossible.' });
@@ -6330,6 +6383,13 @@ app.post('/v1/milestones/decide-cancel', async (req, res) => {
         if (error || !updated) {
             return res.status(409).json({ error: 'La réponse n’a pas abouti.' });
         }
+        await notifyDealParty({
+            ...(accept ? DEAL_NOTIFICATION_COPY.cancelAccepted : DEAL_NOTIFICATION_COPY.cancelRefused),
+            userId: mission.requester_id,
+            counterpartId: user.id,
+            milestoneId: milestone.id,
+            requestId: mission.related_request_id
+        });
         if (!accept) {
             return res.json({ success: true, cancellation_status: 'REFUSED' });
         }
