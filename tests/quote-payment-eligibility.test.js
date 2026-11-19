@@ -345,6 +345,25 @@ test('secured funds tell the Lyanneur to meet the requester by name', () => {
     assert.equal(requested.includes('meta.status'), false);
 });
 
+test('a transferred payment stays closed even if the milestone row is still completed', () => {
+    const released = quote({
+        payments: [{
+            milestone_id: 'milestone-1',
+            payment_status: 'SUCCEEDED',
+            transfer_status: 'TRANSFERRED',
+            stripe_transfer_id: 'tr_already'
+        }]
+    });
+    released.milestones[0].status = 'COMPLETED';
+    const view = missionCard(released, requester, 'active');
+    assert.equal(view.phase, 'closed');
+    assert.equal(view.actions.some((action) => action.id === 'release'), false);
+    assert.equal(view.primaryAction, null);
+    assert.match(view.status, /clôturée/);
+    assert.equal(nextFundingAction(released, requester), null);
+    assert.equal(dealRecap(released).released, true);
+});
+
 test('release is offered to the requester only after the work is declared done', () => {
     const funded = quote();
     funded.milestones[0].status = 'FUNDED';

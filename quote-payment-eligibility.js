@@ -40,6 +40,22 @@
             && SETTLED_PAYMENT_STATUSES.has(payment.payment_status));
     }
 
+    function paymentFundsReleased(payment) {
+        if (!payment) return false;
+        const transfer = String(payment.transfer_status || '').toUpperCase();
+        if (transfer === 'REVERSED' || transfer === 'TRANSFER_REVERSED') return false;
+        if (transfer === 'TRANSFERRED') return true;
+        return Boolean(payment.stripe_transfer_id);
+    }
+
+    function milestoneFundsReleased(quote, milestone) {
+        if (!milestone) return false;
+        if (String(milestone.status || '').toUpperCase() === 'RELEASED') return true;
+        return paymentsOf(quote).some((payment) => payment
+            && String(payment.milestone_id || '') === String(milestone.id)
+            && paymentFundsReleased(payment));
+    }
+
     function milestonePaymentInFlight(quote, milestone) {
         if (!milestone || milestoneSettled(quote, milestone)) return false;
         return paymentsOf(quote).some((payment) => payment
@@ -74,9 +90,9 @@
         }
         if (type === 'QUOTE_RECEIVED' && /devis a été mis à jour/i.test(body)) {
             return {
-                label: 'Devis mis à jour',
-                title: 'Devis mis à jour',
-                body: 'Le devis a été mis à jour.'
+                label: 'Nouveau devis',
+                title: 'Nouveau devis disponible',
+                body: 'Un nouveau devis est disponible. Le devis précédent n’est plus valable.'
             };
         }
         if (type === 'QUOTE_RECEIVED' && /reçu une proposition/i.test(body)) {
@@ -218,11 +234,21 @@
 
     const STEP_LABELS = ['Devis', 'Paiement', 'Prestation', 'Validation'];
 
+    // A frozen milestone is never shown as waiting for payment: its funds are held and nothing is payable.
+    function milestoneDisputed(quote, milestone) {
+        if (!milestone) return false;
+        if (String(milestone.status || '').toUpperCase() === 'DISPUTED') return true;
+        return paymentsOf(quote).some((payment) => payment
+            && String(payment.milestone_id || '') === String(milestone.id)
+            && String(payment.payment_status || '').toUpperCase() === 'DISPUTED');
+    }
+
     function milestonePhase(quote, milestone) {
         if (!quote || quote.status === 'REJECTED') return 'closed';
         if (quote.status === 'SENT') return 'devis';
         const status = milestone && milestone.status;
-        if (status === 'RELEASED') return 'done';
+        if (milestoneFundsReleased(quote, milestone)) return 'done';
+        if (milestoneDisputed(quote, milestone)) return 'litige';
         if (status === 'VALIDATED' || status === 'COMPLETED') return 'validation';
         if (status === 'FUNDED' || status === 'IN_PROGRESS') return 'prestation';
         return 'paiement';
@@ -239,7 +265,7 @@
 
     function stepStates(phase) {
         const order = ['devis', 'paiement', 'prestation', 'validation', 'closed'];
-        const index = order.indexOf(phase);
+        const index = order.indexOf(phase === 'litige' ? 'prestation' : phase);
         return STEP_LABELS.map((label, step) => ({
             label,
             state: phase === 'closed' || step < index ? 'done' : step === index ? 'current' : 'todo'
@@ -392,7 +418,11 @@
                 const openMilestone = milestones.find((milestone) => milestonePhase(quote, milestone) !== 'done') || null;
                 paymentInFlight = !!(openMilestone && openMilestone.status === 'PENDING' && milestonePaymentInFlight(quote, openMilestone));
 
-                if (phase === 'paiement') {
+                if (phase === 'litige') {
+                    status = 'Litige en cours';
+                    actorToAct = null;
+                    context = 'Un litige est ouvert sur ce paiement. Les fonds sont gelés et aucune libération n’est possible depuis l’application.';
+                } else if (phase === 'paiement') {
                     if (paymentInFlight) {
                         status = 'Paiement en cours';
                         actorToAct = 'requester';
@@ -524,7 +554,7 @@
                                 });
                             }
                         }
-                        if (step === 'validation' && role === 'requester' && milestone.status === 'COMPLETED') {
+                        if (step === 'validation' && role === 'requester' && milestone.status === 'COMPLETED' && !milestoneFundsReleased(quote, milestone)) {
                             actions.push({ id: 'release', label: 'Valider et libérer le paiement', milestoneId: milestone.id, confirm: true });
                         }
                     });
@@ -540,7 +570,7 @@
                             ? 'Finalisez le paiement sécurisé pour bloquer les fonds.'
                             : (refused
                                 ? 'Le paiement n’est pas passé. Vous pouvez réessayer. Aucun second paiement n’est créé.'
-                                : 'Sécurisez le paiement du prochain paiement par étape.');
+                                : 'Sécurisez ce paiement avant le début de la mission.');
                     } else if (firstAction.id === 'start') {
                         status = 'Paiement sécurisé';
                         context = 'Le paiement est sécurisé. Touchez J’ai commencé quand vous démarrez : le demandeur ne pourra plus se rembourser tout seul.';
@@ -823,16 +853,20 @@
         return String(quote.id) + ':' + String(quote.status || '') + ':' + steps;
     }
 
-    function quoteSettled(milestones) {
+    function quoteSettled(milestones, quote) {
         return Array.isArray(milestones)
             && milestones.length > 0
-            && milestones.every((milestone) => milestone && (milestone.status === 'RELEASED' || milestone.status === 'CANCELLED'));
+            && milestones.every((milestone) => milestone && (
+                milestone.status === 'RELEASED'
+                || milestone.status === 'CANCELLED'
+                || (quote && milestoneFundsReleased(quote, milestone))
+            ));
     }
 
     function dealRecap(quote) {
         const milestones = (quote && quote.milestones) || [];
         const statuses = milestones.map((milestone) => milestone && milestone.status);
-        const released = quoteSettled(milestones);
+        const released = quoteSettled(milestones, quote);
         const done = statuses.some((status) => status === 'COMPLETED' || status === 'VALIDATED' || status === 'RELEASED');
         const funded = statuses.some((status) => status === 'FUNDED' || status === 'IN_PROGRESS' || done);
         const lines = [];
@@ -854,7 +888,7 @@
         const milestones = quote.milestones || [];
         const isRequester = String(quote.requester_id) === String(userId);
         const isProvider = String(quote.provider_id || quote.helper_id) === String(userId);
-        const completed = milestones.find((milestone) => milestone && milestone.status === 'COMPLETED');
+        const completed = milestones.find((milestone) => milestone && milestone.status === 'COMPLETED' && !milestoneFundsReleased(quote, milestone));
         const funded = milestones.find((milestone) => milestone && (milestone.status === 'FUNDED' || milestone.status === 'IN_PROGRESS'));
         if (isRequester && completed) {
             return {

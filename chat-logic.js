@@ -2810,13 +2810,13 @@ function quoteLooksFunded(quotes) {
     if (payment && typeof payment.missionPhase === 'function') {
         if (list.some((quote) => {
             const phase = payment.missionPhase(quote);
-            return phase === 'prestation' || phase === 'validation' || phase === 'closed';
+            return phase === 'prestation' || phase === 'validation' || phase === 'litige' || phase === 'closed';
         })) return true;
     }
     return list.some((quote) => {
         const milestoneFunded = (quote.milestones || []).some((m) => {
             const st = m && m.status;
-            return st === 'FUNDED' || st === 'IN_PROGRESS' || st === 'COMPLETED' || st === 'VALIDATED' || st === 'RELEASED';
+            return st === 'FUNDED' || st === 'IN_PROGRESS' || st === 'COMPLETED' || st === 'VALIDATED' || st === 'RELEASED' || st === 'DISPUTED';
         });
         const paymentSucceeded = (quote.payments || []).some((p) => p && p.payment_status === 'SUCCEEDED');
         return milestoneFunded || paymentSucceeded;
