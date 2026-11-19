@@ -122,7 +122,8 @@ test('6.10T engine off and no financial post-Transfer HTTP route', () => {
     assert.equal(server.includes('transfers.createReversal'), false);
     assert.equal(server.includes('/v1/payments/refund-after-transfer'), false);
     assert.match(server, /stripeChargeId\(payment\.stripe_charge_id\)/);
-    assert.match(server, /\.in\('status', \['PENDING', 'IN_PROGRESS', 'FUNDED'\]\)/);
+    assert.match(server, /\.in\('status', \['PENDING', 'FUNDED'\]\)/);
+    assert.doesNotMatch(server, /\.in\('status', \['PENDING', 'IN_PROGRESS', 'FUNDED'\]\)/);
 });
 
 test('6.10T latest_charge object is coerced to ch_ (6.10Q non-regression)', () => {

@@ -2089,8 +2089,11 @@ function persistableStripeChargeId(existing, incoming) {
     return stripeChargeId(existing) || stripeChargeId(incoming);
 }
 
+// A webhook may fund a milestone that is still waiting for payment. A replayed or late
+// payment_intent.succeeded must never pull a milestone that already moved on (IN_PROGRESS,
+// COMPLETED, ...) back to FUNDED: that would erase "Travaux en cours" and reopen start-work.
 function canWebhookFundMilestone(status) {
-    return status == null || status === 'PENDING' || status === 'IN_PROGRESS' || status === 'FUNDED';
+    return status == null || status === 'PENDING' || status === 'FUNDED';
 }
 
 function applyPaymentRequiresAction(payment) {

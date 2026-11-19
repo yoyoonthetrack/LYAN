@@ -6897,7 +6897,7 @@ app.post(['/v1/payments/webhook', '/v1/webhooks/stripe', '/payments/webhook', '/
                                 updated_at: new Date().toISOString()
                             })
                             .eq('id', payment.milestone_id)
-                            .in('status', ['PENDING', 'IN_PROGRESS', 'FUNDED']);
+                            .in('status', ['PENDING', 'FUNDED']);
                         if (milestoneWrite.error) throw new Error('MILESTONE_WRITE_FAILED');
                     }
 
