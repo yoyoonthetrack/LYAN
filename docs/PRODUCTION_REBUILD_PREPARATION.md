@@ -52,8 +52,8 @@ Validé : la préparation. Non lancé : toute création payante.
 
 Indices locaux, sans valeur de preuve :
 - Les IPA `ios-1.0-10` (build 10) et `ios-1.0-11` (build 11), générés les 20 et 21 octobre, sont signés avec un profil **App Store** (aucun appareil enregistré, APNs `production`) et pointent par défaut vers la Production actuelle. Ils sont donc **éligibles** à TestFlight ou à l'App Store, sans qu'on sache s'ils y ont été envoyés. Les TestFlight 1.0 (12) et 1.0 (13) cités dans `rc-final-go-no-go.md` sont des builds **Staging** (backend `staging.lyann.app`).
-- Android : quatre AAB signés `release` (1.0-11 à 1.0-14, 20-21 octobre) ; la note de décision du moment indiquait un AAB « signé, non envoyé ». Aucune trace d'envoi à Google Play.
-- Base Production : seuls des appareils **iOS** se sont enregistrés pour les notifications (5 jetons, 4 utilisateurs, du 2026-10-19 au 2026-11-01 ; dont 3 comptes externes en APNs production). **Aucun appareil Android**. Cela suggère un usage très restreint, pas une distribution publique prouvée.
+- Android : quatre AAB `release` (1.0-11 à 1.0-14, 21 octobre). Aucune trace locale d'envoi à Google Play ; un autre AAB (backend Staging, `versionCode` 1) était noté « signé, non envoyé » dans `rc-final-go-no-go.md`.
+- Base Production : seuls des appareils **iOS** se sont enregistrés pour les notifications (8 jetons : 5 en APNs production, 3 en sandbox, du 2026-10-19 au 2026-11-01 ; 3 comptes externes ont un jeton de production). **Aucun appareil Android**. Cela suggère un usage très restreint, pas une distribution publique prouvée.
 
 Accès à fournir pour une vérification exacte (lecture seule), au choix :
 1. `scripts/store-versions-readonly.js` (prêt, testé uniquement sans identifiants) avec :
