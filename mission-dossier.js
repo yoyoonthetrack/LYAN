@@ -60,6 +60,13 @@
         if (missionStatus === 'COMPLETED' || requestStatus === 'COMPLETED' || requestStatus === 'CLOSED') {
             return { code: 'done', label: 'Terminé' };
         }
+        // A refund cancels the milestone (migration 102) without touching the mission or the request. When every step of
+        // the accepted quote is cancelled the dossier is over: it must not invite anyone to secure a payment again.
+        const retainedQuote = quotes.find((quote) => quote && str(quote.status) === 'ACCEPTED');
+        const retainedSteps = retainedQuote && Array.isArray(retainedQuote.milestones) ? retainedQuote.milestones : [];
+        if (retainedSteps.length && retainedSteps.every((step) => str(step && step.status).toUpperCase() === 'CANCELLED')) {
+            return { code: 'cancelled', label: 'Annulé' };
+        }
         if (ACTIVE_MISSION.has(missionStatus) && missionStatus !== 'AGREED') {
             return { code: 'in_progress', label: 'En cours' };
         }
