@@ -118,4 +118,16 @@ async function runRefundReconciliation({ supabaseAdmin, stripe, apply, feeRetain
     };
 }
 
-module.exports = { recordExternalRefundFinding, runRefundReconciliation, confirmStaleReservations, EXTERNAL_ACTION };
+// Recent Stripe API versions no longer embed `refunds` in the charge of a charge.refunded event. The refund list is read
+// from Stripe (read-only), newest first, and attached so the policy can identify the confirming refund. A read failure
+// throws: the webhook answers 500 and Stripe retries, which is safer than guessing.
+async function chargeWithRefunds(stripe, charge) {
+    if (!charge || !charge.id) return charge;
+    if (charge.refunds && Array.isArray(charge.refunds.data) && charge.refunds.data.length) return charge;
+    if (!stripe || !stripe.refunds || typeof stripe.refunds.list !== 'function') throw new Error('REFUND_LIST_UNAVAILABLE');
+    const listed = await stripe.refunds.list({ charge: charge.id, limit: 10 });
+    const data = (listed && listed.data ? listed.data : []).filter((r) => r && r.id && (r.status === 'succeeded' || r.status === 'pending'));
+    return { ...charge, refunds: { object: 'list', data } };
+}
+
+module.exports = { chargeWithRefunds, recordExternalRefundFinding, runRefundReconciliation, confirmStaleReservations, EXTERNAL_ACTION };

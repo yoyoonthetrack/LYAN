@@ -86,7 +86,7 @@ const {
     postTransferFinancialExecutionEnabled
 } = require('./stripe-policy');
 const { fundsReleasedCopy, refundConfirmedCopy } = require('./deal-notification-copy');
-const { recordExternalRefundFinding, runRefundReconciliation } = require('./refund-reconciliation');
+const { chargeWithRefunds, recordExternalRefundFinding, runRefundReconciliation } = require('./refund-reconciliation');
 // The customer fee policy is an explicit server setting. Only an explicit "retain" lowers the expected refund.
 function customerFeeRetained() {
     return customerFeeRefundPolicy(process.env).includeCustomerFee === false;
@@ -7215,12 +7215,13 @@ app.post(['/v1/payments/webhook', '/v1/webhooks/stripe', '/payments/webhook', '/
             }
 
             case 'charge.refunded': {
-                const charge = event.data.object;
+                const rawCharge = event.data.object;
                 const { data: refundedPayment } = await supabaseAdmin
                     .from('payments')
                     .select('*')
-                    .eq('stripe_charge_id', charge && charge.id)
+                    .eq('stripe_charge_id', rawCharge && rawCharge.id)
                     .maybeSingle();
+                const charge = refundedPayment ? await chargeWithRefunds(runtime.stripe, rawCharge) : rawCharge;
                 const synced = applyChargeRefunded(refundedPayment, charge, process.env);
                 if (synced.action === 'observe' && refundedPayment) {
                     // Refund made outside LYANN (e.g. Dashboard): the payment row is not rewritten and no milestone is

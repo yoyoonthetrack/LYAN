@@ -144,3 +144,34 @@ test('the fee policy still decides what "full" means for a complement', () => {
     assert.equal(applyChargeRefunded(partial, refundEvent(2000, 're_2'), retain).payment_status, 'REFUNDED');
     assert.equal(applyChargeRefunded(partial, refundEvent(2000, 're_2'), {}).payment_status, 'PARTIALLY_REFUNDED');
 });
+
+// ---- real events no longer embed charge.refunds (Stripe API 2026-07-29)
+
+const { chargeWithRefunds } = require('../api/refund-reconciliation');
+
+test('a charge without embedded refunds receives the Stripe refund list, newest first', async () => {
+    let asked = null;
+    const stripe = { refunds: { list: async (q) => { asked = q; return { data: [{ id: 're_new', status: 'succeeded' }, { id: 're_old', status: 'succeeded' }, { id: 're_bad', status: 'failed' }] }; } } };
+    const enriched = await chargeWithRefunds(stripe, { id: 'ch_1', amount_refunded: 1500 });
+    assert.deepEqual(asked, { charge: 'ch_1', limit: 10 });
+    assert.deepEqual(enriched.refunds.data.map((r) => r.id), ['re_new', 're_old']);
+    assert.equal(enriched.amount_refunded, 1500);
+});
+
+test('an event that already carries refunds is left alone, and a Stripe read failure is not swallowed', async () => {
+    const stripe = { refunds: { list: async () => { throw new Error('boom'); } } };
+    const carried = { id: 'ch_1', refunds: { data: [{ id: 're_1' }] } };
+    assert.equal(await chargeWithRefunds(stripe, carried), carried);
+    await assert.rejects(() => chargeWithRefunds(stripe, { id: 'ch_1' }));
+    await assert.rejects(() => chargeWithRefunds(null, { id: 'ch_1' }));
+});
+
+test('a real-shaped event, once enriched, completes a reserved refund', async () => {
+    const stripe = { refunds: { list: async () => ({ data: [{ id: 're_real', status: 'succeeded' }] }) } };
+    const reserved = payment({ stripe_refund_id: 'pending_re_pay-1' });
+    const charge = await chargeWithRefunds(stripe, { id: 'ch_1', amount: 2149, amount_refunded: 2149 });
+    const step = applyChargeRefunded(reserved, charge, {});
+    assert.equal(step.apply, true);
+    assert.equal(step.payment_status, 'REFUNDED');
+    assert.equal(step.stripe_refund_id, 're_real');
+});
