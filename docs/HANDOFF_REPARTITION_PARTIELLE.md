@@ -107,7 +107,14 @@ Ordre imposé : calculs, protections et tests d'abord ; ensuite seulement migrat
 | Réconciliation après interruption | fait : `GET /v1/admin/ops/dispute-settlements/pending`, clé `dispute_settlements` dans la simulation `finance-reconciliation`, reprise par la route d'exécution |
 | Non-régression paiements / remboursements | suites ciblées : seuls 3 échecs, identiques sur le commit `ac60646` (tests de contenu UI sans lien) |
 | Application de la migration | fait (Staging uniquement) |
-| Déploiement Staging, indicateur d'exécution fermé | voir le rapport de déploiement |
+| Déploiement Staging, indicateur d'exécution fermé | fait : commit `c2b5cb1` déployé le 2026-11-20, `LYANN_DISPUTE_SETTLEMENT_EXECUTION` absent des variables Vercel Staging |
 | Essai bout en bout Stripe Test via l'exécuteur | à faire après validation explicite de Yoann |
 
 Pour ouvrir l'exécution sur Staging : appliquer la migration 105, déployer, puis définir `LYANN_DISPUTE_SETTLEMENT_EXECUTION=1` sur le projet Vercel de Staging (clé Stripe de test uniquement). Tant que l'indicateur est absent, la décision s'enregistre et l'exécution répond `EXECUTION_DISABLED` sans aucun appel Stripe.
+
+## 10. État après déploiement (2026-11-20)
+
+- Code déployé sur Staging : `c2b5cb1` (le serveur annonce ce commit ; `admin-script.js` servi est identique au fichier du commit).
+- Contrôles HTTP en administrateur : aperçus 70/50/30/0/100 exacts, refus de pourcentage invalide, de confirmation absente, de justification vide, de 100 (libération standard) et de seconde décision ; exécution refusée `EXECUTION_DISABLED` sans appel Stripe.
+- Deux décisions enregistrées pour la suite (statut `PLANNED`, paiements toujours `DISPUTED`, aucun identifiant de remboursement ni de transfert) : litige `2c29fcc3` (70/30 : remboursement 9,00 €, versement 20,37 €, conservé 2,12 €) et litige `c80622bd` (0/100 : remboursement 31,49 €).
+- Pour le test Stripe Test réel : (1) validation explicite de Yoann ; (2) définir `LYANN_DISPUTE_SETTLEMENT_EXECUTION=1` sur le projet Staging et redéployer ; (3) exécuter d'abord 0/100 (`c80622bd`), puis 70/30 (`2c29fcc3`) depuis la fiche de litige ; (4) vérifier dans Stripe Test un remboursement et, pour 70/30, un transfert `source_transaction` de 20,37 € ; (5) refermer l'indicateur.
