@@ -147,9 +147,10 @@ function createMemoryStore(world) {
             d().settlement_refund_id = refundId;
             if (full) {
                 world.milestone.status = 'CANCELLED';
-                // Migration 105 : toutes les étapes du devis retenu sont annulées, la mission et l'annonce le sont aussi.
+                // Migration 106 : toutes les étapes du devis retenu sont annulées, la mission l'est aussi ; l'annonce est conservée,
+                // en pause (jamais annulée, jamais rouverte automatiquement).
                 if (world.mission && ['AGREED', 'PAYMENT_PENDING', 'IN_PROGRESS'].includes(world.mission.status)) world.mission.status = 'CANCELLED';
-                if (world.request && ['OPEN', 'PAUSED', 'ASSIGNED', 'IN_PROGRESS'].includes(world.request.status)) world.request.status = 'CANCELLED';
+                if (world.request && ['IN_PROGRESS', 'ASSIGNED'].includes(world.request.status)) world.request.status = 'PAUSED';
                 d().settlement_status = 'DONE';
                 world.audit.push('DISPUTE_SETTLEMENT_REFUNDED_FULL');
             } else {

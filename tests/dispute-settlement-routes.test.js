@@ -210,14 +210,16 @@ test('webhook : le remboursement d’un règlement n’est annoncé qu’une foi
     assert.equal((server.match(/await notifyRefundConfirmed\(\{ milestoneId: milestone\.id \}\)/g) || []).length, 4);
 });
 
-test('migration 105 : 0/100 annule la mission et l’annonce, seulement si toutes les étapes du devis sont annulées', () => {
-    const sql = read('105_dispute_settlement_staging.sql');
-    const refund = sql.slice(sql.indexOf('lyann_dispute_settlement_record_refund('), sql.indexOf('lyann_dispute_settlement_bump_attempt'));
-    assert.match(refund, /IF v_full THEN[\s\S]*NOT EXISTS \(SELECT 1 FROM public\.milestones WHERE quote_id = v_quote AND status <> 'CANCELLED'\)/);
-    assert.match(refund, /UPDATE public\.missions SET status = 'CANCELLED'/);
-    assert.match(refund, /UPDATE public\.requests SET status = 'CANCELLED'/);
-    const elseBranch = refund.slice(refund.indexOf('    ELSE\n        UPDATE public.disputes SET settlement_status = \'REFUND_DONE\''));
+test('migration 106 : 0/100 annule la mission et met l’annonce en pause, seulement si toutes les étapes du devis sont annulées', () => {
+    const sql = read('106_dispute_settlement_full_refund_keeps_request_staging.sql');
+    assert.match(sql, /IF v_full THEN[\s\S]*NOT EXISTS \(SELECT 1 FROM public\.milestones WHERE quote_id = v_quote AND status <> 'CANCELLED'\)/);
+    assert.match(sql, /UPDATE public\.missions SET status = 'CANCELLED'/);
+    assert.match(sql, /UPDATE public\.requests SET status = 'PAUSED', auto_close_at = NULL/);
+    assert.match(sql, /status IN \('IN_PROGRESS', 'ASSIGNED'\)/);
+    assert.doesNotMatch(sql, /UPDATE public\.requests SET status = '(CANCELLED|OPEN|CLOSED)'/);
+    const elseBranch = sql.slice(sql.indexOf("    ELSE\n        UPDATE public.disputes SET settlement_status = 'REFUND_DONE'"));
     assert.doesNotMatch(elseBranch.split('END IF;')[0], /missions|requests/);
+    assert.match(read('106_dispute_settlement_full_refund_keeps_request_rollback.sql'), /UPDATE public\.requests SET status = 'CANCELLED'/);
 });
 
 test('migration 105 : fonctions réservées à service_role, DONE écrit avant RELEASED, retour arrière présent', () => {

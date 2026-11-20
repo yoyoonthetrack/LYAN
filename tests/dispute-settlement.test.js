@@ -286,20 +286,32 @@ test('exécution 0/100 : même clé d’idempotence que le remboursement standar
     assert.equal(ctx.world.dispute.settlement_status, 'DONE');
 });
 
-test('exécution 0/100 : une fois le remboursement intégral confirmé, ni la mission ni l’annonce ne restent en cours', async () => {
+test('exécution 0/100 : la mission est annulée, l’annonce est conservée (en pause), ni annulée ni rouverte', async () => {
     const ctx = await decided(0);
     assert.equal(ctx.world.mission.status, 'AGREED');
     assert.equal(ctx.world.request.status, 'IN_PROGRESS');
     assert.equal((await exec(ctx)).ok, true);
+    assert.equal(ctx.world.milestone.status, 'CANCELLED');
     assert.equal(ctx.world.mission.status, 'CANCELLED');
-    assert.equal(ctx.world.request.status, 'CANCELLED');
+    assert.equal(ctx.world.request.status, 'PAUSED');
+    assert.notEqual(ctx.world.request.status, 'CANCELLED');
+    assert.notEqual(ctx.world.request.status, 'OPEN');
+});
+
+test('exécution 0/100 : une annonce déjà ouverte ou fermée par le demandeur n’est pas modifiée', async () => {
+    for (const status of ['OPEN', 'CLOSED']) {
+        const ctx = await decided(0);
+        ctx.world.request.status = status;
+        assert.equal((await exec(ctx)).ok, true);
+        assert.equal(ctx.world.request.status, status);
+    }
 });
 
 test('exécution 70/30 : le parcours 0/100 ne touche ni la mission ni l’annonce', async () => {
     const ctx = await decided(70);
     assert.equal((await exec(ctx)).ok, true);
     assert.notEqual(ctx.world.mission.status, 'CANCELLED');
-    assert.notEqual(ctx.world.request.status, 'CANCELLED');
+    assert.equal(ctx.world.request.status, 'IN_PROGRESS');
 });
 
 test('notifications : un 0/100 prévient chaque partie deux fois (décision, exécution) et jamais avec le texte du remboursement standard', async () => {
