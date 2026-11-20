@@ -53,7 +53,7 @@ test('6.31 explainNextStep distinguishes missing milestone from authorized pay',
         quote: fuite,
         view: payment.missionCard(fuite, 'A', 'active')
     });
-    assert.match(withView, /Sécurisez le paiement/);
+    assert.match(withView, /Sécurisez ce paiement avant le début de la mission/);
     const noMilestone = dossier.explainNextStep({
         roleCode: 'requester',
         quote: Object.assign({}, fuite, { milestones: [] })
