@@ -7236,10 +7236,13 @@ app.post(['/v1/payments/webhook', '/v1/webhooks/stripe', '/payments/webhook', '/
                     if (synced.amount_refunded_cents != null) patch.amount_refunded_cents = synced.amount_refunded_cents;
                     // The database trigger (migration 102) cancels the milestone in the same transaction when, and only
                     // when, the refund is full, confirmed, untransferred and undisputed.
-                    const refundWrite = await supabaseAdmin
+                    let refundWriteQuery = supabaseAdmin
                         .from('payments')
                         .update(patch)
                         .eq('id', refundedPayment.id);
+                    // A complement only moves a row that is still in the state the decision was taken from.
+                    if (synced.expectStatus) refundWriteQuery = refundWriteQuery.eq('payment_status', synced.expectStatus);
+                    const refundWrite = await refundWriteQuery;
                     if (refundWrite.error) throw new Error('REFUND_WRITE_FAILED');
                     // Stripe confirmed a refund LYANN had reserved and the row now says REFUNDED.
                     if (synced.payment_status === 'REFUNDED' && refundedPayment.milestone_id) {

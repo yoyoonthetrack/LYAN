@@ -2148,6 +2148,30 @@ function applyChargeRefunded(payment, charge, env = process.env) {
     if (payment.payment_status === 'REFUNDED' && payment.stripe_refund_id && !isRefundReservation(payment.stripe_refund_id)) {
         return { apply: false, action: 'already_synced', createRefund: false };
     }
+    if (payment.payment_status === 'PARTIALLY_REFUNDED' && incomingId && !isRefundReservation(payment.stripe_refund_id)) {
+        // A refund followed by a complement. Stripe reports the CUMULATIVE amount, so the row follows that amount:
+        // it only moves forward (never back to a smaller figure, never twice for the same figure) and becomes
+        // REFUNDED once the cumulative amount covers the expected total. The database trigger then cancels the
+        // milestone under its own conditions.
+        const reported = charge && charge.amount_refunded;
+        const known = reported != null && Number.isFinite(Number(reported));
+        if (!known) return { apply: false, action: 'observe', createRefund: false };
+        const cumulative = toNonNegativeCents(reported);
+        const recorded = toNonNegativeCents(payment.amount_refunded_cents);
+        if (cumulative <= recorded) return { apply: false, action: 'already_synced', createRefund: false };
+        const total = toNonNegativeCents(payment.customer_total_cents);
+        const fee = toNonNegativeCents(payment.customer_fee_cents);
+        const expected = customerFeeRefundPolicy(env).includeCustomerFee === false && total > fee ? total - fee : total;
+        return {
+            apply: true,
+            action: 'advance_partial',
+            createRefund: false,
+            expectStatus: 'PARTIALLY_REFUNDED',
+            payment_status: cumulative >= expected ? 'REFUNDED' : 'PARTIALLY_REFUNDED',
+            stripe_refund_id: incomingId,
+            amount_refunded_cents: Number(cumulative)
+        };
+    }
     if (isRefundReservation(payment.stripe_refund_id) && incomingId) {
         // Stripe reports the cumulative refunded amount. Only a refund that covers the whole customer total is
         // REFUNDED; anything less is PARTIALLY_REFUNDED and never cancels the milestone. A charge without an
