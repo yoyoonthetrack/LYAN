@@ -3,7 +3,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const {
-    computeSettlement, executionGate, previewSettlement, decideSettlement, executeSettlement, KIND
+    computeSettlement, executionGate, previewSettlement, decideSettlement, executeSettlement, createNotifier, KIND
 } = require('../api/dispute-settlement');
 const {
     evaluateTransfer, fundedChargeTransferDecision, refundIdempotencyKey, applyChargeRefunded
@@ -284,6 +284,42 @@ test('exécution 0/100 : même clé d’idempotence que le remboursement standar
     assert.equal(ctx.world.payment.payment_status, 'REFUNDED');
     assert.equal(ctx.world.milestone.status, 'CANCELLED');
     assert.equal(ctx.world.dispute.settlement_status, 'DONE');
+});
+
+test('exécution 0/100 : une fois le remboursement intégral confirmé, ni la mission ni l’annonce ne restent en cours', async () => {
+    const ctx = await decided(0);
+    assert.equal(ctx.world.mission.status, 'AGREED');
+    assert.equal(ctx.world.request.status, 'IN_PROGRESS');
+    assert.equal((await exec(ctx)).ok, true);
+    assert.equal(ctx.world.mission.status, 'CANCELLED');
+    assert.equal(ctx.world.request.status, 'CANCELLED');
+});
+
+test('exécution 70/30 : le parcours 0/100 ne touche ni la mission ni l’annonce', async () => {
+    const ctx = await decided(70);
+    assert.equal((await exec(ctx)).ok, true);
+    assert.notEqual(ctx.world.mission.status, 'CANCELLED');
+    assert.notEqual(ctx.world.request.status, 'CANCELLED');
+});
+
+test('notifications : un 0/100 prévient chaque partie deux fois (décision, exécution) et jamais avec le texte du remboursement standard', async () => {
+    const calls = [];
+    const notify = createNotifier({ notifyDealParty: async (payload) => { calls.push(payload); return true; } });
+    const world = makeWorld();
+    const stripe = createFakeStripe(world);
+    const deps = makeDeps(world, stripe, { notify });
+    assert.equal((await decideSettlement({ disputeId: 'disp-1', adminId: ADMIN, pct: 0, note: 'Remboursement intégral', deps })).ok, true);
+    const ctx = { world, stripe, deps };
+    assert.equal((await exec(ctx)).ok, true);
+    assert.equal((await exec(ctx)).idempotent, true);
+    const types = calls.map((call) => call.type);
+    assert.equal(types.includes('MISSION_REFUND_CONFIRMED'), false);
+    assert.equal(types.includes('MISSION_REFUNDED'), false);
+    const executed = calls.filter((call) => call.type === 'MISSION_DISPUTE_SETTLEMENT_EXECUTED');
+    // Le rejeu d'une exécution terminée renvoie les mêmes clés : l'insertion en base (utilisateur, type, entité) l'écarte.
+    const keys = new Set(executed.map((call) => [call.userId, call.type, call.counterpartId, call.milestoneId, call.requestId].join(':')));
+    assert.equal(keys.size, 2);
+    assert.equal(calls.filter((call) => call.type === 'MISSION_DISPUTE_SETTLEMENT_DECIDED').length, 2);
 });
 
 test('exécution 0/100 : pas de connexion Connect exigée', async () => {

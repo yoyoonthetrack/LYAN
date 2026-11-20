@@ -54,6 +54,8 @@ function makeWorld({ serviceCents = 2000, paymentExtra, disputeExtra, now } = {}
             ...(disputeExtra || {})
         },
         requestId: 'req-1',
+        mission: { id: 'mis-1', status: 'AGREED' },
+        request: { id: 'req-1', status: 'IN_PROGRESS' },
         notifications: [],
         audit: [],
         failures: { store: {} }
@@ -145,6 +147,9 @@ function createMemoryStore(world) {
             d().settlement_refund_id = refundId;
             if (full) {
                 world.milestone.status = 'CANCELLED';
+                // Migration 105 : toutes les étapes du devis retenu sont annulées, la mission et l'annonce le sont aussi.
+                if (world.mission && ['AGREED', 'PAYMENT_PENDING', 'IN_PROGRESS'].includes(world.mission.status)) world.mission.status = 'CANCELLED';
+                if (world.request && ['OPEN', 'PAUSED', 'ASSIGNED', 'IN_PROGRESS'].includes(world.request.status)) world.request.status = 'CANCELLED';
                 d().settlement_status = 'DONE';
                 world.audit.push('DISPUTE_SETTLEMENT_REFUNDED_FULL');
             } else {

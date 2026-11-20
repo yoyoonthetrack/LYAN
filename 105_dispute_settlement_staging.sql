@@ -1,5 +1,5 @@
 -- LYANN Migration 105 — répartition partielle des fonds d'un litige (back-office, fiche de litige existante).
--- Status: PROPOSED, not applied. Staging only (tdktfbtqceldlaeqjtow). Never applied to Production.
+-- Status: applied on Staging only (tdktfbtqceldlaeqjtow) on 2026-11-20, version 20261120135113. Never applied to Production.
 --
 -- Besoin : un administrateur autorisé décide, depuis la fiche de litige, quelle part (pourcentage entier 0 à 99)
 -- revient au Lyanneur et quelle part est remboursée au demandeur. 100/0 reste la libération standard.
@@ -17,7 +17,9 @@
 --      101) refuserait la libération du solde. Aucune autre règle de la migration 101 ne change.
 -- Aucune opération Stripe ici. Les remboursements et transferts restent fermés côté serveur tant que
 -- LYANN_DISPUTE_SETTLEMENT_EXECUTION n'est pas "1".
--- 0/100 : record_refund annule le jalon (un jalon en litige est DISPUTED, état que la synchronisation 102/103 ne traite pas).
+-- 0/100 : record_refund annule le jalon (un jalon en litige est DISPUTED, état que la synchronisation 102/103 ne traite pas),
+--         puis, si toutes les étapes du devis retenu sont annulées, passe la mission et l'annonce à CANCELLED
+--         (elles ne restent pas « en cours »). Les répartitions partielles ne touchent pas ce chemin.
 -- Rollback: 105_dispute_settlement_rollback.sql
 BEGIN;
 
@@ -299,6 +301,9 @@ DECLARE
     v_gross bigint;
     v_comm bigint;
     v_pct integer;
+    v_quote uuid;
+    v_request uuid;
+    v_mission uuid;
 BEGIN
     SELECT * INTO d FROM public.disputes WHERE id = p_dispute_id FOR UPDATE;
     IF NOT FOUND THEN RETURN jsonb_build_object('ok', false, 'code', 'DISPUTE_NOT_FOUND'); END IF;
@@ -346,6 +351,22 @@ BEGIN
          WHERE id = d.milestone_id AND status IN ('DISPUTED', 'FUNDED', 'IN_PROGRESS', 'COMPLETED');
         UPDATE public.disputes SET settlement_status = 'DONE', settlement_refund_id = p_refund_id,
                settlement_executed_at = now(), updated_at = now() WHERE id = d.id;
+        -- Remboursement intégral confirmé : quand toutes les étapes du devis retenu sont annulées, la mission et
+        -- l'annonce ne restent pas « en cours ». Les gardes de la migration 88/101 refusent l'annulation d'une annonce
+        -- qui garde de l'argent engagé : ici le paiement est REFUNDED et le jalon CANCELLED, donc elles passent.
+        SELECT q.id, COALESCE(q.request_id, ms.related_request_id), q.mission_id
+          INTO v_quote, v_request, v_mission
+          FROM public.milestones m
+          JOIN public.quotes q ON q.id = m.quote_id
+          LEFT JOIN public.missions ms ON ms.id = q.mission_id
+         WHERE m.id = d.milestone_id;
+        IF v_quote IS NOT NULL
+           AND NOT EXISTS (SELECT 1 FROM public.milestones WHERE quote_id = v_quote AND status <> 'CANCELLED') THEN
+            UPDATE public.missions SET status = 'CANCELLED', updated_at = now()
+             WHERE id = v_mission AND status IN ('AGREED', 'PAYMENT_PENDING', 'IN_PROGRESS');
+            UPDATE public.requests SET status = 'CANCELLED', auto_close_at = NULL, updated_at = now()
+             WHERE id = v_request AND status IN ('OPEN', 'PAUSED', 'ASSIGNED', 'IN_PROGRESS');
+        END IF;
     ELSE
         UPDATE public.disputes SET settlement_status = 'REFUND_DONE', settlement_refund_id = p_refund_id, updated_at = now()
          WHERE id = d.id;

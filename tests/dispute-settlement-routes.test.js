@@ -201,3 +201,29 @@ test('interface : la fiche de litige existante reçoit les choix rapides, l’ap
     assert.match(script, /confirm: true/);
     assert.doesNotMatch(script, /sec-settlements|settlementPage|settlement\.html/);
 });
+
+test('webhook : le remboursement d’un règlement n’est annoncé qu’une fois, par l’exécuteur', () => {
+    const server = read('api/server.js');
+    assert.match(server, /const coveredBySettlement = refundedPayment \? await paymentCoveredBySettlement/);
+    assert.match(server, /if \(!coveredBySettlement\) await notifyRefundConfirmed\(\{ milestoneId: refundedPayment\.milestone_id \}\)/);
+    // Les routes de remboursement standard gardent leur notification.
+    assert.equal((server.match(/await notifyRefundConfirmed\(\{ milestoneId: milestone\.id \}\)/g) || []).length, 4);
+});
+
+test('migration 105 : 0/100 annule la mission et l’annonce, seulement si toutes les étapes du devis sont annulées', () => {
+    const sql = read('105_dispute_settlement_staging.sql');
+    const refund = sql.slice(sql.indexOf('lyann_dispute_settlement_record_refund('), sql.indexOf('lyann_dispute_settlement_bump_attempt'));
+    assert.match(refund, /IF v_full THEN[\s\S]*NOT EXISTS \(SELECT 1 FROM public\.milestones WHERE quote_id = v_quote AND status <> 'CANCELLED'\)/);
+    assert.match(refund, /UPDATE public\.missions SET status = 'CANCELLED'/);
+    assert.match(refund, /UPDATE public\.requests SET status = 'CANCELLED'/);
+    const elseBranch = refund.slice(refund.indexOf('    ELSE\n        UPDATE public.disputes SET settlement_status = \'REFUND_DONE\''));
+    assert.doesNotMatch(elseBranch.split('END IF;')[0], /missions|requests/);
+});
+
+test('migration 105 : fonctions réservées à service_role, DONE écrit avant RELEASED, retour arrière présent', () => {
+    const sql = read('105_dispute_settlement_staging.sql');
+    assert.match(sql, /REVOKE ALL ON FUNCTION public\.%s FROM PUBLIC, anon, authenticated/);
+    assert.match(sql, /GRANT EXECUTE ON FUNCTION public\.%s TO service_role/);
+    assert.ok(sql.indexOf("SET settlement_status = 'DONE', settlement_transfer_id") < sql.indexOf("UPDATE public.milestones SET status = 'RELEASED'"));
+    assert.match(read('105_dispute_settlement_rollback.sql'), /Rollback 105 refused: dispute settlements exist/);
+});

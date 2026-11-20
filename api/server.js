@@ -7263,8 +7263,9 @@ app.post(['/v1/payments/webhook', '/v1/webhooks/stripe', '/payments/webhook', '/
                     .maybeSingle();
                 const charge = refundedPayment ? await chargeWithRefunds(runtime.stripe, rawCharge) : rawCharge;
                 const synced = applyChargeRefunded(refundedPayment, charge, process.env);
-                if (synced.action === 'observe' && refundedPayment
-                    && !(await paymentCoveredBySettlement(supabaseAdmin, refundedPayment.id))) {
+                // A refund decided in a dispute settlement is announced once, by the settlement executor.
+                const coveredBySettlement = refundedPayment ? await paymentCoveredBySettlement(supabaseAdmin, refundedPayment.id) : false;
+                if (synced.action === 'observe' && refundedPayment && !coveredBySettlement) {
                     // Refund made outside LYANN (e.g. Dashboard): the payment row is not rewritten and no milestone is
                     // cancelled. The finding is recorded once for the back-office reconciliation desk.
                     // A refund decided in a dispute settlement is LYANN's own and is not a finding.
@@ -7291,7 +7292,7 @@ app.post(['/v1/payments/webhook', '/v1/webhooks/stripe', '/payments/webhook', '/
                     if (synced.payment_status === 'REFUNDED' && refundedPayment.milestone_id) {
                         const resync = await supabaseAdmin.rpc('lyann_sync_refunded_milestone', { p_payment_id: refundedPayment.id, p_fee_retained: customerFeeRetained() });
                         if (resync.error) throw new Error('REFUND_RESYNC_FAILED');
-                        await notifyRefundConfirmed({ milestoneId: refundedPayment.milestone_id });
+                        if (!coveredBySettlement) await notifyRefundConfirmed({ milestoneId: refundedPayment.milestone_id });
                     }
                 }
                 if (refundedPayment && synced.action === 'already_synced') {

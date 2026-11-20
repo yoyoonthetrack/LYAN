@@ -1,6 +1,6 @@
 # Migration 105 — répartition partielle d'un litige : répétition annulée sur Staging
 
-Statut : migration PROPOSÉE, non appliquée. Fichiers : `105_dispute_settlement_staging.sql` et `105_dispute_settlement_rollback.sql`.
+Statut : migration APPLIQUÉE sur Staging le 2026-11-20 (version `20261120135113`, nom `105_dispute_settlement_staging`), après autorisation explicite de Yoann. Rien n'est appliqué en Production. Fichiers : `105_dispute_settlement_staging.sql` et `105_dispute_settlement_rollback.sql`.
 Cible : Staging `tdktfbtqceldlaeqjtow` uniquement. Production interdite.
 
 ## Ce que la migration ajoute
@@ -46,3 +46,16 @@ Script unique envoyé par `execute_sql` : migration (sans BEGIN/COMMIT) puis blo
 ## Application
 
 À faire seulement après autorisation explicite de Yoann : `apply_migration` sur Staging, puis relecture des fonctions et des droits. Le rollback refuse de s'exécuter tant qu'un règlement existe.
+
+## Ajout avant application : 0/100
+
+Après remboursement intégral confirmé, `record_refund` passe aussi la mission et l'annonce à `CANCELLED` quand toutes les étapes du devis retenu sont annulées. Sinon l'annonce restait `IN_PROGRESS` et la mission `AGREED`. Les gardes de fin de demande (88/101) acceptent ce passage car le paiement est `REFUNDED` et le jalon `CANCELLED` (aucun argent engagé). Les répartitions partielles ne passent pas par cette branche.
+
+## Vérifications après application (Staging)
+
+- 11 fonctions `lyann_dispute_settlement_*` : `SECURITY DEFINER`, `search_path = public, pg_temp`, `EXECUTE` pour `service_role` seulement (`anon` et `authenticated` : refusé).
+- Table `dispute_settlement_runtime` : RLS active, aucune politique, droits `service_role` et `postgres` seulement.
+- Contrainte `chk_disputes_settlement` et index unique `uq_disputes_one_settlement_per_payment` présents.
+- Aucune ligne modifiée : empreintes des tables `payments`, `milestones` et des colonnes d'origine de `disputes` identiques avant et après (49 litiges, aucun règlement).
+- `lyann_request_money_settled` : droits inchangés (anon refusé, authenticated et service_role autorisés).
+- Scénarios fonctionnels rejoués sur les fonctions réelles dans une transaction annulée : tous conformes, dont 0/100 (mission `AGREED` vers `CANCELLED`, annonce `IN_PROGRESS` vers `CANCELLED`, aucune notification créée par la base).
