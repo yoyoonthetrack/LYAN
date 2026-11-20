@@ -109,6 +109,16 @@
         return (quote && quote.milestones || []).filter((milestone) => milestone && milestone.status !== 'CANCELLED');
     }
 
+    function allMilestonesCancelled(quote) {
+        const all = (quote && quote.milestones || []).filter(Boolean);
+        return all.length > 0 && all.every((milestone) => String(milestone.status || '').toUpperCase() === 'CANCELLED');
+    }
+
+    function hasRefundedPayment(quote) {
+        return paymentsOf(quote).some((payment) => payment
+            && ['REFUNDED', 'PARTIALLY_REFUNDED'].includes(String(payment.payment_status || '').toUpperCase()));
+    }
+
     /** Tarif Direct = one payable milestone; Devis par jalons = several. No €200 gate. */
     function dealTypeOf(quote) {
         const count = activeMilestones(quote).length;
@@ -410,6 +420,16 @@
                     actions.push({ id: 'withdraw', label: 'Retirer le devis', tone: 'secondary' });
                 }
             }
+        } else if (quote.status === 'ACCEPTED' && !milestones.length && allMilestonesCancelled(quote)) {
+            // Mission annulée (remboursement intégral ou annulation) : l'historique du devis reste intact, seul l'affichage change.
+            const refunded = hasRefundedPayment(quote);
+            status = refunded ? 'Mission annulée et remboursée' : 'Mission annulée';
+            actorToAct = null;
+            context = refunded
+                ? (role === 'provider'
+                    ? 'La mission a été annulée. Le demandeur a été remboursé.'
+                    : 'La mission a été annulée. Vos fonds ont été remboursés.')
+                : 'La mission a été annulée. Aucun paiement ne peut être lancé.';
         } else if (quote.status === 'ACCEPTED' && !milestones.length) {
             status = 'Devis accepté';
             actorToAct = null;

@@ -2392,15 +2392,17 @@ const LYANN_API_CLIENT = {
         return missions[0] || null;
     },
 
-    async listMissionsBetween(userId1, userId2) {
+    async listMissionsBetween(userId1, userId2, options = {}) {
         if (!isUUID(userId1) || !isUUID(userId2) || !this.supabase) return [];
         try {
-            const { data, error } = await this.supabase
+            const limit = Math.min(Math.max(Number(options.limit) || 20, 1), 50);
+            const offset = Math.max(Math.floor(Number(options.offset) || 0), 0);
+            const query = this.supabase
                 .from('missions')
                 .select('*')
                 .or(`and(requester_id.eq.${userId1},helper_id.eq.${userId2}),and(requester_id.eq.${userId2},helper_id.eq.${userId1})`)
-                .order('created_at', { ascending: false })
-                .limit(20);
+                .order('created_at', { ascending: false });
+            const { data, error } = await (offset > 0 ? query.range(offset, offset + limit - 1) : query.limit(limit));
             if (error) throw error;
             return Array.isArray(data) ? data : [];
         } catch (error) {
@@ -2811,13 +2813,15 @@ const LYANN_API_CLIENT = {
     async listAcceptedInvitationsBetween(user1, user2, options = {}) {
         if (!this.supabase || !isUUID(user1) || !isUUID(user2)) return [];
         const limit = Math.min(Math.max(Number(options.limit) || 20, 1), 50);
-        const { data, error } = await this.supabase
+        const offset = Math.max(Math.floor(Number(options.offset) || 0), 0);
+        const query = this.supabase
             .from('request_invitations')
             .select('*')
             .or(`and(requester_id.eq.${user1},recipient_id.eq.${user2}),and(requester_id.eq.${user2},recipient_id.eq.${user1})`)
             .eq('status', 'ACCEPTED')
-            .order('created_at', { ascending: false })
-            .limit(limit);
+            .order('created_at', { ascending: false });
+        // Pagination : au-delà de la première page, les dossiers plus anciens restent atteignables.
+        const { data, error } = await (offset > 0 ? query.range(offset, offset + limit - 1) : query.limit(limit));
         if (error) throw error;
         return Array.isArray(data) ? data : [];
     },

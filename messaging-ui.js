@@ -240,6 +240,7 @@
 
     function inboxQuoteLabel(status) {
         if (status === 'COMPLETED') return 'Terminé';
+        if (status === 'CANCELLED') return 'Annulée';
         if (status === 'SENT' || status === 'VIEWED' || status === 'REVISED') return 'En attente';
         if (status === 'ACCEPTED') return 'Accepté';
         if (status === 'REJECTED' || status === 'DECLINED') return 'Refusé';

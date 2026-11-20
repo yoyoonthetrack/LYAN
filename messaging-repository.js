@@ -439,9 +439,11 @@
         const rawQuote = latestQuote
           ? latestQuote.status
           : (invitation ? (quoteStatusByInvitation.get(invitation.id) || '') : '');
-        const quoteStatus = rawQuote && meta?.mission_id && missionStatus.get(meta.mission_id) === 'COMPLETED'
+        const linkedMissionStatus = rawQuote && meta?.mission_id ? missionStatus.get(meta.mission_id) : '';
+        // Affichage seulement : une mission annulée n'affiche plus « Devis accepté » (l'historique du devis reste inchangé).
+        const quoteStatus = linkedMissionStatus === 'COMPLETED'
           ? 'COMPLETED'
-          : rawQuote;
+          : (linkedMissionStatus === 'CANCELLED' && rawQuote === 'ACCEPTED' ? 'CANCELLED' : rawQuote);
         const previewBase = latest ? formatMessagePreview(latest) : (isSupport ? 'Écrivez-nous ici pour toute question ou aide sur l\'application.' : '');
         const preview = latestMissionTitle && previewBase && TIMELINE_PREVIEW[latest.message_type || '']
           ? (previewBase + ' · ' + latestMissionTitle)

@@ -1594,11 +1594,23 @@ async function loadPairDossiers(contact) {
     }
     contact.dealLookupFailed = false;
     try {
+        // Toutes les pages (50 par page, plafond de sécurité 500) : les missions terminées ou annulées plus anciennes
+        // ne doivent pas disparaître du sélecteur de dossier.
+        async function allPages(fetchPage) {
+            const rows = [];
+            for (let page = 0; page < 10; page += 1) {
+                const batch = await fetchPage({ limit: 50, offset: page * 50 });
+                if (!Array.isArray(batch) || !batch.length) break;
+                rows.push(...batch);
+                if (batch.length < 50) break;
+            }
+            return rows;
+        }
         const invitationsPromise = typeof api.listAcceptedInvitationsBetween === 'function'
-            ? api.listAcceptedInvitationsBetween(myUserId, contact.id, { limit: 50 })
+            ? allPages((page) => api.listAcceptedInvitationsBetween(myUserId, contact.id, page))
             : Promise.resolve([]);
         const missionsPromise = typeof api.listMissionsBetween === 'function'
-            ? api.listMissionsBetween(myUserId, contact.id)
+            ? allPages((page) => api.listMissionsBetween(myUserId, contact.id, page))
             : Promise.resolve([]);
         const [invitations, missions] = await Promise.all([invitationsPromise, missionsPromise]);
         const invitationIds = (invitations || []).map((row) => row.id).filter(Boolean);
@@ -4387,8 +4399,14 @@ function chatTodoPanelDefaultOpen() {
     return true;
 }
 
+// Mission annulée sans aucune étape réalisée (ex. remboursement intégral) : rien à noter. Affichage seulement.
+function quoteFullyCancelled(quote) {
+    const all = (quote && quote.milestones || []).filter(Boolean);
+    return all.length > 0 && all.every((milestone) => String(milestone.status || '').toUpperCase() === 'CANCELLED');
+}
+
 function threadHasSettledLyannage() {
-    return collectThreadQuotes().some((quote) => quote && quote.status === 'ACCEPTED' && quoteIsClosedDeal(quote));
+    return collectThreadQuotes().some((quote) => quote && quote.status === 'ACCEPTED' && !quoteFullyCancelled(quote) && quoteIsClosedDeal(quote));
 }
 
 const peerReviewsSent = new Set();

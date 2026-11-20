@@ -145,16 +145,59 @@ function computeSettlement(payment, providerPct) {
 
 // --- 2. Protections ---------------------------------------------------------------------------------------------------
 
-function executionGate(env, { productionTarget } = {}) {
+// Verrou de code de l'exécution Live. PRÉPARÉ, NON LEVÉ : tant que cette constante vaut false, executionGate ne peut s'ouvrir
+// que sur Stripe Test et hors production, quelles que soient les variables d'environnement. Le lever est une décision
+// explicite et séparée : modifier cette constante ET remplacer `rejectProduction` dans api/server.js (voir
+// docs/LIVE_EXECUTION_HARDENING.md). Un test garde ce verrou fermé.
+const LIVE_EXECUTION_CODE_UNLOCKED = false;
+const LIVE_ARM_MAX_HOURS = 24;
+
+function isProductionTarget(e, productionTarget) {
+    return productionTarget === true || String(e.SUPABASE_URL || '').includes(PRODUCTION_SUPABASE_REF);
+}
+
+// Conditions cumulatives d'une exécution Live. Rien n'est supposé : chaque condition manquante est nommée.
+// `codeUnlocked` n'est injectable que pour les tests de cette fonction ; executionGate utilise toujours la constante.
+function liveExecutionReadiness(env, { productionTarget, adminId, now, codeUnlocked } = {}) {
+    const e = env || {};
+    const unmet = [];
+    if (codeUnlocked !== undefined ? codeUnlocked !== true : LIVE_EXECUTION_CODE_UNLOCKED !== true) unmet.push('CODE_LOCKED');
+    if (String(e.LYANN_DISPUTE_SETTLEMENT_EXECUTION || '') !== '1') unmet.push('EXECUTION_FLAG_ABSENT');
+    if (!String(e.STRIPE_SECRET_KEY || '').startsWith('sk_live_')) unmet.push('STRIPE_KEY_NOT_LIVE');
+    if (String(e.STRIPE_LIVE_ENABLED || '') !== 'true') unmet.push('STRIPE_LIVE_NOT_ENABLED');
+    if (!isProductionTarget(e, productionTarget)) unmet.push('NOT_PRODUCTION_TARGET');
+    // Armement daté : l'ouverture Live expire d'elle-même (24 h au plus), elle ne reste jamais ouverte par oubli.
+    const armedUntil = Date.parse(String(e.LYANN_DISPUTE_SETTLEMENT_LIVE_ARMED_UNTIL || ''));
+    const clock = Number.isFinite(Number(now)) ? Number(now) : Date.now();
+    if (!Number.isFinite(armedUntil) || armedUntil <= clock || armedUntil - clock > LIVE_ARM_MAX_HOURS * 3600 * 1000) {
+        unmet.push('LIVE_ARM_ABSENT_OR_EXPIRED');
+    }
+    const allowed = String(e.LYANN_DISPUTE_SETTLEMENT_LIVE_ADMINS || '').split(',').map((s) => s.trim()).filter(Boolean);
+    if (!adminId || !allowed.includes(String(adminId))) unmet.push('ADMIN_NOT_ALLOWLISTED');
+    const ceiling = Number(e.LYANN_DISPUTE_SETTLEMENT_LIVE_MAX_CENTS);
+    if (!Number.isSafeInteger(ceiling) || ceiling <= 0) unmet.push('CEILING_MISSING');
+    return { ready: unmet.length === 0, unmet };
+}
+
+function executionGate(env, { productionTarget, adminId, now } = {}) {
     const e = env || {};
     if (String(e.LYANN_DISPUTE_SETTLEMENT_EXECUTION || '') !== '1') return { open: false, code: 'EXECUTION_DISABLED' };
-    if (!String(e.STRIPE_SECRET_KEY || '').startsWith('sk_test_') || String(e.STRIPE_LIVE_ENABLED || '') === 'true') {
-        return { open: false, code: 'STRIPE_TEST_ONLY' };
-    }
-    if (productionTarget === true || String(e.SUPABASE_URL || '').includes(PRODUCTION_SUPABASE_REF)) {
-        return { open: false, code: 'PRODUCTION_FORBIDDEN' };
-    }
-    return { open: true, code: 'OPEN' };
+    const testKey = String(e.STRIPE_SECRET_KEY || '').startsWith('sk_test_') && String(e.STRIPE_LIVE_ENABLED || '') !== 'true';
+    const production = isProductionTarget(e, productionTarget);
+    if (testKey && !production) return { open: true, code: 'OPEN', mode: 'test' };
+    // Tout le reste est Live (clé Live, mode Live ou base de production) : fermé dans le code.
+    if (!LIVE_EXECUTION_CODE_UNLOCKED) return { open: false, code: testKey ? 'PRODUCTION_FORBIDDEN' : 'STRIPE_TEST_ONLY' };
+    const readiness = liveExecutionReadiness(e, { productionTarget, adminId, now });
+    if (!readiness.ready) return { open: false, code: 'LIVE_NOT_READY', unmet: readiness.unmet };
+    return { open: true, code: 'OPEN', mode: 'live' };
+}
+
+// Plafond Live par règlement : remboursement + versement ne dépassent jamais le montant configuré.
+function liveCeilingCheck(plan, env) {
+    const ceiling = Number(env && env.LYANN_DISPUTE_SETTLEMENT_LIVE_MAX_CENTS);
+    if (!Number.isSafeInteger(ceiling) || ceiling <= 0) return refuse(403, 'LIVE_CEILING_MISSING', { stripe_called: false });
+    if (Number(plan.refund_cents) + Number(plan.transfer_cents) > ceiling) return refuse(403, 'LIVE_CEILING_EXCEEDED', { stripe_called: false });
+    return { ok: true };
 }
 
 function paymentDecisionCheck(payment) {
@@ -166,11 +209,12 @@ function paymentDecisionCheck(payment) {
     return { ok: true };
 }
 
-function chargeCheck(charge, payment, expectedRefundedCents) {
+function chargeCheck(charge, payment, expectedRefundedCents, { live } = {}) {
     if (!charge || !charge.id || !payment.stripe_charge_id || String(charge.id) !== String(payment.stripe_charge_id)) {
         return refuse(409, 'CHARGE_UNKNOWN');
     }
-    if (charge.livemode !== false) return refuse(409, 'CHARGE_LIVEMODE');
+    // La charge doit être dans le même mode que l'exécution : Test aujourd'hui, Live seulement si le verrou de code est levé.
+    if (charge.livemode !== (live === true)) return refuse(409, 'CHARGE_LIVEMODE');
     if (charge.status !== 'succeeded' || Number(charge.amount) !== Number(payment.customer_total_cents)
         || String(charge.currency || '').toLowerCase() !== 'eur') {
         return refuse(409, 'CHARGE_MISMATCH');
@@ -290,7 +334,7 @@ async function decideSettlement({ disputeId, adminId, pct, note, deps }) {
 
 async function executeSettlement({ disputeId, adminId, deps }) {
     const { store, env } = deps;
-    const gate = executionGate(env, { productionTarget: deps.productionTarget && deps.productionTarget() });
+    const gate = executionGate(env, { productionTarget: deps.productionTarget && deps.productionTarget(), adminId });
     if (!gate.open) return refuse(gate.code === 'EXECUTION_DISABLED' ? 409 : 403, gate.code, { stripe_called: false });
     if (!deps.stripe) return refuse(503, 'STRIPE_CONFIG_MISSING', { stripe_called: false });
 
@@ -311,12 +355,16 @@ async function executeSettlement({ disputeId, adminId, deps }) {
     const plan = planFromDispute(dispute, payment);
     if (!plan.ok) return plan;
     if (plan.kind === KIND.STANDARD_RELEASE) return refuse(409, 'USE_STANDARD_RELEASE');
+    if (gate.mode === 'live') {
+        const ceiling = liveCeilingCheck(plan, env);
+        if (!ceiling.ok) return ceiling;
+    }
 
     const claim = await store.claim({ disputeId, adminId, leaseSeconds: LEASE_SECONDS });
     if (!claim || claim.ok !== true) {
         return refuse(409, (claim && claim.code) || 'SETTLEMENT_IN_PROGRESS');
     }
-    const ctx = { ...deps, store, disputeId, adminId, token: claim.token, attempt: Number(claim.attempt) || 1, plan, loaded };
+    const ctx = { ...deps, store, disputeId, adminId, token: claim.token, attempt: Number(claim.attempt) || 1, plan, loaded, live: gate.mode === 'live' };
 
     let outcome;
     try {
@@ -370,14 +418,14 @@ async function refundStage(ctx) {
     if (listed.length) {
         const sum = listed.reduce((acc, row) => acc + Number(row.amount || 0), 0);
         if (listed.length !== 1 || sum !== plan.refund_cents) return toReview(ctx, 'REFUND_TO_VERIFY');
-        const adopted = chargeCheck(charge, payment, plan.refund_cents);
+        const adopted = chargeCheck(charge, payment, plan.refund_cents, { live: ctx.live });
         if (!adopted.ok) return toReview(ctx, 'REFUND_TO_VERIFY');
         refundId = listed[0].id;
     } else {
         if (String(payment.payment_status || '') !== 'DISPUTED') return refuse(409, 'PAYMENT_STATE');
         if (hasTransferEvidence(payment) || whole(payment.amount_refunded_cents)) return refuse(409, 'TRANSFER_EXISTS');
         if (payment.stripe_refund_id && !isRefundReservation(payment.stripe_refund_id)) return refuse(409, 'REFUND_EXISTS');
-        const fresh = chargeCheck(charge, payment, 0);
+        const fresh = chargeCheck(charge, payment, 0, { live: ctx.live });
         if (!fresh.ok) return fresh;
 
         const reserved = await store.reserveRefund({ disputeId: ctx.disputeId, token: ctx.token });
@@ -444,7 +492,7 @@ async function transferStage(ctx, refundId) {
     } catch (_) {
         return refuse(502, 'STRIPE_READ_UNCERTAIN', { refund_id: refundId, resumable: true });
     }
-    const checked = chargeCheck(charge, payment, plan.refund_cents);
+    const checked = chargeCheck(charge, payment, plan.refund_cents, { live: ctx.live });
     if (!checked.ok) return { ...checked, refund_id: refundId, resumable: true };
 
     // Plafond strict : jamais plus que la décision, que la part nette du Lyanneur ni que le solde réel de la charge.
@@ -730,6 +778,17 @@ function registerDisputeSettlement(app, deps) {
         }
     });
 
+    // Conditions d'une future exécution Live : lecture seule, aucun secret, aucune opération Stripe.
+    app.get('/v1/admin/ops/dispute-settlements/live-readiness', async (req, res) => {
+        const auth = await authorize(req, res, ['finance.refund']);
+        if (!auth) return;
+        const readiness = liveExecutionReadiness(process.env, {
+            productionTarget: deps.productionTarget && deps.productionTarget(),
+            adminId: auth.userId
+        });
+        return res.json({ success: true, code_unlocked: LIVE_EXECUTION_CODE_UNLOCKED === true, ready: readiness.ready, unmet: readiness.unmet });
+    });
+
     // Réconciliation après interruption : lecture seule. La reprise passe par la route d'exécution (idempotente).
     app.get('/v1/admin/ops/dispute-settlements/pending', async (req, res) => {
         const auth = await authorize(req, res, ['finance.refund', 'disputes.manage']);
@@ -758,6 +817,9 @@ module.exports = {
     KIND,
     computeSettlement,
     executionGate,
+    liveExecutionReadiness,
+    liveCeilingCheck,
+    LIVE_EXECUTION_CODE_UNLOCKED,
     paymentDecisionCheck,
     chargeCheck,
     planFromDispute,

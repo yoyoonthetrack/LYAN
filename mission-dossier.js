@@ -216,7 +216,8 @@
 
     function dossierBucket(row) {
         const code = str(row && row.statusCode);
-        if (code === 'done' || code === 'cancelled') return 'done';
+        if (code === 'cancelled') return 'cancelled';
+        if (code === 'done') return 'done';
         if (code === 'in_progress' || code === 'dispute') return 'active';
         if (code === 'quote_accepted' || code === 'payment_secured') return 'waiting';
         return 'waiting';
@@ -269,8 +270,9 @@
         const action = str(options && options.action);
         return sortDossiers(uniqueDossiers(list)).filter((row) => {
             const group = dossierBucket(row);
-            if (bucket === 'open' && group === 'done') return false;
-            if (bucket === 'active' || bucket === 'waiting' || bucket === 'done') {
+            // « Ouvertes » masque les missions closes, sauf pendant une recherche : un titre saisi doit toujours être trouvé.
+            if (bucket === 'open' && !query && (group === 'done' || group === 'cancelled')) return false;
+            if (bucket === 'active' || bucket === 'waiting' || bucket === 'done' || bucket === 'cancelled') {
                 if (group !== bucket) return false;
             }
             if (action && missionActionKind(row) !== action) return false;

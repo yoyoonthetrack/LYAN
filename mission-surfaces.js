@@ -67,6 +67,7 @@
             '    <button type="button" class="chat-mission-filter" data-bucket="active">En cours</button>',
             '    <button type="button" class="chat-mission-filter" data-bucket="waiting">En attente</button>',
             '    <button type="button" class="chat-mission-filter" data-bucket="done">Terminées</button>',
+            '    <button type="button" class="chat-mission-filter" data-bucket="cancelled">Annulées</button>',
             '  </div>',
             '</div>',
             '<div class="chat-mission-picker-list" data-picker-list></div>'
@@ -195,7 +196,7 @@
             return;
         }
         if (!filtered.length) {
-            list.innerHTML = '<div class="chat-mission-empty"><strong>Aucun résultat</strong><p>Modifiez la recherche ou le filtre. Les missions terminées restent accessibles via « Terminées ».</p></div>';
+            list.innerHTML = '<div class="chat-mission-empty"><strong>Aucun résultat</strong><p>Modifiez la recherche ou le filtre. Les missions terminées ou annulées restent accessibles via « Terminées » et « Annulées ».</p></div>';
             return;
         }
         filtered.forEach((row) => {
@@ -273,9 +274,13 @@
         const quote = relevantQuote(Object.assign({}, dossier, { quotes: scopedQuotes }));
         const amount = quote && quote.total_amount != null ? (Number(quote.total_amount) + ' €') : '';
         const description = String(dossier.description || (dossier.request && dossier.request.description) || '').trim();
+        // Affichage seulement : un devis accepté dont tous les jalons sont annulés (mission annulée, remboursée) n'est plus « accepté ».
+        const quoteCancelled = !!quote && quote.status === 'ACCEPTED' && Array.isArray(quote.milestones)
+            && quote.milestones.filter(Boolean).length > 0
+            && quote.milestones.filter(Boolean).every((m) => String(m.status || '').toUpperCase() === 'CANCELLED');
         const quoteLabel = !quote
             ? 'Pas encore de devis'
-            : (quote.status === 'REJECTED' ? 'Devis refusé' : quote.status === 'ACCEPTED' ? 'Devis accepté' : 'Devis en attente');
+            : (quote.status === 'REJECTED' ? 'Devis refusé' : quoteCancelled ? 'Mission annulée' : quote.status === 'ACCEPTED' ? 'Devis accepté' : 'Devis en attente');
         const shell = document.createElement('div');
         shell.className = 'chat-dossier-sheet';
         shell.setAttribute('data-dossier-request', dossier.requestId || '');
