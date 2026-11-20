@@ -63,7 +63,7 @@ test('the Stripe idempotency key is per payment row so a new attempt is not reje
 
 test('create-milestone-intent retries a failed attempt before inserting a new row', () => {
     const retry = intentRoute.indexOf('failedIntentRetryDecision');
-    const insert = intentRoute.indexOf(".insert({");
+    const insert = intentRoute.indexOf("lyann_insert_milestone_payment");
     assert.ok(retry > 0 && retry < insert);
     assert.match(intentRoute, /\.in\('payment_status', \['FAILED', 'CANCELLED'\]\)\s*\n\s*\.eq\('stripe_payment_intent_id', retryIntent\.id\)/);
     assert.ok(intentRoute.indexOf('newPaymentIntakeDecision') < intentRoute.indexOf('paymentIntents.create'));
