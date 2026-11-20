@@ -118,3 +118,13 @@ Pour ouvrir l'exécution sur Staging : appliquer la migration 105, déployer, pu
 - Contrôles HTTP en administrateur : aperçus 70/50/30/0/100 exacts, refus de pourcentage invalide, de confirmation absente, de justification vide, de 100 (libération standard) et de seconde décision ; exécution refusée `EXECUTION_DISABLED` sans appel Stripe.
 - Deux décisions enregistrées pour la suite (statut `PLANNED`, paiements toujours `DISPUTED`, aucun identifiant de remboursement ni de transfert) : litige `2c29fcc3` (70/30 : remboursement 9,00 €, versement 20,37 €, conservé 2,12 €) et litige `c80622bd` (0/100 : remboursement 31,49 €).
 - Pour le test Stripe Test réel : (1) validation explicite de Yoann ; (2) définir `LYANN_DISPUTE_SETTLEMENT_EXECUTION=1` sur le projet Staging et redéployer ; (3) exécuter d'abord 0/100 (`c80622bd`), puis 70/30 (`2c29fcc3`) depuis la fiche de litige ; (4) vérifier dans Stripe Test un remboursement et, pour 70/30, un transfert `source_transaction` de 20,37 € ; (5) refermer l'indicateur.
+
+## 11. Test Stripe Test réel, Staging, 2026-11-20 (migration 106 appliquée)
+
+Indicateur `LYANN_DISPUTE_SETTLEMENT_EXECUTION=1` ouvert temporairement sur le projet Staging (`lyann-staging-preview`), puis supprimé et redéployé (vérifié : aperçu `EXECUTION_DISABLED`, exécution 409 `stripe_called:false`).
+
+- 0/100, litige `c80622bd` : remboursement `re_3UdctULqYzmscXLu2LvtDVcA` de 3149 (charge 3149, `refunded:true`), aucun transfert ; paiement `REFUNDED`, jalon et mission `CANCELLED`, annonce `PAUSED` (conservée, `auto_close_at` vide), litige `DONE`.
+- 70/30, litige `2c29fcc3` : remboursement `re_3UdecOLqYzmscXLu2Y6YddNR` de 900 puis transfert `tr_3UdecOLqYzmscXLu2ZhJA1HW` de 2037 (`source_transaction` = charge) ; paiement `PARTIALLY_REFUNDED` / `TRANSFERRED`, jalon `RELEASED`, mission et annonce `COMPLETED`, litige `DONE`.
+- Double appel simultané sur le 70/30 : un seul exécute, l'autre reçoit 409 `SETTLEMENT_IN_PROGRESS`. Rejeu des deux : `idempotent:true`, aucune opération Stripe supplémentaire (1 remboursement, au plus 1 transfert par charge).
+- Webhooks `charge.refunded` traités, aucune notification de remboursement en doublon, aucun constat de remboursement externe. Bail d'exécution libéré, aucun règlement à reprendre.
+- Non rejouée en réel : la reprise après interruption (couverte par les tests unitaires).
