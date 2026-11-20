@@ -86,4 +86,45 @@ function disputeDecisionCopy(action, role) {
     }
 }
 
-module.exports = { eurosFromCents, fundsReleasedCopy, refundConfirmedCopy, disputeDecisionCopy };
+// Répartition d'un litige. Deux moments, un type chacun : la décision (fonds encore gelés) puis l'exécution confirmée.
+// Seuls les montants enregistrés par le serveur sont annoncés ; un versement n'est jamais présenté comme arrivé en banque.
+function settlementCopy(phase, role, plan) {
+    if (!plan) return null;
+    const isRequester = role === 'requester';
+    const refund = eurosFromCents(plan.refund_cents);
+    const transfer = eurosFromCents(plan.transfer_cents);
+    const pct = Number(plan.provider_share_pct);
+    const requesterPct = 100 - pct;
+    if (phase === 'decided') {
+        const split = pct + ' % pour le Lyanneur, ' + requesterPct + ' % pour le demandeur';
+        let detail;
+        if (isRequester) detail = refund ? 'Vous serez remboursé de ' + refund + '.' : 'Aucun remboursement n’est prévu.';
+        else detail = transfer ? 'Vous recevrez ' + transfer + ' après la commission LYANN de 3 %.' : 'Aucun versement n’est prévu pour vous.';
+        return {
+            type: 'MISSION_DISPUTE_SETTLEMENT_DECIDED',
+            title: 'Litige : répartition décidée',
+            body: 'LYANN a décidé la répartition suivante : ' + split + '. ' + detail
+                + ' Les fonds restent gelés jusqu’à l’exécution du règlement.'
+        };
+    }
+    if (phase === 'executed') {
+        if (isRequester) {
+            return {
+                type: 'MISSION_DISPUTE_SETTLEMENT_EXECUTED',
+                title: 'Litige : règlement exécuté',
+                body: (refund ? 'Le remboursement de ' + refund + ' est confirmé par notre prestataire de paiement. ' : '')
+                    + (transfer ? 'Le Lyanneur reçoit le solde attribué par la décision.' : 'La décision est entièrement exécutée.')
+            };
+        }
+        return {
+            type: 'MISSION_DISPUTE_SETTLEMENT_EXECUTED',
+            title: 'Litige : règlement exécuté',
+            body: transfer
+                ? 'Le versement de ' + transfer + ' vers votre compte de versement est confirmé. Le solde a été remboursé au demandeur.'
+                : 'La décision est exécutée : le paiement a été remboursé au demandeur et aucun versement ne vous est dû pour cette étape.'
+        };
+    }
+    return null;
+}
+
+module.exports = { eurosFromCents, fundsReleasedCopy, refundConfirmedCopy, disputeDecisionCopy, settlementCopy };
