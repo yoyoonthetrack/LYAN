@@ -5089,14 +5089,36 @@ document.addEventListener('DOMContentLoaded', async () => {
                 const rows = data.rows || [];
                 const openish = new Set(['OPEN', 'OPENED', 'UNDER_REVIEW', 'AWAITING_PROVIDER', 'UNDER_INVESTIGATION']);
                 tbody.innerHTML = rows.length ? rows.map((row) => {
-                    const open = openish.has(String(row.status || '').toUpperCase());
+                    const statusCode = String(row.status || '').toUpperCase();
+                    const open = openish.has(statusCode);
+                    // Répartition partielle : mêmes lignes, mêmes boutons, quelques choix rapides en plus.
+                    const settlement = row.settlement || null;
+                    const canSettle = !settlement && (open || statusCode === 'RESOLVED_PARTIAL' || statusCode === 'RESOLVED_CLIENT');
+                    const settleButtons = canSettle
+                        ? [[70, '70/30'], [50, '50/50'], [30, '30/70'], [0, '0/100']].map(([pct, label]) =>
+                            `<button class="admin-btn admin-btn-sm admin-btn-secondary" title="Part Lyanneur / part demandeur" onclick="window.adminSettleDispute('${row.id}',${pct})">${label}</button>`).join('')
+                            + `<button class="admin-btn admin-btn-sm admin-btn-secondary" title="Pourcentage entier de 0 à 100" onclick="window.adminSettleDispute('${row.id}',null)">Autre %</button>`
+                        : '';
+                    const settlementStatusLabel = { PLANNED: 'Décidée, à exécuter', REFUND_DONE: 'Remboursement fait, versement à reprendre', DONE: 'Exécutée', REVIEW: 'Vérification manuelle requise' };
+                    const settlementEuros = (cents) => adminMoney(Number(cents || 0) / 100);
+                    const settlementSummary = settlement
+                        ? `<div>Répartition ${adminEscape(settlement.provider_share_pct)}/${100 - Number(settlement.provider_share_pct)} : remboursé ${settlementEuros(settlement.settlement_refund_cents)}, versé ${settlementEuros(settlement.settlement_release_cents)}, conservé ${settlementEuros(settlement.settlement_retained_cents)}<br><span class="maison-muted">${adminEscape(settlementStatusLabel[settlement.settlement_status] || settlement.settlement_status)}</span></div>`
+                            + ((settlement.settlement_status === 'PLANNED' || settlement.settlement_status === 'REFUND_DONE')
+                                ? `<button class="admin-btn admin-btn-sm admin-btn-primary" onclick="window.adminExecuteSettlement('${row.id}')">${settlement.settlement_status === 'PLANNED' ? 'Exécuter le règlement' : 'Reprendre l’exécution'}</button>`
+                                : '')
+                        : '';
                     const actions = open
                         ? `<div style="display:flex;flex-wrap:wrap;gap:6px;">
                             <button class="admin-btn admin-btn-sm admin-btn-secondary" onclick="window.adminDecideDispute('${row.id}','keep_frozen')">Garder gelé</button>
                             <button class="admin-btn admin-btn-sm admin-btn-primary" onclick="window.adminDecideDispute('${row.id}','resolve_provider')">Libérer Lyanneur</button>
                             <button class="admin-btn admin-btn-sm admin-btn-danger" onclick="window.adminDecideDispute('${row.id}','resolve_client')">Trancher client</button>
+                            ${settleButtons}
                           </div>`
-                        : adminEscape(row.resolution_note || row.resolution_type || '—');
+                        : settlement
+                            ? `<div style="display:flex;flex-direction:column;gap:6px;">${settlementSummary}</div>`
+                            : canSettle
+                                ? `<div style="display:flex;flex-direction:column;gap:6px;"><span>${adminEscape(row.resolution_note || row.resolution_type || '—')}</span><div style="display:flex;flex-wrap:wrap;gap:6px;">${settleButtons}</div></div>`
+                                : adminEscape(row.resolution_note || row.resolution_type || '—');
                     return `<tr>
                     <td style="font-family:var(--admin-font-mono);">${adminEscape(row.dispute_number || row.id)}</td>
                     <td style="font-family:var(--admin-font-mono);">${adminEscape(row.mission_id || '—')}<br><span class="maison-muted">${adminEscape(row.requester_name)} / ${adminEscape(row.provider_name)}</span></td>
@@ -5484,6 +5506,111 @@ document.addEventListener('DOMContentLoaded', async () => {
         const body = await res.json().catch(() => ({}));
         window.adminShowOutcome(body.message || body.error || (res.ok ? 'Décision enregistrée.' : 'Échec'), !res.ok);
         if (res.ok) window.loadAdminSection('sec-disputes');
+    };
+    const SETTLEMENT_MESSAGES = {
+        EXECUTION_DISABLED: 'Exécution désactivée sur cet environnement. La décision reste enregistrée, aucun mouvement d’argent n’a eu lieu.',
+        STRIPE_TEST_ONLY: 'Exécution refusée : seul Stripe en mode Test est autorisé.',
+        PRODUCTION_FORBIDDEN: 'Exécution refusée sur la cible de production.',
+        SETTLEMENT_IN_PROGRESS: 'Un règlement est déjà en cours d’exécution (autre administrateur ou double clic).',
+        CONNECT_NOT_READY: 'Le compte de versement du Lyanneur n’est pas prêt. Aucun remboursement n’a été créé.',
+        CONNECT_REQUIRED: 'Le Lyanneur n’a pas de compte de versement. Aucun remboursement n’a été créé.',
+        CONNECT_CHECK_FAILED: 'Le compte de versement du Lyanneur n’a pas pu être vérifié. Aucun remboursement n’a été créé.',
+        REFUND_UNCERTAIN: 'Réponse Stripe incertaine pour le remboursement. Relancez l’exécution : elle reprend sans doublon.',
+        TRANSFER_UNCERTAIN: 'Réponse Stripe incertaine pour le versement. Relancez l’exécution : elle reprend sans doublon.',
+        REFUND_REFUSED: 'Stripe a refusé le remboursement. Rien n’a été remboursé.',
+        TRANSFER_REFUSED: 'Stripe a refusé le versement. Le remboursement est fait ; relancez l’exécution pour le versement.',
+        REVIEW_REQUIRED: 'Vérification manuelle requise avant toute nouvelle opération.',
+        REFUND_TO_VERIFY: 'Un remboursement inattendu existe chez Stripe : vérification manuelle requise.',
+        TRANSFER_TO_VERIFY: 'Un versement existant doit être vérifié : vérification manuelle requise.',
+        NOTE_REQUIRED: 'Une justification est obligatoire.',
+        INVALID_PERCENT: 'Le pourcentage doit être un entier de 0 à 100.',
+        USE_STANDARD_RELEASE: '100/0 passe par « Libérer Lyanneur ».',
+        ALREADY_DECIDED: 'Une répartition est déjà enregistrée pour ce litige.',
+        DISPUTE_CLOSED: 'Ce litige est clos : aucune répartition possible.',
+        PAYMENT_STATE: 'Le paiement n’est plus gelé : aucune répartition possible.',
+        TRANSFER_EXISTS: 'Un versement existe déjà pour ce paiement.',
+        REFUND_EXISTS: 'Un remboursement existe déjà pour ce paiement.',
+        SHARE_TOO_SMALL: 'Cette part est trop petite pour un versement.',
+        REFUND_TOO_SMALL: 'Cette part laisse un remboursement trop petit.',
+        CHARGE_DISPUTED: 'Le paiement est contesté chez Stripe : aucune opération.',
+        CHARGE_MISMATCH: 'Le paiement Stripe ne correspond plus au dossier : aucune opération.',
+        CHARGE_LIVEMODE: 'Paiement hors mode Test : aucune opération.',
+        CHARGE_REFUND_STATE: 'Les remboursements Stripe ne correspondent pas à la décision : aucune opération.',
+        PLAN_MISMATCH: 'Les montants ne correspondent plus à la décision : aucune opération.',
+        NO_DECISION: 'Aucune répartition décidée pour ce litige.',
+        FORBIDDEN: 'Droits insuffisants pour cette action.'
+    };
+    window.adminSettleDispute = async function(disputeId, pctArg) {
+        let pct = pctArg;
+        if (pct === null || pct === undefined) {
+            const raw = window.prompt('Part du Lyanneur en % (entier de 0 à 100) :');
+            if (raw === null) return;
+            if (!/^\d{1,3}$/.test(String(raw).trim())) {
+                window.adminShowOutcome(SETTLEMENT_MESSAGES.INVALID_PERCENT, true);
+                return;
+            }
+            pct = Number(String(raw).trim());
+        }
+        if (pct === 100) {
+            await window.adminDecideDispute(disputeId, 'resolve_provider');
+            return;
+        }
+        if (!Number.isInteger(pct) || pct < 0 || pct > 100) {
+            window.adminShowOutcome(SETTLEMENT_MESSAGES.INVALID_PERCENT, true);
+            return;
+        }
+        const previewRes = await window.fetchWithAdminAuth(`/v1/admin/ops/disputes/${disputeId}/settlement-preview?pct=${pct}`);
+        const preview = await previewRes.json().catch(() => ({}));
+        if (!previewRes.ok || !preview.plan) {
+            window.adminShowOutcome(SETTLEMENT_MESSAGES[preview.code] || preview.error || 'Aperçu impossible.', true);
+            return;
+        }
+        if (preview.eligible === false) {
+            window.adminShowOutcome(SETTLEMENT_MESSAGES[preview.eligibility_code] || 'Répartition impossible pour ce litige.', true);
+            return;
+        }
+        const plan = preview.plan;
+        const eur = (cents) => (Number(cents || 0) / 100).toLocaleString('fr-FR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + ' €';
+        const summary = [
+            `Répartition : ${plan.provider_share_pct} % Lyanneur / ${plan.requester_share_pct} % demandeur`,
+            `Remboursé au demandeur : ${eur(plan.refund_cents)}`,
+            `Versé au Lyanneur : ${eur(plan.transfer_cents)} (commission LYANN de 3 % : ${eur(plan.commission_cents)})`,
+            `Conservé par LYANN : ${eur(plan.retained_cents)}`,
+            `Total payé par le demandeur : ${eur(plan.total_cents)}`,
+            '',
+            preview.execution && preview.execution.open
+                ? 'Les fonds restent gelés jusqu’à l’exécution du règlement.'
+                : 'L’exécution Stripe est fermée sur cet environnement : seule la décision sera enregistrée.'
+        ].join('\n');
+        if (!window.confirm(summary)) return;
+        const note = window.prompt('Justification de la décision (obligatoire) :') || '';
+        if (!note.trim()) {
+            window.adminShowOutcome(SETTLEMENT_MESSAGES.NOTE_REQUIRED, true);
+            return;
+        }
+        const res = await window.fetchWithAdminAuth(`/v1/admin/ops/disputes/${disputeId}/settlement`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ pct, note, confirm: true })
+        });
+        const body = await res.json().catch(() => ({}));
+        window.adminShowOutcome(res.ok
+            ? 'Répartition enregistrée. Aucun mouvement d’argent tant que le règlement n’est pas exécuté.'
+            : (SETTLEMENT_MESSAGES[body.code] || body.error || 'Échec'), !res.ok);
+        if (res.ok) window.loadAdminSection('sec-disputes');
+    };
+    window.adminExecuteSettlement = async function(disputeId) {
+        if (!window.confirm('Exécuter maintenant le règlement ? Le remboursement puis le versement seront créés chez Stripe (mode Test). Cette action ne se rejoue pas à la main : en cas d’interruption, relancez-la, elle reprend sans doublon.')) return;
+        const res = await window.fetchWithAdminAuth(`/v1/admin/ops/disputes/${disputeId}/settlement/execute`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ confirm: true })
+        });
+        const body = await res.json().catch(() => ({}));
+        window.adminShowOutcome(res.ok
+            ? (body.idempotent ? 'Règlement déjà exécuté.' : 'Règlement exécuté.')
+            : (SETTLEMENT_MESSAGES[body.code] || body.error || 'Échec'), !res.ok);
+        window.loadAdminSection('sec-disputes');
     };
     window.adminHandleCancellation = async function(milestoneId, action) {
         const note = action === 'note' ? (window.prompt('Note interne (obligatoire) :') || '') : (window.prompt('Note interne (optionnel) :') || '');

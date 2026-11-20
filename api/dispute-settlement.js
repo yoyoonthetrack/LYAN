@@ -536,8 +536,20 @@ function createSupabaseStore(supabaseAdmin) {
     }
     return {
         async load(disputeId) {
-            const { data: dispute } = await supabaseAdmin.from('disputes').select('*').eq('id', disputeId).maybeSingle();
-            if (!dispute) return null;
+            const { data: found } = await supabaseAdmin.from('disputes').select('*').eq('id', disputeId).maybeSingle();
+            if (!found) return null;
+            // Bail, numéro d'essai et dernière erreur vivent dans une table réservée au serveur (migration 105).
+            const { data: runtime } = await supabaseAdmin
+                .from('dispute_settlement_runtime')
+                .select('transfer_attempt, last_error, claimed_until')
+                .eq('dispute_id', disputeId)
+                .maybeSingle();
+            const dispute = {
+                ...found,
+                settlement_attempt: (runtime && runtime.transfer_attempt) || 1,
+                settlement_last_error: (runtime && runtime.last_error) || null,
+                settlement_claimed_until: (runtime && runtime.claimed_until) || null
+            };
             const { data: payment } = dispute.payment_id
                 ? await supabaseAdmin.from('payments').select('*').eq('id', dispute.payment_id).maybeSingle()
                 : { data: null };
@@ -575,12 +587,24 @@ function createSupabaseStore(supabaseAdmin) {
         async listPending() {
             const { data, error } = await supabaseAdmin
                 .from('disputes')
-                .select('id, status, payment_id, milestone_id, provider_share_pct, settlement_status, settlement_refund_cents, settlement_release_cents, settlement_retained_cents, settlement_claimed_until, settlement_last_error, settlement_decided_at, settlement_refund_id, settlement_transfer_id')
+                .select('id, status, payment_id, milestone_id, provider_share_pct, settlement_status, settlement_refund_cents, settlement_release_cents, settlement_retained_cents, settlement_decided_at, settlement_refund_id, settlement_transfer_id')
                 .in('settlement_status', ['PLANNED', 'REFUND_DONE', 'REVIEW'])
                 .order('settlement_decided_at', { ascending: true })
                 .limit(200);
-            if (error) throw new Error('SETTLEMENT_LIST_FAILED');
-            return data || [];
+            // Avant la migration 105 les colonnes n'existent pas : aucune répartition à reprendre.
+            if (error) return [];
+            const rows = data || [];
+            if (!rows.length) return rows;
+            const { data: runtime } = await supabaseAdmin
+                .from('dispute_settlement_runtime')
+                .select('dispute_id, claimed_until, last_error')
+                .in('dispute_id', rows.map((row) => row.id));
+            const byId = new Map((runtime || []).map((row) => [row.dispute_id, row]));
+            return rows.map((row) => ({
+                ...row,
+                settlement_claimed_until: (byId.get(row.id) || {}).claimed_until || null,
+                settlement_last_error: (byId.get(row.id) || {}).last_error || null
+            }));
         }
     };
 }
@@ -606,6 +630,22 @@ function createNotifier({ notifyDealParty }) {
             console.warn('[dispute-settlement] notification skipped', e && e.message ? e.message : e);
         }
     };
+}
+
+// Un remboursement dont la décision est enregistrée dans un règlement de litige est celui de LYANN : le webhook
+// ne le signale pas comme remboursement externe.
+async function paymentCoveredBySettlement(supabaseAdmin, paymentId) {
+    try {
+        const { data, error } = await supabaseAdmin
+            .from('disputes')
+            .select('id')
+            .eq('payment_id', paymentId)
+            .in('settlement_status', ['PLANNED', 'REFUND_DONE', 'DONE'])
+            .limit(1);
+        return !error && Array.isArray(data) && data.length > 0;
+    } catch (_) {
+        return false;
+    }
 }
 
 // --- 5. Routes -------------------------------------------------------------------------------------------------------
@@ -727,5 +767,6 @@ module.exports = {
     createSupabaseStore,
     createNotifier,
     registerDisputeSettlement,
+    paymentCoveredBySettlement,
     refundReservationId
 };

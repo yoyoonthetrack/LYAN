@@ -87,6 +87,7 @@ const {
 } = require('./stripe-policy');
 const { fundsReleasedCopy, refundConfirmedCopy } = require('./deal-notification-copy');
 const { chargeWithRefunds, recordExternalRefundFinding, runRefundReconciliation } = require('./refund-reconciliation');
+const { paymentCoveredBySettlement } = require('./dispute-settlement');
 // The customer fee policy is an explicit server setting. Only an explicit "retain" lowers the expected refund.
 function customerFeeRetained() {
     return customerFeeRefundPolicy(process.env).includeCustomerFee === false;
@@ -2143,6 +2144,34 @@ registerAdminOperations(app, { supabaseAdmin, verifyAdminPermission });
 const { registerAdminOpsDesk, handleOpsResource } = require('./admin-ops-desk');
 registerAdminOpsDesk(app, { supabaseAdmin, verifyAdminPermission, notifyDealParty });
 require('./cancellation-desk').registerCancellationDesk(app, { supabaseAdmin, verifyAdminPermission });
+// Répartition partielle d'un litige. Les opérations Stripe restent fermées tant que
+// LYANN_DISPUTE_SETTLEMENT_EXECUTION n'est pas "1" (Stripe Test uniquement, jamais la cible de production).
+require('./dispute-settlement').registerDisputeSettlement(app, {
+    supabaseAdmin,
+    verifyAdminPermission,
+    notifyDealParty,
+    getStripe: () => stripeRuntime().stripe,
+    productionTarget: () => isProductionSupabaseTarget(),
+    rejectProduction: (req, res) => {
+        if (!isProductionSupabaseTarget()) return false;
+        res.status(403).json({ success: false, code: 'PRODUCTION_FORBIDDEN', error: 'Répartition de litige indisponible sur la cible de production.' });
+        return true;
+    },
+    connectAccount: async (providerId) => {
+        const runtime = stripeRuntime();
+        if (!runtime.stripe) return { ok: false, code: 'STRIPE_CONFIG_MISSING' };
+        const loaded = await loadConnectProfile(providerId, runtime.inspected && runtime.inspected.mode);
+        const accountId = loaded && loaded.profile && loaded.profile.stripe_account_id;
+        if (!accountId) return { ok: false, code: 'CONNECT_REQUIRED' };
+        try {
+            const account = await runtime.stripe.v2.core.accounts.retrieve(accountId, { include: ['configuration.recipient'] });
+            const ready = connectPayoutReady(account);
+            return { ok: ready.ok === true, code: ready.code, accountId };
+        } catch (_) {
+            return { ok: false, code: 'CONNECT_CHECK_FAILED' };
+        }
+    }
+});
 registerMemberHelpdesk(app, { supabaseAdmin, requireBearerUser });
 
 function adminProfileName(profile) {
@@ -2343,12 +2372,20 @@ app.get('/v1/admin/ops', async (req, res) => {
                 (q) => q.order('created_at', { ascending: false }).limit(limit)
             );
             const profiles = await adminMapProfiles(rows.flatMap((row) => [row.requester_id, row.provider_id]));
+            // Décision de répartition : lue à part, pour qu'une base sans la migration 105 garde la liste intacte.
+            const settlements = rows.length ? await adminSafeSelect(
+                'disputes',
+                'id, provider_share_pct, settlement_status, settlement_total_cents, settlement_refund_cents, settlement_release_cents, settlement_retained_cents',
+                (q) => q.in('id', rows.map((row) => row.id))
+            ) : [];
+            const settlementById = new Map(settlements.map((row) => [row.id, row]));
             return res.json({
                 success: true,
                 rows: rows.map((row) => ({
                     ...row,
                     requester_name: adminProfileName(profiles[row.requester_id]),
-                    provider_name: adminProfileName(profiles[row.provider_id])
+                    provider_name: adminProfileName(profiles[row.provider_id]),
+                    settlement: (settlementById.get(row.id) && settlementById.get(row.id).settlement_status) ? settlementById.get(row.id) : null
                 }))
             });
         }
@@ -6904,7 +6941,10 @@ app.get('/v1/admin/ops/finance-reconciliation', async (req, res) => {
         if (!admin.authorized) return res.status(admin.status).json({ success: false, error: admin.error });
         const runtime = stripeRuntime();
         const report = await runRefundReconciliation({ supabaseAdmin, stripe: runtime.stripe || null, apply: false, feeRetained: customerFeeRetained() });
-        return res.json({ success: true, dry_run: true, ...report });
+        // Répartitions de litige interrompues (à reprendre depuis la fiche de litige) : lecture seule.
+        let disputeSettlements = [];
+        try { disputeSettlements = await require('./dispute-settlement').createSupabaseStore(supabaseAdmin).listPending(); } catch (_) { disputeSettlements = []; }
+        return res.json({ success: true, dry_run: true, ...report, dispute_settlements: disputeSettlements });
     } catch (e) {
         return res.status(500).json({ success: false, error: 'Réconciliation impossible.' });
     }
@@ -7223,9 +7263,11 @@ app.post(['/v1/payments/webhook', '/v1/webhooks/stripe', '/payments/webhook', '/
                     .maybeSingle();
                 const charge = refundedPayment ? await chargeWithRefunds(runtime.stripe, rawCharge) : rawCharge;
                 const synced = applyChargeRefunded(refundedPayment, charge, process.env);
-                if (synced.action === 'observe' && refundedPayment) {
+                if (synced.action === 'observe' && refundedPayment
+                    && !(await paymentCoveredBySettlement(supabaseAdmin, refundedPayment.id))) {
                     // Refund made outside LYANN (e.g. Dashboard): the payment row is not rewritten and no milestone is
                     // cancelled. The finding is recorded once for the back-office reconciliation desk.
+                    // A refund decided in a dispute settlement is LYANN's own and is not a finding.
                     console.error('[PAYMENT CORE] REFUND_OUTSIDE_LYANN', refundedPayment.id, charge && charge.amount_refunded);
                     await recordExternalRefundFinding(supabaseAdmin, refundedPayment, charge, event.id);
                 }

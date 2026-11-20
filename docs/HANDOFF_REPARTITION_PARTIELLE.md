@@ -99,10 +99,13 @@ Ordre imposé : calculs, protections et tests d'abord ; ensuite seulement migrat
 
 | Étape | État |
 |---|---|
-| Document de transmission | fait (ce document) |
-| Module de calcul + protections + exécuteur (indicateur fermé par défaut) + tests | à faire |
-| Migration 105 + rollback + répétition annulée | à faire |
-| Routes (aperçu, décision, exécution) + audit + notifications | à faire |
-| Interface minimale dans la fiche de litige existante | à faire |
-| Réconciliation après interruption | à faire |
-| Non-régression paiements / remboursements | à faire |
+| Document de transmission | fait (ce document, commit `ffec103`) |
+| Module de calcul, protections, exécuteur reprenable (indicateur fermé par défaut) | fait : `api/dispute-settlement.js`, `tests/dispute-settlement.test.js` (45 tests), doublures dans `tests/helpers/dispute-settlement-fakes.js` |
+| Migration 105 + rollback + répétition annulée | fait : `105_dispute_settlement_staging.sql`, `105_dispute_settlement_rollback.sql`, `docs/MIGRATION_105_REHEARSAL.md`. NON appliquée à Staging (autorisation de Yoann requise) |
+| Routes (aperçu, décision, exécution, liste à reprendre), audit, notifications | fait : enregistrées depuis `api/server.js`, `tests/dispute-settlement-routes.test.js` |
+| Interface minimale dans la fiche de litige existante | fait : `admin-script.js` (`adminSettleDispute`, `adminExecuteSettlement`) |
+| Réconciliation après interruption | fait : `GET /v1/admin/ops/dispute-settlements/pending`, clé `dispute_settlements` dans la simulation `finance-reconciliation`, reprise par la route d'exécution |
+| Non-régression paiements / remboursements | suites ciblées : seuls 3 échecs, identiques sur le commit `ac60646` (tests de contenu UI sans lien) |
+| Application de la migration, déploiement Staging, essai bout en bout Stripe Test | à faire après autorisation |
+
+Pour ouvrir l'exécution sur Staging : appliquer la migration 105, déployer, puis définir `LYANN_DISPUTE_SETTLEMENT_EXECUTION=1` sur le projet Vercel de Staging (clé Stripe de test uniquement). Tant que l'indicateur est absent, la décision s'enregistre et l'exécution répond `EXECUTION_DISABLED` sans aucun appel Stripe.
