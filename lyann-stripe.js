@@ -51,7 +51,10 @@
     function humanizeCheckoutError(err) {
         const text = String((err && err.message) || err || '');
         if (/Load failed|Failed to fetch|NetworkError|ECONN|timed out|timeout/i.test(text)) {
-            return 'Le serveur de paiement local n’est pas joignable. Restez sur le même Wi-Fi que le Mac, autorisez le réseau local, et vérifiez que l’API Staging écoute. Aucun versement n’a été confirmé.';
+            return 'Le serveur de paiement n’a pas répondu. Aucun versement n’a été confirmé. Réessayez dans un instant.';
+        }
+        if (/n['’]est pas payable/i.test(text) && /FUNDED|IN_PROGRESS|COMPLETED|VALIDATED|RELEASED/i.test(text)) {
+            return 'Ce paiement est déjà sécurisé.';
         }
         if (/Impossible de charger Stripe\.js|Stripe\.js indisponible/i.test(text)) {
             return 'Le formulaire carte Stripe n’a pas pu se charger. Aucun versement n’a été confirmé.';
