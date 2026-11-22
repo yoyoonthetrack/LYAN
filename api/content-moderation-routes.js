@@ -1,6 +1,7 @@
 'use strict';
 
 const crypto = require('crypto');
+const { decideRequestModeration } = require('./request-moderation-decision');
 const { runModerationOnce, reviewProfileAvatar } = require('./moderation-worker');
 const {
     MEDIA_BUCKETS,
@@ -207,6 +208,24 @@ function registerContentModerationRoutes(app, deps) {
         };
         const table = tables[subject];
         if (!table) return res.status(404).json({ success: false, error: 'Sujet inconnu.' });
+        if (subject === 'request') {
+            // requests n'a pas de verrou humain : voir request-moderation-decision.js.
+            const outcome = await decideRequestModeration({ supabaseAdmin, id: req.params.id, decision });
+            if (!outcome.ok) return res.status(outcome.status).json({ success: false, error: outcome.error });
+            await syncMediaDecision(supabaseAdmin, table, req.params.id, decision);
+            if (outcome.changed && typeof recordMaisonAudit === 'function') {
+                await recordMaisonAudit(authResult.userId, 'CONTENT_MODERATION', req.params.id, { subject, decision });
+            }
+            return res.json({
+                success: true,
+                id: req.params.id,
+                decision,
+                visible: decision === 'approved',
+                lifecycle_status: decision === 'approved' ? 'PUBLISHED_VISIBLE' : 'REJECTED',
+                lifecycle_label: decision === 'approved' ? 'Publié et visible' : 'Refusé',
+                ...(outcome.changed ? {} : { unchanged: true })
+            });
+        }
         const patch = subject === 'profile'
             ? { bio_moderation_status: decision, avatar_moderation_status: decision }
             : {

@@ -1,6 +1,7 @@
 'use strict';
 
 const { releaseMedia, clearPostMedia } = require('./bokantaj-media-retention');
+const { decideRequestModeration } = require('./request-moderation-decision');
 
 const SUBJECT_TABLES = Object.freeze({
     post: 'bokantaj_posts',
@@ -227,9 +228,39 @@ function createModerationCenter(deps) {
         };
     }
 
+    // Annonces : table requests sans verrou humain (colonnes absentes). Seules
+    // approuver et refuser existent ; masquer et restaurer reposent sur ce verrou.
+    async function applyRequestDecision({ id, decision, reason, actorId }) {
+        if (decision !== 'approved' && decision !== 'rejected') {
+            return { ok: false, status: 400, error: 'Pour une annonce, seules les décisions approuver et refuser existent.' };
+        }
+        const outcome = await decideRequestModeration({ supabaseAdmin, id, decision });
+        if (!outcome.ok) return { ok: false, status: outcome.status, error: outcome.error };
+        let stored = false;
+        if (outcome.changed) {
+            stored = await audit(
+                actorId, 'CONTENT_MODERATION', 'request', id,
+                { public_moderation_status: outcome.before },
+                { public_moderation_status: outcome.after },
+                reason, 'ok'
+            );
+        }
+        const fresh = await supabaseAdmin.from('requests').select('*').eq('id', id).maybeSingle();
+        const row = fresh && fresh.data ? decorateContent(fresh.data, 'request') : null;
+        return {
+            ok: true,
+            status: 200,
+            row,
+            visible: decision === 'approved',
+            audit_stored: stored,
+            unchanged: !outcome.changed
+        };
+    }
+
     async function applyContentDecision({ subject, id, decision, reason, actorId }) {
         const table = SUBJECT_TABLES[subject];
         if (!table) return { ok: false, status: 404, error: 'Sujet inconnu.' };
+        if (subject === 'request') return applyRequestDecision({ id, decision, reason, actorId });
         const existing = await supabaseAdmin.from(table).select('*').eq('id', id).maybeSingle();
         if (existing.error) return { ok: false, status: 500, error: 'Lecture du contenu impossible.' };
         if (!existing.data) return { ok: false, status: 404, error: 'Contenu introuvable.' };
@@ -800,7 +831,8 @@ function createModerationCenter(deps) {
                 success: true,
                 row: result.row,
                 visible: result.visible,
-                audit_stored: result.audit_stored
+                audit_stored: result.audit_stored,
+                ...(result.unchanged ? { unchanged: true } : {})
             });
         });
 
