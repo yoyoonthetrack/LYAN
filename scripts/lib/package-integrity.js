@@ -42,12 +42,12 @@ function packageFiles(root) {
 }
 
 /** The generated vercel.json may only repeat the shipped Preview build, never a Production target. */
-function generatedVercelConfigProblems(root) {
+function generatedVercelConfigProblems(root, shippedConfigFile = 'vercel.staging-preview.json') {
     const file = path.join(root, GENERATED_VERCEL_CONFIG);
     if (!fs.existsSync(file)) return [];
     let generated;
     try { generated = JSON.parse(fs.readFileSync(file, 'utf8')); } catch (_) { return ['vercel.json illisible']; }
-    const shipped = JSON.parse(fs.readFileSync(path.join(root, 'vercel.staging-preview.json'), 'utf8'));
+    const shipped = JSON.parse(fs.readFileSync(path.join(root, shippedConfigFile), 'utf8'));
     const problems = [];
     // Vercel keeps the routing in this file and drops build, install, ignore and output: those stay project settings.
     if (generated.buildCommand && generated.buildCommand !== shipped.buildCommand) problems.push('buildCommand différent du paquet');
@@ -72,7 +72,7 @@ function readPackageInfo(root) {
 }
 
 /** Throws unless the directory is exactly the package that was exported from `expectedCommit`. */
-function verifyPackage(root, expectedCommit) {
+function verifyPackage(root, expectedCommit, { shippedConfigFile } = {}) {
     const info = readPackageInfo(root);
     if (!info) throw new Error(`${PACKAGE_INFO} absent : ce dossier n'est pas un paquet exporté depuis un commit.`);
     if (!/^[0-9a-f]{40}$/.test(String(info.commit || ''))) throw new Error('SHA du paquet invalide.');
@@ -84,7 +84,7 @@ function verifyPackage(root, expectedCommit) {
     if (actual !== info.manifestSha256 || files.length !== info.fileCount) {
         throw new Error(`Contenu du paquet modifié : ${files.length} fichiers, empreinte ${actual.slice(0, 12)}…, attendu ${info.fileCount} fichiers, ${String(info.manifestSha256).slice(0, 12)}…`);
     }
-    const configProblems = generatedVercelConfigProblems(root);
+    const configProblems = generatedVercelConfigProblems(root, shippedConfigFile);
     if (configProblems.length) throw new Error(`vercel.json généré refusé : ${configProblems.join(', ')}`);
     return info;
 }

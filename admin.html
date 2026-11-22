@@ -114,6 +114,17 @@
                     </button>
                 </form>
 
+                <div style="display: flex; align-items: center; gap: 12px; margin: 18px 0; color: #5E7266; font-size: 0.75rem;">
+                    <span style="flex: 1; height: 1px; background: rgba(74, 124, 89, 0.18);"></span>
+                    <span>ou</span>
+                    <span style="flex: 1; height: 1px; background: rgba(74, 124, 89, 0.18);"></span>
+                </div>
+                <button type="button" id="btnAdminGoogle" onclick="handleAdminGoogleLogin()" style="width: 100%; padding: 13px 20px; background: #FFFFFF; border: 1px solid rgba(74, 124, 89, 0.28); border-radius: 12px; color: #243329; font-size: 0.95rem; font-weight: 600; cursor: pointer; display: flex; align-items: center; justify-content: center; gap: 10px;">
+                    <i class="ph-bold ph-google-logo"></i>
+                    <span id="btnAdminGoogleText">Se connecter avec Google</span>
+                </button>
+                <p style="margin: 10px 0 0; text-align: center; font-size: 0.72rem; color: #5E7266; line-height: 1.4;">L'accès reste décidé par le serveur d'après la table des administrateurs, pas par le fournisseur de connexion.</p>
+
                 <div id="adminRetryContainer" style="display: none; margin-top: 16px; text-align: center;">
                     <button type="button" class="admin-btn admin-btn-secondary" onclick="runAdminAuthCheck('RETRY_BUTTON')" style="padding: 10px 18px; font-size: 0.85rem; border-radius: 10px;">
                         <i class="ph-bold ph-arrow-clockwise"></i> Réessayer la vérification

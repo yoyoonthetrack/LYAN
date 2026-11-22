@@ -1,0 +1,277 @@
+'use strict';
+
+// Kit de la Preview Vercel de la nouvelle Production (rebuild) : préparé, jamais exécuté ici.
+// Ces contrôles empêchent qu'il vise le projet public, Staging, Stripe ou l'ancienne Production.
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
+const { spawnSync } = require('child_process');
+
+const root = path.join(__dirname, '..');
+const read = (file) => fs.readFileSync(path.join(root, file), 'utf8');
+const integrity = require('../scripts/lib/rebuild-preview-integrity');
+const gate = require('../scripts/rebuild-preview-gate');
+const vercelGate = require('../scripts/vercel-target-gate');
+
+const REF = 'bmbmdnytctdxktwjmmqn';
+const jwt = (claims) => `eyJhbGciOiJIUzI1NiJ9.${Buffer.from(JSON.stringify(claims)).toString('base64url')}.c2lnbmF0dXJlLXRlc3Q`;
+const goodEnv = () => ({
+    VERCEL: '1',
+    VERCEL_ENV: 'preview',
+    LYANN_RUNTIME: 'rebuild',
+    VERCEL_PROJECT_NAME: 'lyann-rebuild-preview',
+    LYANN_VERCEL_CLI_DEPLOY: '1',
+    VERCEL_URL: 'lyann-rebuild-preview-abc123-yoyo-d85d.vercel.app',
+    SUPABASE_URL: `https://${REF}.supabase.co`,
+    LYANN_SUPABASE_URL: `https://${REF}.supabase.co`,
+    LYANN_E2E_WRITE_PROJECT_REF: REF,
+    LYANN_SUPABASE_LOCK: REF,
+    LYANN_SUPABASE_ANON_KEY: 'sb_publishable_ABCDEFGHIJKLMNOPQRSTUV',
+    SUPABASE_SERVICE_ROLE_KEY: 'sb_secret_ABCDEFGHIJKLMNOPQRSTUV',
+    LYANN_RELEASE_SHA: 'a'.repeat(40)
+});
+const problemsFor = (patch) => integrity.rebuildPreviewEnvProblems({ ...goodEnv(), ...patch });
+
+test('config Vercel rebuild: projet distinct, aucun domaine, aucun cron, aucune association Apple', () => {
+    const config = JSON.parse(read('vercel.rebuild-preview.json'));
+    assert.equal(config.name, 'lyann-rebuild-preview');
+    assert.equal(config.buildCommand, 'node scripts/build-rebuild-preview.js');
+    assert.equal(config.crons, undefined);
+    assert.equal(config.ignoreCommand, undefined);
+    const text = JSON.stringify(config);
+    assert.doesNotMatch(text, /lyann\.app|apple-app-site-association|gzispjfoywklpqatjyop|tdktfbtqceldlaeqjtow/);
+    assert.doesNotMatch(text, /"alias"|"domains"/);
+});
+
+test('règles du paquet rebuild: entrée de build, config livrée, ressources exigées', () => {
+    const rules = JSON.parse(read('config/rebuild-preview-package.json'));
+    assert.equal(rules.buildEntry, 'scripts/build-rebuild-preview.js');
+    assert.ok(rules.includeFiles.includes('vercel.rebuild-preview.json'));
+    assert.ok(!rules.includeFiles.includes('vercel.staging-preview.json'));
+    assert.ok(rules.excludePaths.includes('vercel.json'));
+    assert.ok(rules.excludePaths.includes('vercel.staging-preview.json'));
+    assert.ok(rules.requiredResources.length > 20);
+    assert.ok(!rules.requiredResources.some((file) => /apple-app-site-association|\.well-known/.test(file)));
+});
+
+test('environnement de build: configuration cohérente acceptée, JWT anon/service_role aussi', () => {
+    assert.deepEqual(problemsFor({}), []);
+    assert.deepEqual(problemsFor({
+        LYANN_SUPABASE_ANON_KEY: jwt({ role: 'anon', ref: REF }),
+        SUPABASE_SERVICE_ROLE_KEY: jwt({ role: 'service_role', ref: REF })
+    }), []);
+});
+
+test('environnement de build: refuse ce qui n\'est pas la Preview rebuild', () => {
+    const cases = [
+        [{ VERCEL_ENV: 'production' }, /VERCEL_ENV/],
+        [{ VERCEL_ENV: 'development' }, /VERCEL_ENV/],
+        [{ LYANN_RUNTIME: 'staging' }, /LYANN_RUNTIME/],
+        [{ LYANN_RUNTIME: '' }, /LYANN_RUNTIME/],
+        [{ VERCEL_PROJECT_NAME: 'lyan' }, /projet Vercel/],
+        [{ VERCEL_PROJECT_NAME: 'lyann-staging-preview' }, /projet Vercel/],
+        [{ LYANN_VERCEL_CLI_DEPLOY: '' }, /CLI_DEPLOY/],
+        [{ VERCEL_URL: 'lyann.app' }, /VERCEL_URL/],
+        [{ VERCEL_URL: 'lyann-staging-preview-abc-yoyo-d85d.vercel.app' }, /VERCEL_URL/],
+        [{ VERCEL_URL: 'lyann-rebuild-preview-abc-yoyo-d85d.vercel.app.evil.test' }, /VERCEL_URL/],
+        [{ LYANN_RELEASE_SHA: 'abc' }, /LYANN_RELEASE_SHA/]
+    ];
+    for (const [patch, expected] of cases) {
+        assert.match(problemsFor(patch).join('\n'), expected, JSON.stringify(patch));
+    }
+});
+
+test('environnement de build: refuse tout autre Supabase, clé inversée ou référence interdite', () => {
+    const cases = [
+        [{ SUPABASE_URL: 'https://gzispjfoywklpqatjyop.supabase.co' }, /URL Supabase/],
+        [{ LYANN_SUPABASE_URL: 'https://tdktfbtqceldlaeqjtow.supabase.co' }, /URL Supabase|Staging/],
+        [{ LYANN_E2E_WRITE_PROJECT_REF: 'tdktfbtqceldlaeqjtow' }, /verrou Supabase/],
+        [{ LYANN_SUPABASE_LOCK: 'gzispjfoywklpqatjyop' }, /verrou Supabase|ancienne Production/],
+        [{ LYANN_SUPABASE_ANON_KEY: jwt({ role: 'service_role', ref: REF }) }, /pas une clé anon/],
+        [{ LYANN_SUPABASE_ANON_KEY: jwt({ role: 'anon', ref: 'tdktfbtqceldlaeqjtow' }) }, /autre projet/],
+        [{ LYANN_SUPABASE_ANON_KEY: 'sb_secret_ABCDEFGHIJKLMNOPQRSTUV' }, /ni un JWT anon ni une clé publiable/],
+        [{ SUPABASE_SERVICE_ROLE_KEY: 'sb_publishable_ABCDEFGHIJKLMNOPQRSTUV' }, /clé serveur/],
+        [{ SUPABASE_SERVICE_ROLE_KEY: jwt({ role: 'anon', ref: REF }) }, /service_role/],
+        [{ SUPABASE_SERVICE_ROLE_KEY: jwt({ role: 'service_role', ref: 'gzispjfoywklpqatjyop' }) }, /autre projet/],
+        [{ SUPABASE_SERVICE_ROLE_KEY: '' }, /clé serveur Supabase absente/],
+        [{ LYANN_SUPABASE_ANON_KEY: 'sb_publishable_ABCDEFGHIJKLMNOPQRSTUV', SUPABASE_SERVICE_ROLE_KEY: 'sb_publishable_ABCDEFGHIJKLMNOPQRSTUV' }, /clé serveur/]
+    ];
+    for (const [patch, expected] of cases) {
+        assert.match(problemsFor(patch).join('\n'), expected, JSON.stringify(Object.keys(patch)));
+    }
+});
+
+test('environnement de build: aucun Stripe, jamais Live, jamais lyann.app', () => {
+    for (const name of integrity.STRIPE_NAMES) {
+        assert.match(problemsFor({ [name]: 'x' }).join('\n'), new RegExp(name), name);
+    }
+    assert.match(problemsFor({ STRIPE_SECRET_KEY: 'sk_live_abcdefghijklmnop' }).join('\n'), /Live/);
+    assert.match(problemsFor({ LYANN_REBUILD_PUBLIC_ORIGIN: 'https://lyann.app' }).join('\n'), /Production/);
+    assert.match(problemsFor({ LYANN_REBUILD_PUBLIC_ORIGIN: 'https://admin.lyann.app' }).join('\n'), /Production/);
+    assert.match(problemsFor({ LYANN_REBUILD_PUBLIC_ORIGIN: 'https://example.com' }).join('\n'), /origine publique/);
+    assert.deepEqual(problemsFor({ LYANN_REBUILD_PUBLIC_ORIGIN: 'https://lyann-rebuild-preview-zz-yoyo-d85d.vercel.app' }), []);
+});
+
+test('les messages de refus n\'impriment jamais de valeur secrète', () => {
+    const secret = 'sb_secret_SECRETVALUE0123456789';
+    const out = problemsFor({ LYANN_SUPABASE_ANON_KEY: secret, STRIPE_SECRET_KEY: 'sk_live_SECRETLIVE0123456789' }).join('\n');
+    assert.doesNotMatch(out, /SECRETVALUE|SECRETLIVE/);
+});
+
+function withHtml(files, fn) {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'lyann-rebuild-html-'));
+    try {
+        for (const [name, content] of Object.entries(files)) fs.writeFileSync(path.join(dir, name), content);
+        return fn(dir);
+    } finally {
+        fs.rmSync(dir, { recursive: true, force: true });
+    }
+}
+const goodPage = `<script>window.LYANN_SUPABASE_URL="https://${REF}.supabase.co";window.LYANN_SUPABASE_ANON_KEY="sb_publishable_ABCDEFGHIJKLMNOPQRSTUV";window.LYANN_SUPABASE_LOCK="${REF}";window.LYANN_BACKEND_ORIGIN="";</script><script src="api-client.js"></script>`;
+
+test('pages construites: verrou rebuild, même origine, aucune clé serveur ni autre projet', () => {
+    const ok = withHtml({ 'a.html': goodPage, 'static.html': '<p>x</p>' }, integrity.builtHtmlProblems);
+    assert.deepEqual(ok, { problems: [], checked: 1 });
+    const bad = (page) => withHtml({ 'a.html': page }, integrity.builtHtmlProblems).problems.join('\n');
+    assert.match(bad(goodPage.replace(`LOCK="${REF}"`, 'LOCK=""')), /verrou rebuild absent/);
+    assert.match(bad(goodPage.replace('BACKEND_ORIGIN=""', 'BACKEND_ORIGIN="https://lyann.app"')), /même origine/);
+    assert.match(bad(goodPage + 'gzispjfoywklpqatjyop'), /ancienne Production/);
+    assert.match(bad(goodPage + 'tdktfbtqceldlaeqjtow'), /Staging/);
+    assert.match(bad(goodPage + 'sb_secret_ABCDEFGHIJKLMNOPQRSTUV'), /clé serveur/);
+    assert.match(bad(goodPage + jwt({ role: 'service_role', ref: REF })), /service_role/);
+    assert.match(bad('<p>x</p>'), /aucune page/);
+});
+
+const stagingPolicy = vercelGate.loadPolicy();
+const rebuildConfig = { projectName: 'lyann-rebuild-preview', projectId: 'prj_REBUILDTESTONLY', supabaseRef: REF, domains: [] };
+const targetInput = (patch = {}) => ({
+    projectId: rebuildConfig.projectId,
+    orgId: stagingPolicy.expectedOrgIds[0],
+    projectName: 'lyann-rebuild-preview',
+    publicOrigin: '',
+    supabaseUrl: `https://${REF}.supabase.co`,
+    supabaseKey: 'sb_secret_ABCDEFGHIJKLMNOPQRSTUV',
+    stripeSecret: '',
+    domains: [],
+    linked: {},
+    ...patch
+});
+
+test('garde de cible: refuse tant que le projet rebuild n\'est pas déclaré', () => {
+    const shipped = JSON.parse(read('config/vercel-rebuild-preview.json'));
+    assert.equal(shipped.projectId, '', 'à renseigner seulement après création du projet (autorisation distincte)');
+    assert.equal(shipped.projectName, 'lyann-rebuild-preview');
+    assert.equal(shipped.supabaseRef, REF);
+    assert.deepEqual(shipped.domains, []);
+    assert.equal(gate.decide(targetInput(), shipped, stagingPolicy).ok, false);
+});
+
+test('garde de cible: n\'accepte que le projet rebuild, jamais public, Staging ni lyann.app', () => {
+    const decide = (patch) => gate.decide(targetInput(patch), rebuildConfig, stagingPolicy);
+    assert.equal(decide({}).ok, true);
+    assert.equal(decide({}).code, 'REBUILD');
+    const prodId = stagingPolicy.productionProjectIds[0];
+    const stagingId = stagingPolicy.stagingProjectIds[0];
+    assert.equal(decide({ projectId: prodId }).code, 'PRODUCTION');
+    assert.equal(decide({ projectName: stagingPolicy.productionProjectNames[0] }).code, 'PRODUCTION');
+    assert.equal(decide({ projectId: stagingId, projectName: stagingPolicy.stagingProjectNames[0] }).code, 'PRODUCTION');
+    assert.equal(decide({ projectName: 'autre-projet' }).code, 'UNKNOWN');
+    assert.equal(decide({ projectId: 'prj_AUTRE' }).code, 'UNKNOWN');
+    assert.equal(decide({ orgId: 'team_autre' }).code, 'ORG');
+    assert.equal(decide({ domains: ['lyann.app'] }).code, 'PRODUCTION_DOMAIN');
+    assert.equal(decide({ publicOrigin: 'https://lyann.app' }).code, 'PRODUCTION_DOMAIN');
+    assert.equal(decide({ supabaseUrl: 'https://gzispjfoywklpqatjyop.supabase.co' }).ok, false);
+    assert.equal(decide({ supabaseUrl: 'https://tdktfbtqceldlaeqjtow.supabase.co' }).ok, false);
+    assert.equal(decide({ stripeSecret: 'sk_live_abcdefghijklmnop' }).ok, false);
+    assert.equal(decide({ linked: { unreadable: true } }).ok, false);
+});
+
+test('garde de cible: l\'origine rebuild vient de LYANN_REBUILD_PUBLIC_ORIGIN, pas de celle de Staging', () => {
+    const input = gate.inputFromRebuildEnv({
+        LYANN_STAGING_PUBLIC_ORIGIN: 'https://staging.lyann.app',
+        LYANN_REBUILD_PUBLIC_ORIGIN: '',
+        LYANN_VERCEL_PROJECT_FILE: path.join(os.tmpdir(), 'absent-project.json')
+    });
+    assert.equal(input.publicOrigin, '');
+});
+
+const script = path.join(root, 'scripts', 'deploy-rebuild-preview.sh');
+const scriptText = fs.readFileSync(script, 'utf8');
+const scriptCode = scriptText.replace(/^\s*#.*$/gm, '');
+
+test('script de déploiement rebuild: jamais prod, alias, domaine ni variable Vercel', () => {
+    assert.doesNotMatch(scriptCode, /--prod\b/);
+    assert.doesNotMatch(scriptCode, /--environment\s+production/);
+    assert.doesNotMatch(scriptCode, /\bvercel\s+(alias|promote|rollback|domains|env\s+(add|rm|remove))\b/);
+    assert.doesNotMatch(scriptCode, /gzispjfoywklpqatjyop|tdktfbtqceldlaeqjtow|lyann\.app|\blyan\b(?!n)|STRIPE|SERVICE_ROLE|sb_secret/);
+    assert.match(scriptCode, /--environment preview\b/);
+    assert.match(scriptCode, /--local-config vercel\.rebuild-preview\.json/);
+    assert.match(scriptCode, /rebuild-preview-gate\.js --check-link/);
+    assert.match(scriptCode, /LYANN_AUTHORIZE_REBUILD_PREVIEW/);
+    assert.match(scriptCode, /build-rebuild-package\.js/);
+    assert.ok(fs.statSync(script).mode & 0o100, 'exécutable');
+});
+
+test('script de déploiement rebuild: refuse sans autorisation, puis sans projet déclaré', () => {
+    const noAuth = spawnSync('sh', [script], { cwd: root, env: { PATH: process.env.PATH }, encoding: 'utf8' });
+    assert.equal(noAuth.status, 1);
+    assert.match(noAuth.stdout, /non autorisée/);
+    const noProject = spawnSync('sh', [script], {
+        cwd: root,
+        env: { PATH: process.env.PATH, LYANN_AUTHORIZE_REBUILD_PREVIEW: '1', LYANN_VERCEL_PROJECT_FILE: path.join(os.tmpdir(), 'absent-project.json') },
+        encoding: 'utf8'
+    });
+    assert.notEqual(noProject.status, 0);
+    assert.match(noProject.stderr, /REFUS/);
+    assert.doesNotMatch(noProject.stdout + noProject.stderr, /vercel deploy|Paquet :/);
+});
+
+test('build rebuild: refuse hors Vercel et n\'imprime aucune valeur', () => {
+    const run = spawnSync('node', ['scripts/build-rebuild-preview.js'], { cwd: root, env: { PATH: process.env.PATH }, encoding: 'utf8' });
+    assert.equal(run.status, 1);
+    assert.match(run.stderr, /VERCEL=1/);
+    const wrong = spawnSync('node', ['scripts/build-rebuild-preview.js'], {
+        cwd: root,
+        env: { PATH: process.env.PATH, VERCEL: '1', VERCEL_ENV: 'production', LYANN_RUNTIME: 'rebuild', STRIPE_SECRET_KEY: 'sk_live_SECRETLIVE0123456789' },
+        encoding: 'utf8'
+    });
+    assert.equal(wrong.status, 1);
+    assert.match(wrong.stderr, /VERCEL_ENV/);
+    assert.doesNotMatch(wrong.stdout + wrong.stderr, /SECRETLIVE/);
+});
+
+test('le build rebuild n\'est branché que sur sa propre configuration', () => {
+    for (const file of ['vercel.json', 'vercel.staging.json', 'vercel.staging-preview.json']) {
+        assert.doesNotMatch(read(file), /build-rebuild-preview/, file);
+    }
+    assert.doesNotMatch(read('package.json'), /build-rebuild-preview/);
+});
+
+test('console admin: connexion Google sans aucune lecture de profiles.role côté client', () => {
+    const html = read('admin.html');
+    assert.match(html, /id="btnAdminGoogle"[^>]*onclick="handleAdminGoogleLogin\(\)"/);
+    const script = read('admin-script.js');
+    const start = script.indexOf('window.handleAdminGoogleLogin');
+    const body = script.slice(start, script.indexOf("document.addEventListener('DOMContentLoaded'", start));
+    assert.match(body, /provider: 'google'/);
+    assert.match(body, /signInWithOAuth/);
+    assert.match(body, /redirectTo: window\.location\.origin \+ window\.location\.pathname/);
+    assert.doesNotMatch(body, /profiles|\.role\b|admin_members|from\(/);
+    // Le droit d'accès reste décidé par le serveur au retour de Google.
+    assert.match(script, /fetch\('\/v1\/admin\/me'/);
+    assert.match(script, /runAdminAuthCheck\('DOMContentLoaded'\)/);
+});
+
+test('identité administrateur du serveur: admin_members, jamais profiles.role', () => {
+    const server = read('api/server.js');
+    const start = server.indexOf('async function verifyAdminPermission');
+    const end = server.indexOf('\nasync function ', start + 10);
+    const fn = server.slice(start, end > start ? end : start + 4000);
+    assert.match(fn, /admin_members/);
+    assert.doesNotMatch(fn, /from\(['"]profiles['"]\)|profiles\.role/);
+    const me = server.indexOf("app.get('/v1/admin/me'");
+    const meBody = server.slice(me, me + 3000);
+    assert.doesNotMatch(meBody, /from\(['"]profiles['"]\)|profiles\.role/);
+});

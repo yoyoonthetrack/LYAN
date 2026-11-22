@@ -19,8 +19,8 @@ const TEXT = /\.(html|js|css|json|webmanifest)$/;
 // A bare file name found in a script is only trusted for these locations (build comments mention many tools).
 const TOKEN_ALLOWED = /^(?:[^/]+\.(?:js|css|html|json|png|jpg|jpeg|webp|svg|gif|mp4|ico)|assets\/.+|vendor\/.+|sounds\/.+|config\/.+|api\/.+)$/;
 
-function loadRules(root) {
-    return JSON.parse(fs.readFileSync(path.join(root, RULES_FILE), 'utf8'));
+function loadRules(root, rulesFile = RULES_FILE) {
+    return JSON.parse(fs.readFileSync(path.join(root, rulesFile), 'utf8'));
 }
 
 /** Files reachable from the HTML pages, the two functions and the build entry (require() and quoted file names). */
@@ -118,13 +118,13 @@ function exportCommit(repo, commit, dest) {
  * Builds <outDir>/package (what Vercel receives) from <commit>, plus <outDir>/evidence/*.
  * Returns { commit, manifestSha256, fileCount, packageDir, exclusions }.
  */
-function buildPackage({ repo, commit, outDir }) {
+function buildPackage({ repo, commit, outDir, rulesFile = RULES_FILE, shippedConfigFile }) {
     const full = git(repo, 'rev-parse', '--verify', `${commit}^{commit}`);
     const exportDir = path.join(outDir, 'commit-export');
     const packageDir = path.join(outDir, 'package');
     fs.rmSync(outDir, { recursive: true, force: true });
     exportCommit(repo, full, exportDir);
-    const rules = loadRules(exportDir);
+    const rules = loadRules(exportDir, rulesFile);
     const pkg = selectPackage(exportDir, rules);
     const problems = checkPackage(exportDir, pkg, rules);
     if (problems.length) throw new Error(`Paquet invalide :\n  - ${problems.join('\n  - ')}`);
@@ -138,7 +138,7 @@ function buildPackage({ repo, commit, outDir }) {
     const manifestSha256 = integrity.manifestSha256(lines);
     const info = { schema: 1, commit: full, fileCount: pkg.selected.length, manifestSha256 };
     fs.writeFileSync(path.join(packageDir, integrity.PACKAGE_INFO), `${JSON.stringify(info, null, 2)}\n`);
-    integrity.verifyPackage(packageDir, full);
+    integrity.verifyPackage(packageDir, full, { shippedConfigFile });
     const evidence = path.join(outDir, 'evidence');
     fs.mkdirSync(evidence, { recursive: true });
     fs.writeFileSync(path.join(evidence, 'package-manifest.sha256'), `${lines.join('\n')}\n`);

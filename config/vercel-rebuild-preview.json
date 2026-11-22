@@ -1,0 +1,7 @@
+{
+  "_lisez-moi": "Projet Vercel de la Preview rebuild. AUCUN secret ici. projectId reste vide tant que le projet n'est pas créé (création : autorisation distincte) ; scripts/rebuild-preview-gate.js refuse tout tant qu'il est vide. Une fois le projet créé, y reporter son identifiant (visible dans .vercel/project.json), jamais celui du projet public ni celui de Staging. L'équipe attendue vient de config/vercel-staging-allowlist.json (même équipe).",
+  "projectName": "lyann-rebuild-preview",
+  "projectId": "",
+  "supabaseRef": "bmbmdnytctdxktwjmmqn",
+  "domains": []
+}

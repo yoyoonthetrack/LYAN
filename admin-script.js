@@ -584,6 +584,39 @@ window.handleInlineAdminLogin = async function(event) {
     }
 };
 
+// Connexion Google du Back-Office. Google ne donne aucun droit : au retour, runAdminAuthCheck interroge /v1/admin/me,
+// qui lit admin_members côté serveur (jamais profiles.role) et ferme la session si le compte n'y figure pas.
+window.handleAdminGoogleLogin = async function() {
+    hideLoginAlert();
+    const button = document.getElementById('btnAdminGoogle');
+    const label = document.getElementById('btnAdminGoogleText');
+    const restore = () => {
+        if (button) button.disabled = false;
+        if (label) label.textContent = 'Se connecter avec Google';
+    };
+    if (button) button.disabled = true;
+    if (label) label.textContent = 'Redirection vers Google…';
+    try {
+        const supabase = window.LYANN_API_CLIENT && window.LYANN_API_CLIENT.supabase;
+        if (!supabase || !supabase.auth || typeof supabase.auth.signInWithOAuth !== 'function') {
+            throw new Error('Client de connexion non disponible.');
+        }
+        const { error } = await supabase.auth.signInWithOAuth({
+            provider: 'google',
+            options: {
+                redirectTo: window.location.origin + window.location.pathname,
+                queryParams: { prompt: 'select_account' }
+            }
+        });
+        if (error) throw error;
+        // Succès : le navigateur quitte la page pour Google ; le bouton reste bloqué jusqu'à ce départ.
+    } catch (err) {
+        console.error('[LOGIN] Google login error:', err);
+        showLoginAlert('error', 'Connexion Google impossible pour le moment. Réessayez.');
+        restore();
+    }
+};
+
 document.addEventListener('DOMContentLoaded', async () => {
     // Check URL params for logout
     const urlParams = new URLSearchParams(window.location.search);
