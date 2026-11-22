@@ -22,7 +22,9 @@
 body.discover-page { background: var(--lyann-cream); }
 /* Pas de double réserve : le corps réserve déjà la hauteur de la barre native (page entièrement atteignable, sans grand vide). */
 body.is-native-app .discover-main.discover-v3,
-body.has-member-nav .discover-main.discover-v3 { padding-bottom: 4px; }
+body.has-member-nav .discover-main.discover-v3 {
+    padding-bottom: calc(var(--m-bottom-nav-height, 72px) + 28px + env(safe-area-inset-bottom, 0px));
+}
 .discover-v3 .discover-search,
 .discover-v3 .discover-post,
 .discover-v3 .discover-block,

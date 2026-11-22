@@ -1,6 +1,23 @@
 // ==========================================================================
 // LYANN CUSTOM DIALOG SYSTEM
+// Sheets (devis, paiement, révision) stay under confirms.
+// Confirms stay above the chat, the native full-screen pages, and those sheets.
 // ==========================================================================
+
+window.LYANN_LAYER = Object.freeze({
+    sheet: 1000010,
+    wait: 2147483500,
+    toast: 2147483550,
+    dialog: 2147483600
+});
+
+function raiseLyannDialog(overlay) {
+    if (!overlay || !document.body) return;
+    document.body.appendChild(overlay);
+    overlay.style.setProperty('position', 'fixed', 'important');
+    overlay.style.setProperty('inset', '0', 'important');
+    overlay.style.setProperty('z-index', String(window.LYANN_LAYER.dialog), 'important');
+}
 
 // Dynamically inject dialog markup if missing on the page
 function ensureDialogMarkup() {
@@ -9,7 +26,7 @@ function ensureDialogMarkup() {
         overlay = document.createElement('div');
         overlay.className = 'modal-overlay';
         overlay.id = 'lyannDialogOverlay';
-        overlay.style.cssText = 'z-index: 1000001; display: none; align-items: center; justify-content: center;';
+        overlay.style.cssText = 'z-index: ' + window.LYANN_LAYER.dialog + '; display: none; align-items: center; justify-content: center;';
         overlay.innerHTML = `
             <div class="lyann-dialog-card">
                 <div class="lyann-dialog-icon" id="lyannDialogIcon">
@@ -73,7 +90,7 @@ window.lyannToast = function(message, type = 'info') {
         container.id = 'lyanToastContainer';
         container.setAttribute('role', 'status');
         container.setAttribute('aria-live', 'polite');
-        container.style.cssText = 'position:fixed;left:50%;transform:translateX(-50%);bottom:calc(88px + env(safe-area-inset-bottom, 0px));z-index:1000002;display:flex;flex-direction:column;align-items:center;gap:8px;pointer-events:none;width:min(92vw,420px);';
+        container.style.cssText = 'position:fixed;left:50%;transform:translateX(-50%);bottom:calc(88px + env(safe-area-inset-bottom, 0px));z-index:' + window.LYANN_LAYER.toast + ';display:flex;flex-direction:column;align-items:center;gap:8px;pointer-events:none;width:min(92vw,420px);';
         document.body.appendChild(container);
     }
     while (container.children.length >= 3) container.firstChild.remove();
@@ -112,7 +129,7 @@ window.openLyannPasswordRecovery = function() {
     const overlay = document.createElement('div');
     overlay.className = 'modal-overlay active';
     overlay.id = 'lyannPasswordRecoveryOverlay';
-    overlay.style.cssText = 'z-index: 1000001; display: flex; align-items: center; justify-content: center;';
+    overlay.style.cssText = 'z-index: ' + window.LYANN_LAYER.dialog + '; display: flex; align-items: center; justify-content: center;';
     overlay.innerHTML = `
         <form class="lyann-dialog-card" id="lyannPasswordRecoveryForm" novalidate>
             <div class="lyann-dialog-icon info"><i class="ph ph-lock-key"></i></div>
@@ -128,7 +145,7 @@ window.openLyannPasswordRecovery = function() {
                 <button type="submit" class="btn btn-primary" id="lyannRecoverySubmit">Enregistrer</button>
             </div>
         </form>`;
-    document.body.appendChild(overlay);
+    raiseLyannDialog(overlay);
     window.__lyannRecoveryPending = true;
 
     const close = () => {
@@ -280,9 +297,8 @@ function showDialog({ type, title, message, showInput, buttons, defaultValue }) 
         actionsEl.appendChild(btn);
     });
 
-    // Show Overlay above chat (z-index 999999) and other .modal-overlay surfaces.
     overlay.classList.add('active');
     overlay.style.display = 'flex';
-    overlay.style.setProperty('z-index', '1000001', 'important');
+    raiseLyannDialog(overlay);
     overlay.setAttribute('aria-hidden', 'false');
 }

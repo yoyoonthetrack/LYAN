@@ -40,6 +40,11 @@ main#explorer .results-v3-photo {
 main#explorer[data-mode="lyanneurs"] .results-v3-photo.is-lyanneurs,
 main#explorer[data-mode="annonces"] .results-v3-photo.is-annonces { display: block; }
 body.is-native-app[data-explorer-mode] main#explorer #explorerPanel { margin-top: 0; }
+body.is-native-app main#explorer[data-mode="annonces"] .results-v3-photo.is-annonces {
+    height: 84px;
+    aspect-ratio: auto;
+    object-position: center 100%;
+}
 
 /* Recherche : une ligne pleine largeur, puis territoire + filtres juste dessous */
 main#explorer .explorer-search-row { display: block; margin: 0 0 10px; }

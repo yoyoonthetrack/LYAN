@@ -41,6 +41,15 @@ test('on iPhone the annonce list keeps its photo header above the cards', () => 
     assert.ok(card.indexOf('explorer-btn-lyanner') < card.indexOf('data-action="detail"'));
 });
 
+test('on iPhone the "Poster une annonce" button stays visible in the Annonces tab', () => {
+    assert.doesNotMatch(css, /explorer-results-heading \{\s*display: none !important;/);
+    assert.match(css, /body\.is-native-app \.explorer-page\[data-mode="annonces"\] \.explorer-results-heading,[\s\S]{0,120}\{\s*display: block;/);
+    assert.match(css, /explorer-results-heading > :not\(\.explorer-publish\) \{\s*display: none;/);
+    assert.match(css, /explorer-results-heading \.explorer-publish \{\s*display: inline-flex;/);
+    const ui = fs.readFileSync(path.join(root, 'explorer-ui.js'), 'utf8');
+    assert.match(ui, /publishBtn\.hidden = mode === 'lyanneurs'/);
+});
+
 test('a signed-in person without a first name is still greeted', () => {
     assert.equal(greetingFor(null), 'Bienvenue sur LYANN');
     assert.equal(greetingFor({ first_name: 'yoann' }), 'Bonjour Yoann');

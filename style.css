@@ -7227,8 +7227,8 @@ input:checked + .slider:before {
 }
 
 .chat-header-avatar {
-    width: 42px;
-    height: 42px;
+    width: 48px;
+    height: 48px;
     border-radius: 50%;
     object-fit: cover;
     border: 1.5px solid var(--border);
@@ -7248,9 +7248,16 @@ input:checked + .slider:before {
 }
 
 .chat-header-name-row {
+    order: 1;
     min-width: 0;
-    flex: 1 1 auto;
+    flex: 0 1 auto;
     overflow: hidden;
+}
+.chat-header-info > .chat-header-subtitle {
+    order: 3;
+}
+.chat-header-info > .chat-missions-together {
+    order: 2;
 }
 .chat-header-info strong {
     font-size: 1.02rem;
@@ -7487,12 +7494,12 @@ input:checked + .slider:before {
     min-height: 40px;
     padding: 0 14px;
     flex: 0 0 auto;
-    border: 1px solid #D0E2DB;
-    background: #F4F8F5;
+    border: 1px solid #2F6B45;
+    background: #2F6B45;
     border-radius: 999px;
-    font-size: 0.85rem;
-    font-weight: 600;
-    color: #1B3B2B;
+    font-size: 0.95rem;
+    font-weight: 800;
+    color: #fff;
     cursor: pointer !important;
     pointer-events: auto !important;
     white-space: nowrap;
@@ -7504,9 +7511,9 @@ input:checked + .slider:before {
 }
 .chat-missions-together:hover,
 .chat-missions-together:active {
-    background: #E8F2EC;
-    border-color: var(--primary);
-    color: var(--primary-dark);
+    background: #245638;
+    border-color: #245638;
+    color: #fff;
 }
 #chatHeaderActions {
     display: flex;
@@ -7516,7 +7523,7 @@ input:checked + .slider:before {
     min-width: 0;
 }
 .chat-missions-together i {
-    color: var(--primary);
+    color: #fff;
     font-size: 1.05rem;
     flex-shrink: 0;
 }
@@ -8058,8 +8065,8 @@ input:checked + .slider:before {
     }
     #chatModal .chat-header-avatar,
     body.lyann-messaging-open #chatModal .chat-header-avatar {
-        width: 28px !important;
-        height: 28px !important;
+        width: 44px !important;
+        height: 44px !important;
     }
     #chatModal .chat-back-to-contacts-btn,
     #chatModal .chat-more-btn {
@@ -8970,6 +8977,52 @@ input:checked + .slider:before {
     margin-bottom: 4px;
 }
 
+.lyann-moment-card.is-paid-validated {
+    padding: 28px 22px 20px;
+    text-align: center;
+    background: #E5F6EA;
+    border: 1px solid #7DCEA0;
+    box-shadow: 0 10px 28px rgba(21, 128, 61, 0.12);
+}
+.lyann-pay-validated-mark {
+    display: grid;
+    place-items: center;
+    width: 64px;
+    height: 64px;
+    margin: 0 auto 10px;
+    border-radius: 50%;
+    background: #15803D;
+    color: #F4FFF6;
+    font-size: 2rem;
+    font-weight: 700;
+    line-height: 1;
+}
+.lyann-moment-card.is-paid-validated strong {
+    display: block;
+    margin: 2px 0 8px;
+    font-size: 1.65rem;
+    line-height: 1.15;
+    color: #14532D;
+}
+.lyann-pay-validated-lead {
+    margin: 0 0 10px;
+    font-size: 1.05rem;
+    font-weight: 600;
+    color: #166534;
+}
+.lyann-moment-card.is-paid-validated .lyann-moment-text {
+    font-size: 0.84rem;
+    color: #3F5C49;
+}
+.lyann-release-settled {
+    margin: 8px 0 0;
+    padding: 12px 14px;
+    border-radius: 12px;
+    background: #E5F6EA;
+    color: #14532D;
+    font-weight: 700;
+    text-align: center;
+}
 .lyann-moment-text {
     margin: 0;
     white-space: pre-wrap;
@@ -11109,7 +11162,7 @@ button.speed-dial-item,
     top: calc(env(safe-area-inset-top, 0px) + 64px);
     left: 50%;
     transform: translateX(-50%);
-    z-index: 1000000;
+    z-index: 2147483500;
     display: flex;
     align-items: center;
     gap: 8px;
@@ -11176,6 +11229,7 @@ button.is-busy {
     pointer-events: none;
     min-width: 2.75rem;
     justify-content: center;
+    gap: 8px;
 }
 
 /*
@@ -12516,6 +12570,17 @@ body.is-native-app .navbar.scrolled,
     z-index: 100000 !important;
     opacity: 1 !important;
     visibility: visible !important;
+}
+
+/* Confirmations stay in front of devis sheets, the chat, and full-screen pages. */
+#lyannDialogOverlay.modal-overlay,
+#lyannDialogOverlay.modal-overlay.active,
+#lyannPasswordRecoveryOverlay.modal-overlay,
+#lyannPasswordRecoveryOverlay.modal-overlay.active {
+    z-index: 2147483600 !important;
+}
+#lyanToastContainer {
+    z-index: 2147483550 !important;
 }
 
 .modal-overlay.active .modal-card,
@@ -18407,6 +18472,15 @@ body:has(#chatTrackingOverlay[style*="display: flex"]) #chatTrackingOverlay,
 body:has(#chatTrackingOverlay[style*="display:flex"]) #chatTrackingOverlay {
     z-index: 600 !important;
 }
+/* The quote, payment and proof sheets must sit above the dossier. Otherwise
+   « Proposer un devis » opens the form underneath the dossier the user still sees. */
+#chatModal #chatActionChoicesOverlay.chat-overlay-pane.is-open,
+#chatModal #chatDirectPriceForm.chat-overlay-pane.is-open,
+#chatModal #chatMilestoneDevisForm.chat-overlay-pane.is-open,
+#chatModal #chatCheckoutOverlay.chat-overlay-pane.is-open,
+#chatModal #chatSubmitProofOverlay.chat-overlay-pane.is-open {
+    z-index: 900 !important;
+}
 #chatModal:has(#chatTrackingOverlay[style*="display: flex"]) .chat-missions-together,
 #chatModal:has(#chatTrackingOverlay[style*="display:flex"]) .chat-missions-together,
 #chatModal:has(#chatTrackingOverlay.is-open) .chat-missions-together,
@@ -18564,8 +18638,8 @@ body.lyann-messaging-transition #chatModal { visibility: hidden !important; poin
     -webkit-backdrop-filter: none !important;
   }
   body.lyann-messaging-open #chatModal .chat-header-avatar {
-    width: 28px;
-    height: 28px;
+    width: 44px;
+    height: 44px;
   }
   body.lyann-messaging-open #chatModal .chat-header-subtitle {
     display: none;
@@ -20695,6 +20769,10 @@ body.keyboard-open.is-native-app.lyann-messaging-open.chat-list-open:not(.chat-c
     z-index: 1;
 }
 /* flex-shrink:0 — iOS WKWebView shrinks flex children in a scrollport and cards overlap */
+#chatModal .chat-contact-item[hidden],
+#chatModal button.chat-contact-item[hidden] {
+    display: none !important;
+}
 #chatModal .chat-contact-item,
 #chatModal button.chat-contact-item {
     display: flex !important;
@@ -20845,6 +20923,10 @@ body.keyboard-open.is-native-app.lyann-messaging-open.chat-list-open:not(.chat-c
 }
 #chatModal .chat-contact-item.is-live-new {
     box-shadow: inset 3px 0 0 #3f7d52;
+}
+#chatModal #chatContactsList {
+    padding-bottom: calc(84px + env(safe-area-inset-bottom, 0px));
+    box-sizing: border-box;
 }
 #chatModal .lyann-inbox-compose {
     position: absolute;
@@ -21980,6 +22062,52 @@ body.is-native-app .navbar.native-page-header .native-header-row {
     background: #FDFCF9;
 }
 
+/* Primary tabs keep the same solid bar. A transparent bar let Annonces scroll underneath
+   the wordmark, so the first card's Lyanner control looked visible and could not be tapped. */
+body.is-native-app .navbar,
+body.is-native-app .navbar.scrolled {
+    top: 0 !important;
+    background: #FDFCF9 !important;
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+    border-bottom: 1px solid rgba(36, 53, 43, 0.08) !important;
+    box-shadow: none !important;
+}
+body.is-native-app .navbar .native-header-row {
+    width: 100%;
+    max-width: 100%;
+    min-width: 0;
+    box-sizing: border-box;
+}
+body.is-native-app .navbar .native-header-logo {
+    min-width: 0;
+    overflow: hidden;
+}
+body.is-native-app .navbar .native-header-actions {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex: 0 0 auto;
+}
+.native-a11y-label {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    margin: -1px;
+    overflow: hidden;
+    clip: rect(0, 0, 0, 0);
+    white-space: nowrap;
+    border: 0;
+}
+body.is-native-app .explorer-page.lyann-universe {
+    padding-top: calc(96px + env(safe-area-inset-top, 0px)) !important;
+}
+/* On a phone the 240px Annonces photo pushes the first Lyanner button under the tab bar. */
+body.is-native-app .lyann-universe[data-universe="annonces"] .lyann-universe-frame {
+    height: 112px !important;
+}
+
 .lyann-helpdesk-root {
     position: fixed;
     inset: 0;
@@ -22201,3 +22329,216 @@ select,
 .chat-active-dossier .chat-todo-action { margin-top: 10px; width: 100%; }
 .chat-dossier-history { margin-top: 10px; }
 .chat-dossier-history summary { cursor: pointer; font-weight: 600; }
+
+/* The live dossier stays under the conversation bar. The message list scrolls beneath it. */
+#chatDossierDock {
+    flex: 0 0 auto;
+    background: #fff;
+    border-bottom: 1px solid #e3e9e5;
+    z-index: 6;
+}
+#chatDossierDock:empty,
+#chatDossierDock[hidden] {
+    display: none !important;
+}
+#chatDossierDock #chatActiveDossier {
+    max-width: none;
+    width: 100%;
+    margin: 0;
+    padding: 14px 16px 16px;
+    border: 0;
+    border-radius: 0;
+    box-shadow: none;
+    background: #fff;
+    box-sizing: border-box;
+}
+#chatDossierDock .chat-dossier-head {
+    display: flex;
+    align-items: flex-start;
+    gap: 14px;
+}
+#chatDossierDock .chat-dossier-copy {
+    min-width: 0;
+    flex: 1 1 auto;
+}
+#chatDossierDock .chat-dossier-status {
+    font-size: 0.84rem;
+    font-weight: 700;
+    line-height: 1.25;
+    color: #4A7C59;
+}
+#chatDossierDock .chat-dossier-title {
+    margin-top: 4px;
+    font-size: 1.15rem;
+    font-weight: 800;
+    line-height: 1.25;
+    color: #1d2a44;
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+}
+#chatDossierDock .chat-dossier-amount {
+    flex: 0 0 auto;
+    font-size: 1.35rem;
+    font-weight: 800;
+    line-height: 1.15;
+    color: #1d2a44;
+    white-space: nowrap;
+}
+#chatDossierDock .chat-dossier-next {
+    margin: 8px 0 0;
+    color: #3d4d44;
+    font-size: 0.95rem;
+    line-height: 1.35;
+    display: -webkit-box;
+    -webkit-line-clamp: 3;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+}
+#chatDossierDock .chat-dossier-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-top: 12px;
+}
+#chatDossierDock .chat-todo-action {
+    margin-top: 0;
+    width: auto;
+    flex: 1 1 8rem;
+    min-height: 46px;
+    padding: 10px 14px;
+    font-size: 0.98rem;
+}
+#chatDossierDock .chat-dossier-history {
+    margin-top: 10px;
+    font-size: 0.9rem;
+}
+#chatDossierDock .chat-dossier-history summary {
+    min-height: 32px;
+    display: flex;
+    align-items: center;
+}
+
+/* iPhone : un parcours (publier, compte, connexion, profil) couvre tout l'écran.
+   La barre d'onglets ne doit pas couper Précédent / Suivant, et Messages ne doit pas
+   rester visible dans le trou du formulaire. */
+html body.is-native-app.has-member-nav:has(#modal-request-help.modal-overlay.active) .mobile-bottom-nav,
+html body.is-native-app.has-member-nav:has(#loginModal.modal-overlay.active) .mobile-bottom-nav,
+html body.is-native-app.has-member-nav:has(#onboardingModal.modal-overlay.active) .mobile-bottom-nav,
+html body.is-native-app.has-member-nav:has(#modalCompleteProfile.modal-overlay.active) .mobile-bottom-nav,
+html body.is-native-app.has-member-nav:has(#userAccountModal.modal-overlay.active) .mobile-bottom-nav,
+html body.is-native-app.has-member-nav:has(#lyannDetailModal.modal-overlay.active) .mobile-bottom-nav,
+html body.is-native-app.has-member-nav:has(#publicMemberProfileModal.modal-overlay.active) .mobile-bottom-nav,
+html body.is-native-app.has-member-nav:has(#quickProfileModal.modal-overlay.active) .mobile-bottom-nav {
+    visibility: hidden !important;
+}
+html body.is-native-app #modal-request-help.modal-overlay.active,
+html body.is-native-app #loginModal.modal-overlay.active,
+html body.is-native-app #onboardingModal.modal-overlay.active,
+html body.is-native-app #modalCompleteProfile.modal-overlay.active,
+html body.is-native-app #userAccountModal.modal-overlay.active {
+    position: fixed !important;
+    inset: 0 !important;
+    width: 100% !important;
+    height: 100dvh !important;
+    max-height: none !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    background: #F7F4EF !important;
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+    align-items: stretch !important;
+    justify-content: flex-start !important;
+    z-index: 2147483300 !important;
+    overflow: hidden !important;
+}
+html body.is-native-app #modal-request-help.modal-overlay.active .modal-card,
+html body.is-native-app #loginModal.modal-overlay.active .modal-card,
+html body.is-native-app #onboardingModal.modal-overlay.active .modal-card,
+html body.is-native-app #modalCompleteProfile.modal-overlay.active .modal-card,
+html body.is-native-app #userAccountModal.modal-overlay.active .modal-card {
+    width: 100% !important;
+    max-width: none !important;
+    height: 100% !important;
+    max-height: none !important;
+    margin: 0 !important;
+    border-radius: 0 !important;
+    box-shadow: none !important;
+    border: 0 !important;
+    display: flex !important;
+    flex-direction: column !important;
+    overflow: hidden !important;
+}
+html body.is-native-app #modal-request-help.modal-overlay.active .modal-body,
+html body.is-native-app #modalCompleteProfile.modal-overlay.active .modal-body,
+html body.is-native-app #userAccountModal.modal-overlay.active .modal-body {
+    flex: 1 1 auto !important;
+    min-height: 0 !important;
+    overflow-y: auto !important;
+    -webkit-overflow-scrolling: touch;
+}
+html body.is-native-app #modal-request-help .modal-header,
+html body.is-native-app #modal-request-help .modal-footer,
+html body.is-native-app #loginModal.modal-overlay.active .modal-header,
+html body.is-native-app #onboardingModal.modal-overlay.active .modal-header,
+html body.is-native-app #modalCompleteProfile.modal-overlay.active .modal-header,
+html body.is-native-app #userAccountModal.modal-overlay.active .modal-header {
+    flex-shrink: 0 !important;
+    background: #fff !important;
+}
+html body.is-native-app #modal-request-help.modal-overlay.active .modal-header,
+html body.is-native-app #loginModal.modal-overlay.active .modal-header,
+html body.is-native-app #onboardingModal.modal-overlay.active .modal-header,
+html body.is-native-app #modalCompleteProfile.modal-overlay.active .modal-header,
+html body.is-native-app #userAccountModal.modal-overlay.active .modal-header {
+    padding-top: calc(16px + env(safe-area-inset-top, 0px)) !important;
+    padding-right: 72px !important;
+}
+html body.is-native-app #modal-request-help.modal-overlay.active .modal-close-btn,
+html body.is-native-app #loginModal.modal-overlay.active .modal-close-btn,
+html body.is-native-app #onboardingModal.modal-overlay.active .modal-close-btn,
+html body.is-native-app #modalCompleteProfile.modal-overlay.active .modal-close-btn,
+html body.is-native-app #userAccountModal.modal-overlay.active .modal-close-btn {
+    top: calc(10px + env(safe-area-inset-top, 0px)) !important;
+    right: 16px !important;
+}
+html body.is-native-app #modal-request-help .modal-footer {
+    padding-bottom: calc(16px + env(safe-area-inset-bottom, 0px)) !important;
+    position: relative !important;
+    z-index: 2 !important;
+}
+#chatModal .chat-contact-item[hidden],
+#chatModal button.chat-contact-item[hidden],
+body.lyann-messaging-open #chatModal .chat-contact-item[hidden],
+body.lyann-messaging-open #chatModal button.chat-contact-item[hidden] {
+    display: none !important;
+}
+
+/* Menu (hamburger) : le menu couvre tout l'écran sur iPhone et Android.
+   La barre d'onglets passe derrière lui, sinon elle coupe « Se déconnecter ».
+   Les marges de l'encoche et de la barre du bas ne sont comptées qu'une fois : par l'en-tête et le pied. */
+html body.is-native-app.has-member-nav:has(#mobileHamburgerDrawerOverlay.active) .mobile-bottom-nav,
+html body.is-native-app.has-member-nav.drawer-open .mobile-bottom-nav {
+    visibility: hidden !important;
+}
+html body #mobileHamburgerDrawer.hamburger-drawer-card {
+    padding-top: 0 !important;
+    padding-bottom: 0 !important;
+}
+html body:not(.is-native-app) #mobileHamburgerDrawer .drawer-profile-header {
+    padding-top: 18px !important;
+}
+html body:not(.is-native-app) #mobileHamburgerDrawer .drawer-footer {
+    padding-bottom: 16px !important;
+}
+
+/* Toute fenêtre ou feuille qui couvre l'écran passe devant la barre d'onglets : aucun bouton du bas n'est coupé.
+   Messagerie (liste) et boîtes de dialogue gardent leur propre règle. */
+html body.is-native-app.has-member-nav:has(.modal-overlay.active:not(#chatModal):not(#lyannDialogOverlay):not(#lyannPasswordRecoveryOverlay)) .mobile-bottom-nav,
+html body.is-native-app.has-member-nav:has(#notificationsModal.active) .mobile-bottom-nav,
+html body.is-native-app.has-member-nav:has(.lyann-notif-backdrop.active) .mobile-bottom-nav,
+html body.is-native-app.has-member-nav:has(.sheet-backdrop.active) .mobile-bottom-nav,
+html body.is-native-app.has-member-nav:has(.mobile-bottom-sheet.active) .mobile-bottom-nav {
+    visibility: hidden !important;
+}

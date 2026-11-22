@@ -437,17 +437,17 @@ window.ensureDeterministicAppHeader = function(overrideViewType) {
                     <img src="logo-app-256.png" alt="" style="width: 28px; height: 28px; object-fit: contain; background: transparent;">
                     LYANN
                 </span>
-                <div style="display: flex; align-items: center; gap: 8px;">
+                <div class="native-header-actions" style="display: flex; align-items: center; gap: 8px;">
                     <button type="button" class="nav-msg-btn" id="btnHeaderChat" aria-label="Messagerie" style="background: none; border: none; font-size: 1.3rem; color: var(--text); cursor: pointer; display: flex; align-items: center; justify-content: center; padding: 4px; position: relative;">
-                        <i class="ph ph-chat-circle-dots"></i>
+                        <i class="ph ph-chat-circle-dots" aria-hidden="true"></i>
                         <span class="msg-badge-count" style="position: absolute; top: 0; right: 0; background: #C95140; color: white; font-size: 0.68rem; font-weight: 700; min-width: 16px; height: 16px; border-radius: 50%; align-items: center; justify-content: center; display: none;"></span>
                     </button>
                     <button type="button" id="btnHeaderNotif" class="header-action-btn" aria-label="Notifications" style="background: none; border: none; font-size: 1.35rem; color: var(--text); cursor: pointer; position: relative; padding: 0; flex-shrink: 0;">
-                        <i class="ph ph-bell"></i>
+                        <i class="ph ph-bell" aria-hidden="true"></i>
                         <span class="notif-badge-count" style="position: absolute; top: 4px; right: 4px; background: #C95140; color: white; font-size: 0.68rem; font-weight: 700; min-width: 16px; height: 16px; border-radius: 50%; align-items: center; justify-content: center; display: none;"></span>
                     </button>
                     <button type="button" class="hamburger-menu-btn" id="btnHeaderHamburger" aria-label="Menu Principal" style="background: rgba(74, 124, 89, 0.12); border: 1.5px solid rgba(74, 124, 89, 0.25); border-radius: 12px; width: 38px; height: 38px; font-size: 1.3rem; color: var(--primary-dark); cursor: pointer; display: flex; align-items: center; justify-content: center;">
-                        <i class="ph ph-list"></i>
+                        <i class="ph ph-list" aria-hidden="true"></i>
                     </button>
                 </div>
             </div>
@@ -467,7 +467,7 @@ window.ensureDeterministicAppHeader = function(overrideViewType) {
                 </button>
                 <div style="font-weight: 800; font-size: 1rem; color: var(--text); flex: 1; text-align: center;">${pageTitle}</div>
                 <button type="button" class="hamburger-menu-btn" id="btnHeaderHamburger" aria-label="Menu Principal" style="background: rgba(74, 124, 89, 0.12); border: 1.5px solid rgba(74, 124, 89, 0.25); border-radius: 12px; width: 38px; height: 38px; font-size: 1.3rem; color: var(--primary-dark); cursor: pointer; display: flex; align-items: center; justify-content: center;">
-                    <i class="ph ph-list"></i>
+                    <i class="ph ph-list" aria-hidden="true"></i>
                 </button>
             </div>
         `;

@@ -762,9 +762,12 @@ body.is-native-app .lyann-universe-banner {
     width: 100vw;
     max-width: 100vw;
     margin-left: calc(50% - 50vw);
-    height: 156px;
-    min-height: 156px;
+    height: 96px;
+    min-height: 96px;
     border-radius: 0;
+}
+body.is-native-app .explorer-annonce-compact {
+    cursor: pointer;
 }
 body.is-native-app.feed-page .feed-main-section {
     position: relative;

@@ -457,13 +457,34 @@ body.is-native-app main#explorer[data-mode="annonces"] .results-v3-header {
     position: relative;
     z-index: 0;
     overflow: hidden;
+    margin-bottom: 8px;
+}
+body.is-native-app main#explorer[data-mode="annonces"] .results-v3-photo.is-annonces {
+    /* L'image porte déjà le titre et le sous-titre, dans sa moitié basse.
+       Le cadrage reste en bas pour que le texte ne soit jamais coupé. */
+    height: 84px;
+    aspect-ratio: auto;
+    object-position: center 100%;
 }
 body.is-native-app main#explorer[data-mode="annonces"] .explorer-annonce-compact {
     position: relative;
     z-index: 1;
 }
-body.is-native-app .explorer-page[data-mode="annonces"] .explorer-results-heading {
-    display: none !important;
+/* iPhone : « Poster une annonce » reste visible dans l'onglet Annonces (comme dans le build du 16/11).
+   Seul le bouton est rendu : le conteneur ne montre rien d'autre et reste compact. */
+body.is-native-app .explorer-page[data-mode="annonces"] .explorer-results-heading,
+body.is-native-app main#explorer[data-mode="annonces"] .explorer-results-heading {
+    display: block;
+    margin: 0 0 10px;
+}
+body.is-native-app .explorer-page[data-mode="annonces"] .explorer-results-heading > :not(.explorer-publish) {
+    display: none;
+}
+body.is-native-app .explorer-page[data-mode="annonces"] .explorer-results-heading .explorer-publish {
+    display: inline-flex;
+    width: 100%;
+    min-height: 48px;
+    justify-content: center;
 }
 body.is-native-app .explorer-page[data-mode="annonces"] .explorer-family-grid {
     flex-wrap: nowrap;
