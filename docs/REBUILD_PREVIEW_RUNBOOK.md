@@ -122,3 +122,12 @@ Solution retenue, minimale : UN déploiement d'amorçage INERTE, cible Productio
 - `/v1/runtime/identity` : `kind=rebuild`, `REBUILD_ISOLATED`, `supabase_ref=bmbmdnytctdxktwjmmqn`, `vercel_env=preview`, `commit` = SHA ci-dessus.
 - Constats : `/bienvenue` sans image vide ni erreur ; `/feed` sans RPC anonyme ; `/admin` anonyme n'émet que `/v1/runtime/identity` (état UNAUTHENTICATED, connexion affichée, aucune donnée chargée) ; `/admin-login` expose le bouton Google.
 - Reste à constater par vous : connexion OWNER (Google depuis `/admin` puis depuis `/admin-login`) avec `scripts/browser-admin-after-login-check.js`. Pré-requis : ajouter cette URL aux redirections Supabase Auth.
+
+### Déploiement du correctif audit (2026-11-22)
+
+- Commit `9a3b599c9f78cdaef3d682cb81542d223adef08c`, 409 fichiers, empreinte `924fcbd24b7c56c8c95c6240051fa4b27ae24c647d66739d8b7f6ba31bc10d0c`.
+- URL : `https://lyann-rebuild-preview-450toalso-yoyo-d85d.vercel.app` (READY, Preview, protection Vercel, 302 sans session, aucun contournement).
+- Identité serveur : `rebuild`, `REBUILD_ISOLATED`, `bmbmdnytctdxktwjmmqn`, `preview`, commit ci-dessus.
+- Fichiers servis : `api-client.js` et `admin-script.js` ne contiennent plus d'insertion dans `audit_logs` ; `POST /v1/admin/session/start` sans jeton : 401 `ADMIN_AUTH_REQUIRED`.
+- Reste : redirections Auth pour cette URL, connexion OWNER, `scripts/browser-admin-after-login-check.js`, puis lecture SQL : une seule ligne `ADMIN_SESSION_START` dans `admin_audit_events`.
+- Constat à traiter à part : le `POST /v1/admin/kill-switch/global` n'écrit aucune ligne d'audit côté serveur (journal console seulement).
