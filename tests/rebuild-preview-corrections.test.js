@@ -45,3 +45,32 @@ test('admin-login: bouton Google, retour sur /admin, droits décidés par le ser
     assert.doesNotMatch(html, /profiles\.role|from\('profiles'\)/);
     assert.match(html, /fetch\('\/v1\/admin\/me'/);
 });
+
+test('contrôle navigateur après connexion OWNER: états et statuts seulement, aucun appel émis', () => {
+    const vm = require('vm');
+    const source = read('scripts/browser-admin-after-login-check.js');
+    const run = (state) => {
+        const logs = [];
+        const context = {
+            window: Object.assign({ AUTH_STATE: 'AUTHORIZED', adminDataLoaded: true, adminAuxLoaded: true }, state.window || {}),
+            location: { origin: 'https://x.vercel.app' },
+            performance: { getEntriesByType: () => state.entries },
+            document: { getElementById: () => ({ querySelectorAll: () => new Array(state.rows), textContent: state.text || 'jean@example.test' }) },
+            console: { table: (rows) => logs.push(JSON.stringify(rows)), log: (m) => logs.push(String(m)) },
+            String, Array
+        };
+        vm.createContext(context);
+        vm.runInContext(source, context);
+        return logs.join('\n');
+    };
+    const good = [
+        { name: 'https://x.vercel.app/v1/admin/me', responseStatus: 200 },
+        { name: 'https://x.vercel.app/v1/admin/ops?resource=users&secret=ABC', responseStatus: 200 }
+    ];
+    const ok = run({ entries: good, rows: 3 });
+    assert.match(ok, /RÉSULTAT : connexion OWNER et chargement initial OK/);
+    assert.doesNotMatch(ok, /secret=ABC|jean@example/);
+    assert.match(run({ entries: [{ name: 'https://x.vercel.app/v1/admin/ops', responseStatus: 401 }], rows: 0 }), /RÉSULTAT : à examiner/);
+    assert.match(run({ entries: good, rows: 2, window: { adminAuxLoaded: false } }), /Section Utilisateurs chargée/);
+    assert.doesNotMatch(source, /fetch\(|XMLHttpRequest|localStorage|sessionStorage|access_token|Authorization|\.click\(/);
+});

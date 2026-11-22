@@ -114,3 +114,11 @@ Solution retenue, minimale : UN déploiement d'amorçage INERTE, cible Productio
 - `/v1/runtime/identity` (avec session Vercel, navigateur) : `kind=rebuild`, `isolation=REBUILD_ISOLATED`, `supabase_ref=bmbmdnytctdxktwjmmqn`, `vercel_env=preview`, `production=false`, commit identique.
 - Routes bloquées : paiements 403 `REBUILD_PAYMENTS_DISABLED` ; routes historiques (`/v1/members`, `/v1/auth/login`, `/v1/payments/create-intent`) 410 ; routes admin sans jeton 401 `ADMIN_AUTH_REQUIRED`.
 - Auth à ajouter pour la connexion Google : `https://lyann-rebuild-preview-jqdjj0rdh-yoyo-d85d.vercel.app/` (membre, `redirectTo = origine + '/'`) et `https://lyann-rebuild-preview-jqdjj0rdh-yoyo-d85d.vercel.app/admin` (console, `redirectTo = origine + chemin`). Chaque redéploiement crée une nouvelle URL.
+
+### Déploiement des corrections (2026-11-22)
+
+- Commit `381214d1d83a555c182511fea40c08811f39f75b`, paquet de 408 fichiers, empreinte `6ca506f564667ed2e84bbab2b248417a4800bc3b6801db54f36c7d703fa9451d`.
+- URL : `https://lyann-rebuild-preview-5d8zz4gt2-yoyo-d85d.vercel.app` (READY, Preview, protection Vercel, 302 sans session, aucun contournement créé).
+- `/v1/runtime/identity` : `kind=rebuild`, `REBUILD_ISOLATED`, `supabase_ref=bmbmdnytctdxktwjmmqn`, `vercel_env=preview`, `commit` = SHA ci-dessus.
+- Constats : `/bienvenue` sans image vide ni erreur ; `/feed` sans RPC anonyme ; `/admin` anonyme n'émet que `/v1/runtime/identity` (état UNAUTHENTICATED, connexion affichée, aucune donnée chargée) ; `/admin-login` expose le bouton Google.
+- Reste à constater par vous : connexion OWNER (Google depuis `/admin` puis depuis `/admin-login`) avec `scripts/browser-admin-after-login-check.js`. Pré-requis : ajouter cette URL aux redirections Supabase Auth.
