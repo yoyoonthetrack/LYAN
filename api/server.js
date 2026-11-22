@@ -322,6 +322,7 @@ app.get('/v1/runtime/identity', (req, res) => {
         supabase_ref: identity.supabase_ref,
         isolation: identity.isolation,
         staging: identity.staging,
+        rebuild: identity.rebuild,
         production: false,
         commit: identity.commit
     });

@@ -37,7 +37,7 @@ La nouvelle Production n'est citée **nulle part** dans le code livré ; l'ancie
 | `api-client.js` (5 endroits), `script.js` (11), autres | fonctions du nouveau schéma (badges de formule, droits, compétences, passerelle média) activées **seulement si le verrou vaut Staging**. Sur la nouvelle référence, le client prendrait les chemins de l'ancien schéma, et la passerelle média appellerait `https://lyann.app` |
 | `shared-html-build.js`, `api/stripe-policy.js`, `api/*-grant.js` | paquet de recette, politique Stripe et jetons liés à Staging et à l'ancienne Production |
 
-Ce comportement est voulu (isolation), mais il signifie qu'**aucune Preview ni Production ne peut tourner sur la nouvelle référence sans modification du code** (point P0 plus bas). Les applications natives restent branchées sur l'ancienne Production : elles ne sont pas touchées.
+Ce comportement est voulu (isolation). **Résolu localement** par la cible explicite `rebuild` décrite au §3 ; rien n'est poussé ni déployé. Les applications natives restent branchées sur l'ancienne Production : elles ne sont pas touchées.
 
 ### Compte support
 
@@ -65,79 +65,58 @@ Deux écarts à connaître, sans gravité : l'ancienne table `admin_users` a une
 
 Durcissement de l'attribution (`production-grant-owner.sql`) : le compte doit être né de Google (`provider = google`), adresse confirmée, sans mot de passe, sans autre identité. Sans cela, quelqu'un qui aurait enregistré l'adresse du propriétaire par e-mail et mot de passe avant lui garderait un accès après l'attribution. Neuf refus et un succès sont rejoués en local.
 
-## 2. Plan d'exécution
+## 2. Plan d'exécution (version du 22 novembre, après décisions)
 
-### Étape 0. Décisions (toi)
+Légende : **M** manuel, **A** automatisable par moi, **R** ton accord requis avant que j'agisse. Rien ci-dessous n'est appliqué.
 
-1. Adresse Gmail du propriétaire (passée à l'exécution, jamais écrite dans un fichier).
-2. Fournisseur SMTP : à relever sur l'ancienne Production, ou à choisir.
-3. Nouveau client Google OAuth dédié à la nouvelle Production (recommandé : secrets et rotation isolés) ou ajout d'une URI au client existant.
-4. Connexion du propriétaire : **sans Preview** (recommandé, ci-dessous) ou après la Preview.
-5. Apple : avant l'ouverture au public seulement (n'est pas nécessaire au propriétaire).
+**Principe : les inscriptions publiques sont fermées dès la première session du tableau de bord, et ne s'ouvrent jamais au public.** Le compte support naît par l'API d'administration Auth, qui ne dépend pas de `disable_signup`. Le compte du propriétaire naît par Google, à travers un crochet « Before User Created » qui n'admet que son adresse et que ce fournisseur : fermé par défaut.
 
-### Étape 1. Google (M)
+| # | Étape | Qui | Prêt |
+|---|---|---|---|
+| 1 | Google Cloud : sur le client OAuth existant, **ajouter** `https://bmbmdnytctdxktwjmmqn.supabase.co/auth/v1/callback` aux URI autorisées (n'en retirer aucune), puis **ajouter un second secret** au client (l'ancien reste valide) ; le noter au Trousseau `lyann-google-oauth-secret-v2` | M | procédure |
+| 2 | Tableau de bord du nouveau projet, une seule session : `disable_signup` activé **d'abord**, Google activé (client et secret de l'étape 1), Site URL `http://127.0.0.1:53682`, redirections `http://127.0.0.1:53682/callback`, confirmation d'adresse exigée, mot de passe d'au moins 8 caractères, Apple inactif. Contrôle : `verify-new-production-auth.js --phase locked` | M puis A, **R** | fichier de réglages et vérificateur prêts |
+| 3 | Clé `service_role` du nouveau projet (tableau de bord, Project Settings, API) copiée au Trousseau `lyann-supabase-service-role-newprod`. Jamais le jeton personnel | M | procédure |
+| 4 | Support : `create-support-account.js` (simulation, puis `--execute`), puis `production-finalize-support-account.sql`, puis `production-verify-support-account.sql` | A, **R** | prêt, testé |
+| 5 | Verrou : `production-owner-signup-gate.sql` (avec l'adresse Gmail passée à l'exécution), puis tableau de bord, Authentication, Hooks : activer « Before User Created » sur `public.hook_before_user_created_owner_only`, puis seulement ensuite désactiver `disable_signup`. Contrôle : `--phase prepare` | A et M, **R** | prêt, testé (19 cas) |
+| 6 | Propriétaire : `auth-local-receiver.js --expect-email <gmail>` ; ouvrir l'adresse affichée ; se connecter avec Google. Le récepteur échange le code, établit une session, relit l'identité, contrôle les fournisseurs, révoque la session, et affiche l'identifiant du compte | M | prêt, testé contre un faux serveur Auth |
+| 7 | Contrôle indépendant : `production-verify-owner-candidate.sql` (adresse + identifiant du récepteur) | A | prêt, testé |
+| 8 | Attribution : `production-grant-owner.sql` (exige l'identifiant du récepteur), puis `production-verify-admin-accounts.sql` et `production-verify-owner-exclusivity.sql` en mode `one` | A, **R** | prêt, testé |
+| 9 | Retour à la fermeture : `disable_signup` activé, crochet désactivé, `--phase locked`, puis `production-owner-signup-gate-rollback.sql` | M puis A | prêt, testé |
+| 10 | SMTP et modèles : voir ci-dessous. Non bloquant pour 1 à 9 (aucun e-mail n'y est envoyé) ; requis avant tout vrai membre | M | procédure |
+| 11 | Projet Vercel isolé et Preview | **R** | code prêt, Vercel non créé |
 
-Console Google Cloud : créer un client OAuth « application Web », URI de redirection autorisée `https://bmbmdnytctdxktwjmmqn.supabase.co/auth/v1/callback`. Enregistrer le secret dans le Trousseau (`lyann-google-oauth-secret-v2`) ; l'identifiant de client n'est pas secret.
+### Google : réutiliser le client existant
 
-### Étape 2. Tableau de bord du nouveau projet (M)
+Possible, et c'est le choix recommandé : Google accepte plusieurs URI de redirection par client ; en ajouter une ne modifie pas les anciennes. Les deux projets Supabase partagent alors l'écran de consentement et son état de validation. Le secret du client n'est plus ré-affichable dans la console Google : on ajoute un second secret (les deux coexistent) plutôt que de faire pivoter l'ancien. Je n'ai pas pu relever depuis ici quel client l'ancienne Production utilise ni son état : à constater à l'écran à l'étape 1. Le flux natif et web passe par la même URI Supabase, donc aucun client iOS ou Android supplémentaire.
 
-Réglages de la phase `prepare` de `config/new-production-auth.settings.json` : Google activé avec le nouveau client ; Site URL et redirections sur `http://localhost:3000` (aucune adresse `lyann.app`) ; confirmation d'adresse exigée ; mot de passe d'au moins 8 caractères ; SMTP personnalisé ; modèles copiés de l'ancienne Production ; Apple laissé inactif. Je te guide pas à pas si tu veux. Alternative **R** : si tu crées un jeton d'accès dédié à ce seul usage, j'applique le fichier par l'API après un diff en lecture seule.
+### SMTP et modèles de l'ancienne Production, en lecture seule
 
-### Étape 3. Contrôle (A)
+Aucun de mes outils ne lit ces valeurs, et le dépôt ne contient aucun modèle. À relever à la main sur l'ancienne Production (tableau de bord, Authentication, Emails), sans rien y modifier : hôte, port, utilisateur, adresse et nom d'expéditeur du SMTP (le mot de passe n'est jamais affiché par Supabase : créer une clé dédiée au nouveau projet chez le fournisseur, Trousseau `lyann-smtp-password-v2`), puis le HTML et l'objet des modèles de confirmation, récupération, changement d'adresse, invitation et lien magique. Le client lit `token_hash`, `token`, `type` et `confirmation_url` : garder `{{ .ConfirmationURL }}` ou `{{ .TokenHash }}`. Les liens utilisent la Site URL ; avant l'ouverture elle reste `127.0.0.1`, jamais `lyann.app`.
 
-`LYANN_NEW_PROD_PUBLISHABLE_KEY=… node scripts/verify-new-production-auth.js --phase prepare`
+### Ce qui peut échouer, et ce qui se passe alors
 
-### Étape 4. Compte support (A, **R**)
+- **Le crochet ne reconnaît pas Google** (forme de l'événement non vérifiable ici) : la création du propriétaire est refusée, rien n'est créé. Repli : ouvrir `disable_signup` quelques minutes sans crochet ; `production-grant-owner.sql` refuse de toute façon un compte qui n'est pas Google seul, confirmé, sans mot de passe, avec le bon identifiant.
+- **L'API d'administration refuse la création quand les inscriptions sont fermées** (attendu : non) : repli prêt et répété, `production-recreate-admin-accounts.sql`.
+- **Le crochet est actif sans sa fonction** : Auth refuse toute création. Fermé par défaut, sans danger, mais bloquant : désactiver le crochet avant d'appliquer le retour arrière.
 
-Par le pooler en session, comme l'import. Mot de passe aléatoire posé et jamais lu ; aucun mot de passe ni session QA réutilisés.
+### Quatre corrections du support, vérifiées
 
-```
-SET lyann.allow_support_seed = 'on';  \i scripts/sql/production-recreate-admin-accounts.sql
-```
+| Correction | Chemin API d'administration (recommandé) | Chemin SQL (repli) |
+|---|---|---|
+| Identité e-mail exigée, plus de `WHEN OTHERS THEN NULL` silencieux | GoTrue la crée ; contrôle 4 de `verify-support-account` | exigée par le seed ; contrôle 4 |
+| `is_verified` posé malgré le profil créé par le déclencheur | `production-finalize-support-account.sql` (avant : `false`, après : `true`) | `ON CONFLICT` complété |
+| Pas de bio (modération) | aucune bio envoyée ni écrite | aucune bio |
+| `pgcrypto` hors `search_path` | sans objet : aucune écriture dans `auth.*` | `search_path` fixé dans le bloc |
 
-puis `production-verify-support-account.sql` (lecture seule). Crée 1 compte et 1 profil ; aucune conversation ni message.
+## 3. Cible rebuild : ce qui est fait et ce qui reste
 
-### Étape 5. Connexion Google du propriétaire (M)
+**Fait (local, non poussé).** `LYANN_RUNTIME=rebuild` sélectionne explicitement la nouvelle Production ; aucune autre cible ne l'accepte.
 
-Sans Preview : le propriétaire ouvre dans son navigateur `https://bmbmdnytctdxktwjmmqn.supabase.co/auth/v1/authorize?provider=google&redirect_to=http://localhost:3000`. Le compte est créé au retour de Google ; la redirection vers localhost échoue sans conséquence (les jetons restent dans la barre d'adresse locale, ne pas les partager). Aucune dépendance à `lyann.app` ni au code.
+- Serveur : `api/runtime-isolation.js` n'admet que `bmbmdnytctdxktwjmmqn`, hors Production Vercel, sans Stripe Live, sans clé de service d'un autre projet, sans origine `lyann.app`. Passerelle `api/index.js` : tout paiement et tout webhook refusés (`REBUILD_PAYMENTS_DISABLED`), administration protégée comme en Production, origines limitées au déploiement lui-même.
+- Client : `lyann-runtime-config.js` expose `NEW_PRODUCTION_REF` et `isSchemaV2Lock`. Les 21 portes du schéma V2 (badges de formule, droits, compétences, passerelle média) acceptent Staging et la nouvelle Production. Aucun identifiant de l'ancienne Production n'est remplacé, et sans verrou `lyann.app` garde son comportement. La nouvelle référence n'a jamais de défaut : configuration injectée obligatoire.
+- Restent réservés à Staging, volontairement : achats et abonnements, Bokantaj de recette, routes d'affaires, subventions de test Stripe. Sur la cible rebuild, ces routes répondent 403.
 
-Ce compte reçoit automatiquement un message de bienvenue du support : **1 conversation, 1 message, 1 notification** apparaissent. C'est attendu ; l'invariant « aucune donnée métier » vaut jusqu'à cette étape.
-
-### Étape 6. Attribution OWNER (A, **R**)
-
-```
-SET lyann.allow_owner_grant = 'on';  SET lyann.owner_email = '<gmail du propriétaire>';
-\i scripts/sql/production-grant-owner.sql
-```
-
-Refuse tout compte qui n'est pas Google seul, sans mot de passe, confirmé, ou s'il existerait déjà un autre membre. Puis :
-
-- `production-verify-admin-accounts.sql` (1 OWNER actif, support hors administration) ;
-- `SET lyann.expect_owner = 'one'; \i production-verify-owner-exclusivity.sql` (15 contrôles).
-
-### Étape 7. Fermeture des inscriptions (M)
-
-Phase `locked` : `disable_signup = true`. Contrôle : `node scripts/verify-new-production-auth.js --phase locked`. Le projet n'est alors utilisable que par le propriétaire, ce qui répond à « ne pas ouvrir LYANN au public ».
-
-### Étape 8. Preview isolée (A après P0, **R**)
-
-Voir ci-dessous. Elle sert à tester la console d'administration avec le compte propriétaire.
-
-## 3. Préalables d'une Preview Vercel isolée
-
-**P0, code (A, R)** : introduire une troisième cible explicite plutôt que d'affaiblir les gardes.
-
-1. `api/runtime-isolation.js` et `api/server.js` : liste blanche de cibles par nature (`staging` : Staging, `rebuild` : nouvelle Production), Stripe Live toujours refusé, origine `lyann.app` toujours refusée.
-2. Remplacer, dans `api-client.js`, `script.js` et les modules concernés, la condition « verrou = Staging » par une condition de capacité (« schéma V2 ») vraie pour Staging et la nouvelle Production, afin que le client prenne les chemins du nouveau schéma et que la passerelle média pointe vers la Preview et non vers `lyann.app`.
-3. `shared-html-build.js` : le paquet de recette verrouille aujourd'hui Staging seulement.
-4. `api/stripe-policy.js` : la nouvelle référence doit être explicitement « test seulement » en Preview.
-5. Tests à mettre à jour : `tests/staging-v2-isolation.test.js` et ses voisins.
-
-**Vercel (M, R)** : un **nouveau** projet, distinct de `lyann-staging-preview` (dont les variables pointent Staging) et de `lyan` (Production). Aucune variable partagée.
-
-Variables, par nom : `LYANN_RUNTIME`, `SUPABASE_URL`, `LYANN_SUPABASE_URL`, `SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY`, `LYANN_SUPABASE_LOCK` (= `bmbmdnytctdxktwjmmqn`), `CRON_SECRET` (nouveau). Stripe : clés **test** uniquement, `STRIPE_LIVE_ENABLED` absent. Absentes : `APNS_*`, `OPENAI_API_KEY` tant que non nécessaire, tout ce qui touche Staging ou l'ancienne Production. La clé `service_role` se copie à la main depuis le tableau de bord du projet.
-
-**Auth** : ajouter au projet `https://<projet-preview>-*-<équipe>.vercel.app/**` à la liste de redirections (phase `locked`). Protection de déploiement Vercel laissée active.
+**Reste, et exige ton accord.** Créer le projet Vercel (distinct de `lyann-staging-preview` et de `lyan`), ses variables par nom : `LYANN_RUNTIME=rebuild`, `SUPABASE_URL`, `LYANN_SUPABASE_URL`, `SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY`, `LYANN_SUPABASE_LOCK=bmbmdnytctdxktwjmmqn`, `CRON_SECRET` ; ni `LYANN_STAGING_PUBLIC_ORIGIN`, ni clé Stripe Live, ni rien de Staging ou de l'ancienne Production. Puis adapter le script de build et la porte Vercel de Staging à ce nouveau projet, et ajouter son motif d'URL à la liste de redirections. Les builds natifs refusent déjà un verrou autre que Staging : les applications ne sont pas touchées.
 
 ## 4. Secrets : où ils vivent
 
@@ -147,10 +126,10 @@ Tous dans le Trousseau, jamais dans le dépôt ni dans un journal : `lyann-supab
 
 | Jour | Étapes |
 |---|---|
-| 23 | 0, 1, 2, 3 |
-| 24 | 4, 5, 6, 7 |
-| 25 à 26 | P0 code, tests, Vercel isolé, Preview |
-| 27 | essai de la console d'administration, SMTP, Apple si l'ouverture est prévue |
+| 23 | étapes 1 à 3 |
+| 24 | étapes 4 à 9 (support, propriétaire, OWNER, retour à la fermeture) |
+| 25 à 26 | étape 11 : projet Vercel isolé, Preview |
+| 27 | essai de la console d'administration, étape 10 (SMTP), Apple si l'ouverture est prévue |
 | 28 | revue finale, NO-GO ou GO |
 
 ## 6. Contrôles fournis
@@ -162,3 +141,9 @@ Tous dans le Trousseau, jamais dans le dépôt ni dans un journal : `lyann-supab
 | `scripts/sql/production-verify-owner-exclusivity.sql` | structure : qui peut écrire dans l'administration (15 contrôles) |
 | `scripts/sql/tests/owner-exclusivity-behavior.sql` | tentatives réelles d'un membre et d'un anonyme (local seulement) |
 | `scripts/rehearse-production-schema-load.js` | rejoue tout en local, y compris le support, 9 refus et le succès d'OWNER, et la détection d'une faille |
+| `scripts/auth-local-receiver.js` | récepteur loopback PKCE : session, identité relue, fournisseurs, révocation |
+| `scripts/create-support-account.js` | support par l'API d'administration Auth, simulation par défaut |
+| `scripts/sql/production-finalize-support-account.sql` | profil et lien du support, sans écriture dans `auth.*` |
+| `scripts/sql/production-verify-owner-candidate.sql` | contrôle indépendant du compte candidat OWNER |
+| `scripts/sql/production-owner-signup-gate.sql` et `-rollback.sql`, `tests/owner-signup-gate-behavior.sql` | crochet « Before User Created » fermé par défaut, son retrait, ses 19 cas |
+| `tests/new-production-auth.test.js` | 23 tests : cible rebuild, passerelle, client, récepteur, support, SQL |

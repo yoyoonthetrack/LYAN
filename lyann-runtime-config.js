@@ -6,6 +6,8 @@
 (function attachLyannRuntimeConfig(root) {
   var PRODUCTION_REF = 'gzispjfoywklpqatjyop';
   var STAGING_V2_REF = 'tdktfbtqceldlaeqjtow';
+  // Nouvelle Production en reconstruction : jamais un défaut, toujours injectée avec un verrou explicite.
+  var NEW_PRODUCTION_REF = 'bmbmdnytctdxktwjmmqn';
   var PRODUCTION_URL = 'https://gzispjfoywklpqatjyop.supabase.co';
   var PRODUCTION_ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Imd6aXNwamZveXdrbHBxYXRqeW9wIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODY0MTE4ODcsImV4cCI6MjEwMTk4Nzg4N30.oPJvkDVffQ4EaxDy2V7Jj7veusCVGTnM2BUBKXnoQ0A';
   var PRODUCTION_ORIGIN = 'https://lyann.app';
@@ -23,6 +25,11 @@
     } catch (e) {
       return '';
     }
+  }
+
+  // Fonctions du schéma V2 (formules, droits, compétences) : Staging et la nouvelle Production, jamais l'ancienne.
+  function isSchemaV2Lock(lock) {
+    return lock === STAGING_V2_REF || lock === NEW_PRODUCTION_REF;
   }
 
   function isDeployedLyannWebHost(hostname) {
@@ -76,6 +83,8 @@
   var api = {
     PRODUCTION_REF: PRODUCTION_REF,
     STAGING_V2_REF: STAGING_V2_REF,
+    NEW_PRODUCTION_REF: NEW_PRODUCTION_REF,
+    isSchemaV2Lock: isSchemaV2Lock,
     PRODUCTION_URL: PRODUCTION_URL,
     PRODUCTION_ORIGIN: PRODUCTION_ORIGIN,
     supabaseRefFromUrl: supabaseRefFromUrl,

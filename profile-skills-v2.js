@@ -10,6 +10,8 @@
     'use strict';
 
     const STAGING = 'tdktfbtqceldlaeqjtow';
+    const NEW_PRODUCTION = 'bmbmdnytctdxktwjmmqn';
+    const schemaV2 = (lock) => lock === STAGING || lock === NEW_PRODUCTION;
     const esc = (value) => String(value ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
     function planAdd(nodes, code, entitlements) {
@@ -38,7 +40,7 @@
     }
 
     async function mount() {
-        if (!root || root.LYANN_SUPABASE_LOCK !== STAGING) return { mounted: false, reason: 'lock' };
+        if (!root || !schemaV2(root.LYANN_SUPABASE_LOCK)) return { mounted: false, reason: 'lock' };
         const slot = root.document && root.document.getElementById('cpSkillsTagsContainer');
         if (!slot || !root.LYANN_MARKETPLACE_TAXONOMY || !root.LYANN_TAXONOMY_UX) return { mounted: false, reason: 'missing' };
         const client = root.LYANN_API_CLIENT || root.apiClient;
@@ -231,7 +233,7 @@
     }
 
     async function remove(serviceId) {
-        if (!root || root.LYANN_SUPABASE_LOCK !== STAGING || !serviceId) return { ok: false };
+        if (!root || !schemaV2(root.LYANN_SUPABASE_LOCK) || !serviceId) return { ok: false };
         const client = root.LYANN_API_CLIENT || root.apiClient;
         const userId = await resolveUserId(client);
         if (!userId || !client || !client.supabase) return { ok: false };
@@ -253,6 +255,6 @@
     }
 
     const api = { mount, planAdd, remove, STAGING };
-    Object.defineProperty(api, 'controlsSave', { get() { return root && root.LYANN_SUPABASE_LOCK === STAGING && root.document && !!root.document.getElementById('lyannSkillEditor'); } });
+    Object.defineProperty(api, 'controlsSave', { get() { return root && schemaV2(root.LYANN_SUPABASE_LOCK) && root.document && !!root.document.getElementById('lyannSkillEditor'); } });
     return api;
 });

@@ -4,6 +4,9 @@ const { inspectStripeEnv, loopbackBrowserOrigin } = require('./stripe-policy');
 
 const PRODUCTION_REF = 'gzispjfoywklpqatjyop';
 const STAGING_REF = 'tdktfbtqceldlaeqjtow';
+// Nouvelle Production en reconstruction. Elle n'est acceptée que par la cible explicite LYANN_RUNTIME=rebuild,
+// jamais par la Production Vercel, jamais par Staging.
+const NEW_PRODUCTION_REF = 'bmbmdnytctdxktwjmmqn';
 
 function supabaseRefFromUrl(value) {
     try {
@@ -26,6 +29,7 @@ function jwtPayload(token) {
 
 function hostedKind(env) {
     const runtime = String((env && env.LYANN_RUNTIME) || '').toLowerCase();
+    if (runtime === 'rebuild') return 'rebuild';
     if (runtime === 'staging') return 'staging';
     if (runtime === 'production') return 'production';
     if (env && env.VERCEL_ENV === 'production') return 'production';
@@ -40,6 +44,29 @@ function assertHostedIsolation(env) {
     const stripe = inspectStripeEnv(env || {});
     const service = jwtPayload(env && env.SUPABASE_SERVICE_ROLE_KEY);
     const publicOrigin = String((env && env.LYANN_STAGING_PUBLIC_ORIGIN) || '');
+
+    if (kind === 'rebuild') {
+        if (env.VERCEL_ENV === 'production') {
+            return { ok: false, code: 'REBUILD_ON_VERCEL_PRODUCTION', message: 'La cible rebuild est refusée sur la Production Vercel.' };
+        }
+        if (ref !== NEW_PRODUCTION_REF) {
+            return { ok: false, code: 'REBUILD_WRONG_SUPABASE', message: 'La cible rebuild refuse tout Supabase autre que ' + NEW_PRODUCTION_REF + '.' };
+        }
+        if (stripe.mode === 'live' || stripe.secretKind === 'live' || stripe.publishableKind === 'live') {
+            return { ok: false, code: 'REBUILD_STRIPE_LIVE', message: 'La cible rebuild refuse Stripe Live.' };
+        }
+        if (service && service.ref !== NEW_PRODUCTION_REF) {
+            return { ok: false, code: 'SERVICE_ROLE_REF_MISMATCH', message: 'La clé service ne correspond pas à la nouvelle Production.' };
+        }
+        if (service && service.role !== 'service_role') {
+            return { ok: false, code: 'SERVICE_ROLE_REF_MISMATCH', message: 'La clé service n’a pas le rôle service_role.' };
+        }
+        const rebuildOrigin = String((env && env.LYANN_REBUILD_PUBLIC_ORIGIN) || '');
+        if (/(^|\.)lyann\.app/i.test(rebuildOrigin.replace(/^https?:\/\//i, ''))) {
+            return { ok: false, code: 'REBUILD_ORIGIN_IS_PRODUCTION', message: 'L’origine publique rebuild ne peut pas être lyann.app.' };
+        }
+        return { ok: true, code: 'REBUILD_ISOLATED' };
+    }
 
     if (kind === 'staging' || kind === 'preview') {
         if (ref !== STAGING_REF) {
@@ -83,6 +110,7 @@ function runtimeIdentity(env) {
         isolation: isolation.code,
         production: ref === PRODUCTION_REF,
         staging: ref === STAGING_REF,
+        rebuild: ref === NEW_PRODUCTION_REF,
         commit: (env && (env.VERCEL_GIT_COMMIT_SHA || env.LYANN_RELEASE_SHA)) || null
     };
 }
@@ -118,9 +146,33 @@ function browserOriginAllowed(origin, env) {
     return origin === 'https://staging.lyann.app' || stagingPreviewOrigin(origin) || loopbackBrowserOrigin(origin, env);
 }
 
+// Origines navigateur d'une Preview rebuild : son propre déploiement Vercel (hôtes posés par Vercel) et l'origine
+// déclarée explicitement. Jamais lyann.app, ni ses sous-domaines.
+function rebuildBrowserOriginAllowed(origin, env) {
+    if (!origin) return true;
+    let url;
+    try {
+        url = new URL(String(origin));
+    } catch (_) {
+        return false;
+    }
+    if (url.protocol !== 'https:' || url.username || url.password || url.port || url.pathname !== '/' || url.search || url.hash) return false;
+    if (/(^|\.)lyann\.app$/i.test(url.hostname)) return false;
+    const allowed = new Set();
+    const declared = String((env && env.LYANN_REBUILD_PUBLIC_ORIGIN) || '').replace(/\/$/, '');
+    if (declared) allowed.add(declared);
+    [env && env.VERCEL_URL, env && env.VERCEL_BRANCH_URL].forEach((host) => {
+        const name = String(host || '').replace(/^https?:\/\//, '').replace(/\/$/, '');
+        if (name.endsWith('.vercel.app')) allowed.add('https://' + name);
+    });
+    return allowed.has(url.origin);
+}
+
 module.exports = {
     PRODUCTION_REF,
     STAGING_REF,
+    NEW_PRODUCTION_REF,
+    rebuildBrowserOriginAllowed,
     hostedKind,
     assertHostedIsolation,
     runtimeIdentity,

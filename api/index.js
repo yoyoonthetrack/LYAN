@@ -11,7 +11,7 @@
  */
 const { createClient } = require('@supabase/supabase-js');
 const { inspectStripeEnv, stagingBrowserOriginAllowed } = require('./stripe-policy');
-const { assertHostedIsolation, browserOriginAllowed, runtimeIdentity } = require('./runtime-isolation');
+const { assertHostedIsolation, browserOriginAllowed, runtimeIdentity, hostedKind, rebuildBrowserOriginAllowed } = require('./runtime-isolation');
 let expressApp = null;
 function getExpressApp() {
     if (!expressApp) {
@@ -186,6 +186,12 @@ module.exports = async function lyannApiGateway(req, res) {
         return jsonError(res, 403, 'ORIGIN_NOT_ALLOWED', 'Origine non autorisée.');
     }
 
+    // Cible rebuild (nouvelle Production, Preview isolée) : son propre déploiement seulement, jamais lyann.app.
+    const IS_REBUILD = hostedKind(process.env) === 'rebuild';
+    if (IS_REBUILD && origin && !rebuildBrowserOriginAllowed(origin, process.env)) {
+        return jsonError(res, 403, 'REBUILD_ORIGIN_NOT_ALLOWED', 'Origine non autorisée pour la cible rebuild.');
+    }
+
     if (!IS_VERCEL_PRODUCTION && isStagingSupabaseConfigured() && origin && !stagingBrowserOriginAllowed(origin, process.env)) {
         return jsonError(res, 403, 'STAGING_ORIGIN_NOT_ALLOWED', 'Origine non autorisée pour Staging.');
     }
@@ -206,6 +212,7 @@ module.exports = async function lyannApiGateway(req, res) {
             supabase_ref: identity.supabase_ref,
             isolation: identity.isolation,
             staging: identity.staging,
+            rebuild: identity.rebuild,
             production: false,
             commit: identity.commit
         }));
@@ -216,8 +223,13 @@ module.exports = async function lyannApiGateway(req, res) {
     }
 
     const isolation = assertHostedIsolation(process.env);
-    if (!isolation.ok && (hasFinancialRoute || hasAdminRoute || hasStripeWebhook)) {
+    if (!isolation.ok && (hasFinancialRoute || hasAdminRoute || hasStripeWebhook || IS_REBUILD)) {
         return jsonError(res, 503, isolation.code, isolation.message);
+    }
+
+    // Aucun paiement sur la cible rebuild, même avec des clés de test : Stripe reste hors périmètre.
+    if (IS_REBUILD && hasFinancialRoute) {
+        return jsonError(res, 403, 'REBUILD_PAYMENTS_DISABLED', 'Les paiements sont désactivés sur la cible rebuild.');
     }
 
     if (!IS_VERCEL_PRODUCTION && hasFinancialRoute && isProductionSupabaseConfigured()) {
@@ -238,7 +250,7 @@ module.exports = async function lyannApiGateway(req, res) {
     }
 
     // Historical mock/demo endpoints must never be callable in production.
-    if (IS_PRODUCTION && hasDisabledRoute) {
+    if ((IS_PRODUCTION || IS_REBUILD) && hasDisabledRoute) {
         return jsonError(res, 410, 'LEGACY_ENDPOINT_DISABLED', 'Cette route historique est désactivée.');
     }
 
@@ -266,7 +278,7 @@ module.exports = async function lyannApiGateway(req, res) {
 
     // Global admin boundary. Individual routes may require finer permissions,
     // but no /v1/admin route is allowed to rely solely on route-local hygiene.
-    if (IS_PRODUCTION && hasAdminRoute) {
+    if ((IS_PRODUCTION || IS_REBUILD) && hasAdminRoute) {
         const admin = await verifyAdminRequest(req);
         if (!admin.ok) {
             const messages = {

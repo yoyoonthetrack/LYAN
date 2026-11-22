@@ -111,7 +111,7 @@
     window.findTerritoryAndIslandForCommune = findTerritoryAndIslandForCommune;
 
     function initProfileCompletion() {
-        if (window.LYANN_SUPABASE_LOCK === 'tdktfbtqceldlaeqjtow' && !document.querySelector('script[data-lyann-skills-v2]')) {
+        if (['tdktfbtqceldlaeqjtow','bmbmdnytctdxktwjmmqn'].includes(window.LYANN_SUPABASE_LOCK) && !document.querySelector('script[data-lyann-skills-v2]')) {
             const loader = document.createElement('script');
             loader.src = 'profile-skills-v2.js?v=20261115a';
             loader.dataset.lyannSkillsV2 = '1';

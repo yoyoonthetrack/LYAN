@@ -1,8 +1,10 @@
 {
   "_lisez-moi": "Réglages Auth voulus pour la nouvelle Production. AUCUN secret ici. Rien n'est appliqué par ce fichier : il sert de référence pour le tableau de bord ou, plus tard et avec autorisation, pour l'API de gestion (PATCH /v1/projects/{ref}/config/auth). Les champs portent les noms de cette API.",
   "project_ref": "bmbmdnytctdxktwjmmqn",
-  "ne_jamais_utiliser": ["gzispjfoywklpqatjyop", "tdktfbtqceldlaeqjtow"],
-
+  "ne_jamais_utiliser": [
+    "gzispjfoywklpqatjyop",
+    "tdktfbtqceldlaeqjtow"
+  ],
   "constant": {
     "external_email_enabled": true,
     "mailer_autoconfirm": false,
@@ -15,24 +17,28 @@
       "external_phone_enabled": "aucun code ne s'en sert."
     }
   },
-
   "phases": {
     "prepare": {
-      "_quand": "avant la connexion Google du propriétaire",
+      "_quand": "fenêtre du propriétaire : signups ouverts au niveau Auth, mais le crochet Before User Created n'admet que la connexion Google de son adresse",
       "disable_signup": false,
       "external_google_enabled": true,
       "external_apple_enabled": false,
-      "site_url": "http://localhost:3000",
-      "uri_allow_list": ["http://localhost:3000/**"],
-      "_pourquoi": "La première connexion Google crée le compte du propriétaire : les inscriptions doivent être ouvertes. Aucune adresse lyann.app dans la liste : un lien de confirmation ne doit jamais renvoyer vers l'ancienne Production."
+      "site_url": "http://127.0.0.1:53682",
+      "uri_allow_list": [
+        "http://127.0.0.1:53682/callback"
+      ],
+      "_pourquoi": "Une création de compte n'est possible que si le crochet (scripts/sql/production-owner-signup-gate.sql) est actif : sans lui, ne pas ouvrir cette phase. Aucune adresse lyann.app : un lien de confirmation ne doit jamais renvoyer vers l'ancienne Production."
     },
     "locked": {
-      "_quand": "OWNER attribué, LYANN pas encore ouvert au public",
+      "_quand": "dès maintenant, dans la même session du tableau de bord que l'activation de Google, puis de nouveau après l'attribution d'OWNER",
       "disable_signup": true,
       "external_google_enabled": true,
       "external_apple_enabled": false,
-      "site_url": "http://localhost:3000",
-      "uri_allow_list": ["http://localhost:3000/**", "https://<projet-preview-isolee>-*-<equipe-vercel>.vercel.app/**"]
+      "site_url": "http://127.0.0.1:53682",
+      "uri_allow_list": [
+        "http://127.0.0.1:53682/callback"
+      ],
+      "_pourquoi": "Comptes créés seulement par l'API d'administration (support). Le récepteur local scripts/auth-local-receiver.js écoute sur 127.0.0.1:53682 et termine réellement le flux : échange du code, session, relecture de l'identité, révocation. La Preview isolée s'ajoute à la liste quand son projet Vercel existe (motif https://<projet-preview>-*-<équipe>.vercel.app/**)."
     },
     "public": {
       "_quand": "ouverture, après bascule du domaine et des applications",
@@ -50,7 +56,18 @@
       "_pourquoi": "Chemins construits par le code : /confirm-signup.html, /index.html?action=reset_password, /auth/callback (Apple web), origine + '/' (Google web), app.lyann.dom://confirm-signup et app.lyann.dom://google-auth (natif). Supabase compare la redirection exactement, requête comprise : le joker /** est nécessaire pour ?action=reset_password."
     }
   },
-
+  "hooks": {
+    "before_user_created": {
+      "uri": "pg-functions://postgres/public/hook_before_user_created_owner_only",
+      "phase": "prepare",
+      "_pourquoi": "Ferme les inscriptions publiques tout en laissant naître le compte du propriétaire par Google. Fermé par défaut. Se désactive avant l'ouverture au public, et la fonction se retire avec production-owner-signup-gate-rollback.sql."
+    }
+  },
+  "recepteur_local": {
+    "adresse": "http://127.0.0.1:53682/callback",
+    "commande": "node scripts/auth-local-receiver.js --expect-email <adresse Gmail du propriétaire>",
+    "preuve": "échange PKCE, session établie, identité relue avec son jeton, fournisseurs contrôlés, session révoquée ; aucun jeton affiché ni écrit"
+  },
   "secrets": {
     "_regle": "Les valeurs vivent dans le Trousseau macOS (security add-generic-password -s <service> -a lyann -w), jamais dans le dépôt, jamais dans un journal.",
     "external_google_client_id": "public : à noter ici une fois le client créé",
@@ -60,7 +77,6 @@
     "smtp_pass": "Trousseau : lyann-smtp-password-v2",
     "service_role_key": "Trousseau : lyann-supabase-service-role-newprod (tableau de bord, Project Settings, API ; jamais le jeton personnel)"
   },
-
   "smtp": {
     "_obligatoire": "Le serveur d'envoi par défaut de Supabase est limité en volume et réservé aux membres de l'équipe : aucune confirmation d'inscription ni récupération de mot de passe ne partirait vers de vrais membres.",
     "smtp_host": "à reprendre de l'ancienne Production (tableau de bord, Authentication, Emails, SMTP)",
@@ -69,7 +85,6 @@
     "smtp_admin_email": "idem, adresse d'un domaine lyann.app avec SPF, DKIM et DMARC",
     "smtp_sender_name": "LYANN"
   },
-
   "modeles_email": {
     "_a_faire": "Copier les modèles (confirmation, récupération, changement d'adresse, invitation, lien magique) depuis l'ancienne Production. Le client accepte le lien Supabase par défaut ({{ .ConfirmationURL }}) comme le format token_hash et type : confirm-signup.html lit token_hash, token, type et confirmation_url."
   }

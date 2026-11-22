@@ -146,7 +146,7 @@
         Promise.resolve(auth?.ready?.()).then(() => {
             const snapshot = auth?.getSnapshot?.();
             const profile = snapshot?.profile || snapshot?.user || null;
-            const needsSkills = window.LYANN_SUPABASE_LOCK === 'tdktfbtqceldlaeqjtow'
+            const needsSkills = ['tdktfbtqceldlaeqjtow','bmbmdnytctdxktwjmmqn'].includes(window.LYANN_SUPABASE_LOCK)
                 && profile
                 && !profileHasOfferSkills(profile);
             if (needsSkills) {
@@ -154,7 +154,7 @@
                     window.openCompleteProfileModal();
                     return;
                 }
-                if (window.LYANN_SUPABASE_LOCK === 'tdktfbtqceldlaeqjtow') {
+                if (['tdktfbtqceldlaeqjtow','bmbmdnytctdxktwjmmqn'].includes(window.LYANN_SUPABASE_LOCK)) {
                     window.location.href = 'professional.html';
                     return;
                 }

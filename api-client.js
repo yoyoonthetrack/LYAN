@@ -252,7 +252,7 @@ function pageHttpOrigin() {
 // Isolated Staging must never ask Production to serve private moderation media.
 function isolatedBokantajMediaOrigin() {
     const binding = resolveLyannClientBinding();
-    if (!binding.ok || !String(binding.url || '').includes('tdktfbtqceldlaeqjtow')) return '';
+    if (!binding.ok || !/\/\/(tdktfbtqceldlaeqjtow|bmbmdnytctdxktwjmmqn)\.supabase\.co/.test(String(binding.url || ''))) return '';
     const backend = String(getLyannBackendOrigin() || '').replace(/\/$/, '');
     if (backend && backend !== 'https://lyann.app') return backend;
     // A browser Preview hosts its own /v1/media route. Capacitor needs an
@@ -390,7 +390,7 @@ function requestPhotoUrls(value) {
 function holdMediaUrl(bucket, objectPath) {
     const binding = resolveLyannClientBinding();
     if (!binding.ok) throw new Error('Environnement média non configuré.');
-    const isStaging = String(binding.url || '').includes('tdktfbtqceldlaeqjtow');
+    const isStaging = /\/\/(tdktfbtqceldlaeqjtow|bmbmdnytctdxktwjmmqn)\.supabase\.co/.test(String(binding.url || ''));
     const origin = isStaging
         ? isolatedBokantajMediaOrigin()
         : (getLyannBackendOrigin() || 'https://lyann.app');
@@ -901,7 +901,7 @@ const LYANN_API_CLIENT = {
     },
 
     async decoratePlanBadges(profiles) {
-        if (window.LYANN_SUPABASE_LOCK !== 'tdktfbtqceldlaeqjtow') return profiles;
+        if (!['tdktfbtqceldlaeqjtow','bmbmdnytctdxktwjmmqn'].includes(window.LYANN_SUPABASE_LOCK)) return profiles;
         const rows = (profiles || []).filter(Boolean);
         // Clear legacy hints first; an outage must never restore a stale paid/verified badge.
         rows.forEach(p => {
@@ -1153,7 +1153,7 @@ const LYANN_API_CLIENT = {
     },
 
     async getPlanEntitlements() {
-        if (!this.supabase || window.LYANN_SUPABASE_LOCK !== 'tdktfbtqceldlaeqjtow') return { data: null };
+        if (!this.supabase || !['tdktfbtqceldlaeqjtow','bmbmdnytctdxktwjmmqn'].includes(window.LYANN_SUPABASE_LOCK)) return { data: null };
         return await this.supabase.rpc('lyann_my_entitlements');
     },
 
@@ -1166,7 +1166,7 @@ const LYANN_API_CLIENT = {
             ? [...new Set(skillsArray.map(s => String(s).trim()).filter(Boolean))]
             : [];
 
-        if (window.LYANN_SUPABASE_LOCK === 'tdktfbtqceldlaeqjtow') {
+        if (['tdktfbtqceldlaeqjtow','bmbmdnytctdxktwjmmqn'].includes(window.LYANN_SUPABASE_LOCK)) {
             return await this.supabase.rpc('lyann_sync_profile_skills', { p_user: userId, p_titles: selectedSkills });
         }
 

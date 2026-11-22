@@ -1430,10 +1430,10 @@ safeDomReady(() => {
 
         // Build Real Badges Only
         let badgesHTML = '';
-        if (window.LYANN_SUPABASE_LOCK !== 'tdktfbtqceldlaeqjtow' && pData.is_verified) badgesHTML += '<span class="lyann-badge lyann-badge-verified"><i class="ph-fill ph-seal-check"></i> Profil vérifié</span> ';
-        if (window.LYANN_SUPABASE_LOCK !== 'tdktfbtqceldlaeqjtow' && pData.is_pro_verified) badgesHTML += '<span class="lyann-badge lyann-badge-pro"><i class="ph ph-briefcase"></i> PRO</span>';
+        if (!['tdktfbtqceldlaeqjtow','bmbmdnytctdxktwjmmqn'].includes(window.LYANN_SUPABASE_LOCK) && pData.is_verified) badgesHTML += '<span class="lyann-badge lyann-badge-verified"><i class="ph-fill ph-seal-check"></i> Profil vérifié</span> ';
+        if (!['tdktfbtqceldlaeqjtow','bmbmdnytctdxktwjmmqn'].includes(window.LYANN_SUPABASE_LOCK) && pData.is_pro_verified) badgesHTML += '<span class="lyann-badge lyann-badge-pro"><i class="ph ph-briefcase"></i> PRO</span>';
 
-        if (window.LYANN_SUPABASE_LOCK === 'tdktfbtqceldlaeqjtow') {
+        if (['tdktfbtqceldlaeqjtow','bmbmdnytctdxktwjmmqn'].includes(window.LYANN_SUPABASE_LOCK)) {
             const label = window.LYANN_PLANS?.badgeLabel(pData);
             if (label) badgesHTML = '<span class="lyann-badge lyann-badge-pro">' + window.escapeHtmlAttr(label) + '</span>';
         }
@@ -6124,7 +6124,7 @@ safeDomReady(() => {
         const avatarSrc = window.getLyannAvatarUrl(member.avatar_url || member.avatar);
         const cityText = window.formatProfileLocation(member.commune || member.city || member.locationName, member.territory);
         const roleText = member.role || (member.is_pro ? 'Professionnel' : 'Membre LYANN');
-        const badgeText = window.LYANN_SUPABASE_LOCK === 'tdktfbtqceldlaeqjtow' ? (window.LYANN_PLANS?.badgeLabel(member) || '') : member.badge || (member.is_pro_verified ? 'Pro vérifié' : (member.is_verified ? 'Profil vérifié' : ''));
+        const badgeText = ['tdktfbtqceldlaeqjtow','bmbmdnytctdxktwjmmqn'].includes(window.LYANN_SUPABASE_LOCK) ? (window.LYANN_PLANS?.badgeLabel(member) || '') : member.badge || (member.is_pro_verified ? 'Pro vérifié' : (member.is_verified ? 'Profil vérifié' : ''));
         const rawSkills = Array.isArray(member.skills) && member.skills.length > 0 ? member.skills : (Array.isArray(member.intervention_zone) && member.intervention_zone.length > 0 ? member.intervention_zone : (typeof member.skills === 'string' ? member.skills.split(',') : []));
         const skillsList = rawSkills.filter(Boolean);
 
@@ -7920,7 +7920,7 @@ safeDomReady(() => {
             }
             let currentPlanName = '';
             let currentPlanCode = '';
-            if (window.LYANN_SUPABASE_LOCK === 'tdktfbtqceldlaeqjtow') {
+            if (['tdktfbtqceldlaeqjtow','bmbmdnytctdxktwjmmqn'].includes(window.LYANN_SUPABASE_LOCK)) {
                 try {
                     const me = await window.LYANN_BUSINESS?.request?.('/v1/business/me');
                     currentPlanName = me?.plan?.name || '';
@@ -7932,14 +7932,14 @@ safeDomReady(() => {
                 verifText = userProf?.lyann_badges?.verified ? 'Vérifié' : 'Dossier en cours';
                 verifClass = userProf?.lyann_badges?.verified ? 'pill-green' : 'pill-yellow';
             }
-            const isVerified = window.LYANN_SUPABASE_LOCK === 'tdktfbtqceldlaeqjtow'
+            const isVerified = ['tdktfbtqceldlaeqjtow','bmbmdnytctdxktwjmmqn'].includes(window.LYANN_SUPABASE_LOCK)
                 ? !!userProf?.lyann_badges?.verified
                 : !!(userProf?.is_pro_verified || userProf?.is_verified);
-            const showProVerify = window.LYANN_SUPABASE_LOCK === 'tdktfbtqceldlaeqjtow' ? currentPlanCode === 'PRO' : true;
-            const verifRowTitle = window.LYANN_SUPABASE_LOCK === 'tdktfbtqceldlaeqjtow' ? 'Vérification professionnelle' : (isVerified ? 'Vérification' : 'Vérifier mon identité');
+            const showProVerify = ['tdktfbtqceldlaeqjtow','bmbmdnytctdxktwjmmqn'].includes(window.LYANN_SUPABASE_LOCK) ? currentPlanCode === 'PRO' : true;
+            const verifRowTitle = ['tdktfbtqceldlaeqjtow','bmbmdnytctdxktwjmmqn'].includes(window.LYANN_SUPABASE_LOCK) ? 'Vérification professionnelle' : (isVerified ? 'Vérification' : 'Vérifier mon identité');
             const planSubtitle = currentPlanName
                 ? ('Votre formule : ' + currentPlanName)
-                : (window.LYANN_SUPABASE_LOCK === 'tdktfbtqceldlaeqjtow' ? 'Votre formule n’a pas pu être vérifiée' : 'Formule en cours');
+                : (['tdktfbtqceldlaeqjtow','bmbmdnytctdxktwjmmqn'].includes(window.LYANN_SUPABASE_LOCK) ? 'Votre formule n’a pas pu être vérifiée' : 'Formule en cours');
             const emailEmpty = !userEmail;
 
             subViewContent = `
@@ -7974,7 +7974,7 @@ safeDomReady(() => {
                                 </div>
                             </div>
                             ${showProVerify ? `<div class="account-divider"></div>
-                            <div class="account-touch-row" onclick="window.closeUserAccountModal(); if(window.LYANN_SUPABASE_LOCK==='tdktfbtqceldlaeqjtow') { location.href='professional.html'; } else if(typeof window.openCompleteProfileModal==='function') window.openCompleteProfileModal();">
+                            <div class="account-touch-row" onclick="window.closeUserAccountModal(); if(['tdktfbtqceldlaeqjtow','bmbmdnytctdxktwjmmqn'].includes(window.LYANN_SUPABASE_LOCK)) { location.href='professional.html'; } else if(typeof window.openCompleteProfileModal==='function') window.openCompleteProfileModal();">
                                 <div class="row-icon"><i class="ph ph-shield-check"></i></div>
                                 <div class="row-content">
                                     <strong class="row-title">${verifRowTitle}</strong>
@@ -9187,7 +9187,7 @@ safeDomReady(() => {
 
             // Render drawer badge ONLY IF real backend data verifies it
             if (drawerUserBadge) {
-                if (window.LYANN_SUPABASE_LOCK === 'tdktfbtqceldlaeqjtow') {
+                if (['tdktfbtqceldlaeqjtow','bmbmdnytctdxktwjmmqn'].includes(window.LYANN_SUPABASE_LOCK)) {
                     const label = window.LYANN_PLANS?.badgeLabel(profileData) || '';
                     drawerUserBadge.textContent = label;
                     drawerUserBadge.style.display = label ? 'inline-flex' : 'none';

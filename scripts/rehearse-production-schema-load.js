@@ -302,15 +302,72 @@ VALUES (gen_random_uuid(), '${id}', jsonb_build_object('sub', '${id}', 'email', 
         step('12b. attribution OWNER : 9 refus attendus, aucun membre créé', refusalResults.every((r) => r.ok) && stillNone === '0',
             refusalResults.map((r) => (r.ok ? 'ok' : 'ÉCHEC : ' + r.label)).join(', ') + ' ; membres = ' + stillNone + ' ; après 6 inscriptions, conversations/messages/notifications/profils = ' + welcome);
 
-        const granted = runWith({ 'lyann.allow_owner_grant': 'on', 'lyann.owner_email': 'real.owner@gmail.com' }, ownerFile);
-        const secondOwner = runWith({ 'lyann.allow_owner_grant': 'on', 'lyann.owner_email': 'second.owner@gmail.com' }, ownerFile);
+        // L'identifiant relu par le récepteur doit correspondre au compte : absent ou différent, l'attribution est refusée.
+        const idOf = (n) => `00000000-0000-4000-8000-00000000d0${String(n).padStart(2, '0')}`;
+        const noId = runWith({ 'lyann.allow_owner_grant': 'on', 'lyann.owner_email': 'real.owner@gmail.com' }, ownerFile);
+        const wrongId = runWith({ 'lyann.allow_owner_grant': 'on', 'lyann.owner_email': 'real.owner@gmail.com', 'lyann.owner_user_id': idOf(6) }, ownerFile);
+        const membersAfterIdRefusals = lines(must(psql('run_admin', 'supabase_admin', 'SELECT count(*) FROM public.admin_members'), 'membres après refus d\'identifiant'))[0];
+        // Le contrôle indépendant voit le piège : compte pré-enregistré par e-mail et mot de passe.
+        const candHijack = lines(must(psql('run_admin', 'supabase_admin', `SET lyann.owner_email = 'pre.hijack@gmail.com';\nSET lyann.owner_user_id = '${idOf(1)}';\n\\i ` + path.join(SQL_DIR, 'production-verify-owner-candidate.sql') + '\n'), 'candidat piégé'));
+        const candGood = lines(must(psql('run_admin', 'supabase_admin', `SET lyann.owner_email = 'real.owner@gmail.com';\nSET lyann.owner_user_id = '${idOf(5)}';\n\\i ` + path.join(SQL_DIR, 'production-verify-owner-candidate.sql') + '\n'), 'candidat sain'));
+        const candGoodFails = candGood.filter((l) => l.startsWith('FAIL') && !l.includes('|RÉSUMÉ|')).map((l) => l.split('|')[1]);
+        const granted = runWith({ 'lyann.allow_owner_grant': 'on', 'lyann.owner_email': 'real.owner@gmail.com', 'lyann.owner_user_id': idOf(5) }, ownerFile);
+        const secondOwner = runWith({ 'lyann.allow_owner_grant': 'on', 'lyann.owner_email': 'second.owner@gmail.com', 'lyann.owner_user_id': idOf(6) }, ownerFile);
         const adminVerify = psql('run_admin', 'supabase_admin', path.join(SQL_DIR, 'production-verify-admin-accounts.sql'), { file: true, tuples: false });
         const afterGrant = lines(must(psql('run_admin', 'supabase_admin', "SET lyann.expect_owner = 'one';\n\\i " + exclusivity + '\n'), 'exclusivité après attribution'));
         const afterFails = afterGrant.filter((l) => l.startsWith('FAIL'));
         const ownerCount = lines(must(psql('run_admin', 'supabase_admin', "SELECT count(*) FROM public.admin_members am JOIN public.admin_roles ar ON ar.id = am.role_id WHERE ar.code = 'OWNER' AND am.status = 'ACTIVE'"), 'comptage OWNER'))[0];
+        step('12b2. identifiant du récepteur exigé et vérifié ; le contrôle indépendant voit le compte piégé',
+            noId.status !== 0 && /identifiant vérifié par le récepteur/.test(noId.stderr) && wrongId.status !== 0 && /identifiant vérifié par le récepteur/.test(wrongId.stderr) && membersAfterIdRefusals === '0'
+                && candHijack.some((l) => l.startsWith('FAIL|compte créé par Google')) && candHijack.some((l) => l.startsWith('FAIL|identités rattachées')) && candHijack.some((l) => l.startsWith('FAIL|aucun mot de passe'))
+                && candGood.some((l) => l.startsWith('PASS|identifiant du récepteur = compte en base')) && candGoodFails.length === 1 && candGoodFails[0] === 'comptes au total (support + propriétaire)',
+            `sans identifiant refusé, mauvais identifiant refusé, 0 membre ; candidat piégé : échecs sur fournisseur, identités, mot de passe ; candidat sain : seul échec attendu = ${candGoodFails.join(',') || 'aucun'} (ce jeu d'essai contient 8 comptes)`);
+
         step('12c. OWNER attribué une seule fois, un second est refusé, contrôles de compte et d\'exclusivité PASS',
             granted.status === 0 && secondOwner.status !== 0 && /vérification OWNER échouée/.test(secondOwner.stderr) && adminVerify.status === 0 && afterFails.length === 0 && ownerCount === '1',
             `OWNER = ${ownerCount} ; second refusé = ${secondOwner.status !== 0} ; ` + (afterFails.length ? afterFails.join(' / ') : (afterGrant.find((l) => l.includes('|RÉSUMÉ|')) || '').replace(/^\w+\|RÉSUMÉ\|/, '')));
+
+        // 13. chemin recommandé du support : GoTrue crée l'utilisateur et l'identité (simulés ici), le SQL finalise le profil
+        createDbFrom('run_final', 'run_full');
+        const finalize = (settings) => psql('run_final', 'postgres', Object.entries(settings).map(([k, v]) => `SET ${k} = '${v}';`).join('\n') + '\n\\i ' + path.join(SQL_DIR, 'production-finalize-support-account.sql') + '\n', { tuples: false });
+        const finalizeEarly = finalize({ 'lyann.allow_support_finalize': 'on' });
+        must(psql('run_final', 'supabase_admin', `INSERT INTO auth.users (instance_id, id, aud, role, email, encrypted_password, email_confirmed_at, raw_app_meta_data, raw_user_meta_data, created_at, updated_at)
+VALUES ('00000000-0000-0000-0000-000000000000', '${SUPPORT_ID}', 'authenticated', 'authenticated', 'aide@lyann.app', '$2a$10$abcdefghijklmnopqrstuuABCDEFGHIJKLMNOPQRSTUVWXYZ012', now(), '{"provider":"email","providers":["email"]}', '{"first_name":"Aide","last_name":"LYANN"}', now(), now());
+INSERT INTO auth.identities (id, user_id, identity_data, provider, provider_id, last_sign_in_at, created_at, updated_at)
+VALUES (gen_random_uuid(), '${SUPPORT_ID}', jsonb_build_object('sub', '${SUPPORT_ID}', 'email', 'aide@lyann.app'), 'email', '${SUPPORT_ID}', now(), now(), now());`, { tuples: false }), 'support créé comme GoTrue');
+        const beforeFinalize = lines(must(psql('run_final', 'supabase_admin', `SELECT is_verified::text FROM public.profiles WHERE id = '${SUPPORT_ID}'`), 'profil avant finalisation'))[0];
+        const finalizeRefused = finalize({});
+        const finalizeDone = finalize({ 'lyann.allow_support_finalize': 'on' });
+        const finalizeAgain = finalize({ 'lyann.allow_support_finalize': 'on' });
+        const finalChecks = lines(must(psql('run_final', 'supabase_admin', path.join(SQL_DIR, 'production-verify-support-account.sql'), { file: true }), 'contrôle du support finalisé'));
+        step('13. support créé par l\'API d\'administration : finalisation SQL refusée sans compte ni drapeau, profil complété, idempotente, 0 échec',
+            finalizeEarly.status !== 0 && /absent, non confirmé/.test(finalizeEarly.stderr) && beforeFinalize === 'false' && finalizeRefused.status !== 0 && /sans lyann\.allow_support_finalize/.test(finalizeRefused.stderr)
+                && finalizeDone.status === 0 && finalizeAgain.status === 0 && finalChecks.every((l) => !l.startsWith('FAIL')),
+            `is_verified avant = ${beforeFinalize} ; ` + (finalChecks.find((l) => l.includes('|RÉSUMÉ|')) || '').replace(/^\w+\|RÉSUMÉ\|/, 'contrôle support : '));
+
+        // 14. verrou d'inscription : seul le propriétaire, par Google, peut créer un compte
+        createDbFrom('run_gate', 'run_full');
+        const gateFile = path.join(SQL_DIR, 'production-owner-signup-gate.sql');
+        const gateRun = (settings) => psql('run_gate', 'postgres', Object.entries(settings).map(([k, v]) => `SET ${k} = '${v}';`).join('\n') + '\n\\i ' + gateFile + '\n', { tuples: false });
+        const gateRefusedFlag = gateRun({ 'lyann.owner_email': 'real.owner@gmail.com' });
+        const gateRefusedMail = gateRun({ 'lyann.allow_signup_gate': 'on', 'lyann.owner_email': 'someone@example.com' });
+        const gateApplied = gateRun({ 'lyann.allow_signup_gate': 'on', 'lyann.owner_email': 'real.owner@gmail.com' });
+        const gateCases = lines(must(psql('run_gate', 'supabase_admin', path.join(SQL_DIR, 'tests', 'owner-signup-gate-behavior.sql'), { file: true }), 'comportement du verrou'));
+        const gateFails = gateCases.filter((l) => l.startsWith('FAIL'));
+        const gateConformity = verify('run_gate');
+        // Le contrôle des 54 points compte les fonctions et les lignes de configuration : le verrou y ajoute des écarts connus,
+        // et rien d'autre. Après retrait, il doit redevenir 54 sur 54.
+        const gateConformityFails = gateConformity.filter((l) => l.startsWith('FAIL') && !l.includes('|RÉSUMÉ|')).map((l) => l.split('|')[1]);
+        const KNOWN_GATE_DEVIATIONS = ['fonctions public', 'fonctions public réservées à service_role', 'lignes dans les tables hors référentiel', 'tables hors référentiel non vides'];
+        const unexpectedGateDeviations = gateConformityFails.filter((name) => !KNOWN_GATE_DEVIATIONS.includes(name));
+        const gateRollback = psql('run_gate', 'postgres', path.join(SQL_DIR, 'production-owner-signup-gate-rollback.sql'), { file: true, tuples: false });
+        const afterGateRollback = verify('run_gate');
+        const afterGateRollbackFails = afterGateRollback.filter((l) => l.startsWith('FAIL'));
+        const gateGone = lines(must(psql('run_gate', 'supabase_admin', "SELECT (SELECT count(*) FROM pg_proc WHERE proname = 'hook_before_user_created_owner_only') || '|' || (SELECT count(*) FROM public.lyann_runtime_config WHERE key = 'owner_signup_email')"), 'retour arrière du verrou'))[0];
+        step('14. verrou d\'inscription : refusé sans drapeau ni Gmail, 19 cas du crochet, seuls écarts de conformité connus, retour arrière complet et 54 sur 54',
+            gateRefusedFlag.status !== 0 && gateRefusedMail.status !== 0 && gateApplied.status === 0 && gateFails.length === 0 && gateCases.length >= 20
+                && unexpectedGateDeviations.length === 0 && gateRollback.status === 0 && gateGone === '0|0' && afterGateRollbackFails.length === 0,
+            (gateCases.find((l) => l.includes('|RÉSUMÉ|')) || '').replace(/^\w+\|RÉSUMÉ\|/, 'crochet : ') + ' ; écarts de conformité avec le verrou : ' + (gateConformityFails.join(' / ') || 'aucun') + (unexpectedGateDeviations.length ? ' ; INATTENDUS : ' + unexpectedGateDeviations.join(' / ') : '') + ' ; après retour arrière : ' + (afterGateRollback.find((l) => l.includes('RÉSUMÉ')) || '').replace(/^\w+\|RÉSUMÉ\|/, '') + ' ; ' + gateGone + (gateFails.length ? ' ; ' + gateFails.join(' / ') : ''));
 
         results.push({ step: 'fichier à importer', status: 'INFO', detail: built.file + '  sha256=' + built.sha256 + '  octets=' + built.bytes });
     } catch (error) {

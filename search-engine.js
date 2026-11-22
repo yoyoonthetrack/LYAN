@@ -354,7 +354,7 @@
                 proSubscriptionBadge = "PRO";
             }
 
-            if (global.LYANN_SUPABASE_LOCK === 'tdktfbtqceldlaeqjtow') {
+            if (['tdktfbtqceldlaeqjtow','bmbmdnytctdxktwjmmqn'].includes(global.LYANN_SUPABASE_LOCK)) {
                 const label = global.LYANN_PLANS?.badgeLabel(c) || '';
                 isVerifiedPro = !!label && c.lyann_badges?.verified === true;
                 verifiedBadge = isVerifiedPro ? 'Vérifié' : null;
