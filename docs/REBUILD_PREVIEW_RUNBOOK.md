@@ -3,6 +3,14 @@
 Cible : une URL de test indépendante de lyann.app, branchée sur Supabase `bmbmdnytctdxktwjmmqn` avec `LYANN_RUNTIME=rebuild`.
 NO-GO public maintenu. Rien ci-dessous n'a été exécuté : ni projet Vercel, ni déploiement, ni réglage Auth.
 
+## État au 2026-11-22
+
+- Projet Vercel `lyann-rebuild-preview` créé (équipe `yoyo-d85d`, `prj_vXOq254hfyPOmBhbikTtXzxMqDvd`) : aucun dépôt Git, aucun domaine, aucun cron, protection Vercel active. Lien local `.vercel/project.json` écrit à la main (pas de `vercel link`, qui pourrait connecter un dépôt Git).
+- Variables Preview posées (7, publiques) : `LYANN_RUNTIME`, `SUPABASE_URL`, `LYANN_SUPABASE_URL`, `LYANN_E2E_WRITE_PROJECT_REF`, `LYANN_SUPABASE_LOCK`, `SUPABASE_ANON_KEY`, `LYANN_SUPABASE_ANON_KEY`.
+- Manque : `SUPABASE_SERVICE_ROLE_KEY` (clé dédiée `preview_server`) : `zsh scripts/set-preview-server-key.sh` après `security add-generic-password -a "$USER" -s lyann-supabase-secret-preview-server -w`.
+- Garde de cible et dry-run : validés. Aucun déploiement lancé.
+- Google OAuth : ajouter l'URL EXACTE du déploiement (pas de joker) à la liste de redirection Auth, une fois l'URL connue. Chaque déploiement CLI a une nouvelle URL : il faudra ajouter la nouvelle à chaque redéploiement (et retirer l'ancienne).
+
 ## Ce que contient le dépôt (prêt, testé, local)
 
 | Élément | Rôle |

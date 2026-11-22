@@ -294,3 +294,18 @@ test('identité administrateur du serveur: admin_members, jamais profiles.role',
     const meBody = server.slice(me, me + 3000);
     assert.doesNotMatch(meBody, /from\(['"]profiles['"]\)|profiles\.role/);
 });
+
+test('script de la clé serveur: tube direct vers le projet rebuild, jamais affichée ni stockée', () => {
+    const file = path.join(root, 'scripts', 'set-preview-server-key.sh');
+    const text = fs.readFileSync(file, 'utf8');
+    const code = text.replace(/^\s*#.*$/gm, '');
+    assert.match(code, /--project "\$PROJECT" --scope "\$SCOPE"/);
+    assert.match(code, /PROJECT='lyann-rebuild-preview'/);
+    assert.match(code, /--environment preview --sensitive/);
+    assert.doesNotMatch(code, /--environment\s+(production|development)|--value|--prod\b/);
+    assert.doesNotMatch(code, /^\s*[A-Za-z_]+=\$\(security/m, 'jamais la clé dans une variable shell');
+    assert.doesNotMatch(code, /echo[^\n]*\$\(security|printf[^\n]*\$\(security/);
+    assert.match(code, /lyann-supabase-service-role-newprod/, 'refuse support_bootstrap');
+    const run = spawnSync('zsh', ['-n', file], { encoding: 'utf8' });
+    assert.equal(run.status, 0, run.stderr);
+});
