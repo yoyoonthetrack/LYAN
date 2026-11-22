@@ -161,13 +161,17 @@ const targetInput = (patch = {}) => ({
     ...patch
 });
 
-test('garde de cible: refuse tant que le projet rebuild n\'est pas déclaré', () => {
+test('garde de cible: le projet déclaré est le projet rebuild, distinct de la Production et de Staging', () => {
     const shipped = JSON.parse(read('config/vercel-rebuild-preview.json'));
-    assert.equal(shipped.projectId, '', 'à renseigner seulement après création du projet (autorisation distincte)');
+    assert.match(shipped.projectId, /^prj_[A-Za-z0-9]{20,}$/);
     assert.equal(shipped.projectName, 'lyann-rebuild-preview');
     assert.equal(shipped.supabaseRef, REF);
     assert.deepEqual(shipped.domains, []);
-    assert.equal(gate.decide(targetInput(), shipped, stagingPolicy).ok, false);
+    assert.ok(!stagingPolicy.productionProjectIds.includes(shipped.projectId));
+    assert.ok(!stagingPolicy.stagingProjectIds.includes(shipped.projectId));
+    assert.equal(gate.decide(targetInput({ projectId: shipped.projectId }), shipped, stagingPolicy).code, 'REBUILD');
+    // Sans identifiant déclaré, tout est refusé.
+    assert.equal(gate.decide(targetInput(), { ...shipped, projectId: '' }, stagingPolicy).ok, false);
 });
 
 test('garde de cible: n\'accepte que le projet rebuild, jamais public, Staging ni lyann.app', () => {
@@ -216,18 +220,31 @@ test('script de déploiement rebuild: jamais prod, alias, domaine ni variable Ve
     assert.ok(fs.statSync(script).mode & 0o100, 'exécutable');
 });
 
-test('script de déploiement rebuild: refuse sans autorisation, puis sans projet déclaré', () => {
+test('script de déploiement rebuild: refuse sans autorisation, puis face à un lien vers un autre projet', () => {
     const noAuth = spawnSync('sh', [script], { cwd: root, env: { PATH: process.env.PATH }, encoding: 'utf8' });
     assert.equal(noAuth.status, 1);
     assert.match(noAuth.stdout, /non autorisée/);
-    const noProject = spawnSync('sh', [script], {
-        cwd: root,
-        env: { PATH: process.env.PATH, LYANN_AUTHORIZE_REBUILD_PREVIEW: '1', LYANN_VERCEL_PROJECT_FILE: path.join(os.tmpdir(), 'absent-project.json') },
-        encoding: 'utf8'
-    });
-    assert.notEqual(noProject.status, 0);
-    assert.match(noProject.stderr, /REFUS/);
-    assert.doesNotMatch(noProject.stdout + noProject.stderr, /vercel deploy|Paquet :/);
+    // Lien local vers le projet public ou vers Staging : la garde s'arrête avant tout paquet et tout déploiement.
+    for (const [projectId, projectName] of [
+        [stagingPolicy.productionProjectIds[0], stagingPolicy.productionProjectNames[0]],
+        [stagingPolicy.stagingProjectIds[0], stagingPolicy.stagingProjectNames[0]]
+    ]) {
+        const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'lyann-rebuild-link-'));
+        const file = path.join(dir, 'project.json');
+        fs.writeFileSync(file, JSON.stringify({ projectId, orgId: stagingPolicy.expectedOrgIds[0], projectName }));
+        try {
+            const run = spawnSync('sh', [script], {
+                cwd: root,
+                env: { PATH: process.env.PATH, LYANN_AUTHORIZE_REBUILD_PREVIEW: '1', LYANN_REBUILD_PREVIEW_DRY_RUN: '1', LYANN_VERCEL_PROJECT_FILE: file },
+                encoding: 'utf8'
+            });
+            assert.notEqual(run.status, 0);
+            assert.match(run.stderr, /REFUS/);
+            assert.doesNotMatch(run.stdout + run.stderr, /vercel deploy|Paquet :|À SEC/);
+        } finally {
+            fs.rmSync(dir, { recursive: true, force: true });
+        }
+    }
 });
 
 test('build rebuild: refuse hors Vercel et n\'imprime aucune valeur', () => {
