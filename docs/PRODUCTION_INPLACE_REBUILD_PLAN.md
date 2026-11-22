@@ -2,6 +2,8 @@
 
 2026-11-22. Projet conservé : `gzispjfoywklpqatjyop`. Plan Free conservé. **NO-GO. Rien n'a été supprimé, réinitialisé ni migré.** Staging, Stripe, Vercel et DNS non touchés.
 
+Reprise : `docs/PRODUCTION_REBUILD_HANDOFF.md`. Ce document prévaut sur les constats plus bas s'ils divergent. Les deux fichiers privés sont sauvegardés. Le gel d'écritures, testé en local, ne peut pas être activé par le rôle `postgres` de Supabase hébergé.
+
 Les applications ne sont pas publiques (confirmé). La bascule ne concerne que des testeurs.
 
 ## Faisabilité
@@ -10,7 +12,7 @@ Oui, sans toucher aux schémas gérés. On ne supprime pas `auth`, `storage`, `r
 
 Constat (lecture seule, ce jour) :
 
-- Trois déclencheurs applicatifs sortent de `public` : `auth.users → public.handle_new_user`, et deux sur `storage.objects` (`record_public_media_release`, `lyann_refuse_new_public_media`). Ils doivent être retirés avant `DROP SCHEMA public`, puis recréés. Les déclencheurs internes de `storage` restent.
+- Quatre déclencheurs applicatifs sortent de `public` : `auth.users → public.handle_new_user`, et trois sur `storage.objects` (`record_public_media_release`, `lyann_refuse_new_public_media`, `lyann_block_restricted_writes`). Ils doivent être retirés avant `DROP SCHEMA public`, puis recréés. Les déclencheurs internes de `storage` restent.
 - Les 20 politiques Storage ne référencent pas `public`. Un `DROP SCHEMA public` ne les met donc pas à jour : il faut les remplacer explicitement (Staging en a 23).
 - Realtime Production ne publie que `public.messages`. Staging publie aussi `public.notifications`.
 - Buckets : Production 10, Staging 13. À ajouter : `editorial-highlights`, `lyann-pro-private`, `request-photos`.
@@ -26,11 +28,11 @@ Ce sont trois opérations indépendantes. Aucune n'est lancée.
 
 **2. Comptes `auth.users`.** Décision séparée. Supprimer un compte retire sa connexion, ses identités (`auth.identities` : e-mail, Google, Apple) et ses sessions. Le profil dans `public` ne suffit pas à connecter quelqu'un, et l'inverse non plus. Liste blanche : comptes à conserver, recréés ou laissés en place. « Aucun » : les testeurs se réinscrivent. Le secret JWT ne change pas, donc les applications gardent la même clé anon. Les jetons déjà émis meurent avec le compte.
 
-**3. Objets Storage.** Les fichiers vivent dans `storage.objects`, pas dans `public`. Vider `public` les laisse orphelins. Les supprimer est une troisième décision. À conserver : rien, si aucun compte n'est repris. À supprimer : les 55 fichiers actuels, dont 53 sont sauvegardés. Les 2 fichiers privés `chat-attachments` du 13 octobre (PDF 51 521 o, JPEG 1 381 008 o, propriétaire U02) ne sont pas sauvegardés : les copier avant, ou les abandonner par écrit. Les buckets eux-mêmes (les contenants et leurs limites) sont des réglages, pas des données : on les aligne sur Staging, on ne les vide pas pour les recréer sans raison.
+**3. Objets Storage.** Les fichiers vivent dans `storage.objects`, pas dans `public`. Vider `public` les laisse orphelins. Les supprimer est une troisième décision. À supprimer : les 55 fichiers actuels. Les 53 fichiers publics et les 2 fichiers privés `chat-attachments` du 13 octobre (PDF 51 521 o, JPEG 1 381 008 o) sont sauvegardés. Le manifeste privé est `backups/inplace-20261122/private-chat-attachments/MANIFEST.json`. Les buckets eux-mêmes sont des réglages : on les aligne sur Staging.
 
 Conservé dans tous les cas : réglages Auth du tableau de bord, clés API, secret JWT, Vercel, Stripe, DNS. Le compte Connect Live de U02 reste chez Stripe ; seul le lien enregistré en base disparaît si son compte ou son profil est retiré. Vault : 0 secret.
 
-Irrécupérable aujourd'hui : les 2 fichiers privés ci-dessus. Les 53 fichiers publics sont sauvegardés.
+Les 55 fichiers Storage sont sauvegardés. La suppression du catalogue ne retire pas les octets chez le fournisseur.
 
 ## Sauvegarde
 
@@ -97,11 +99,33 @@ Les deux évitent Pro. Supprimer puis recréer donne une base neuve, mais un nou
 
 Phrase exigée pour 4 à 7 : `LYANN_REBUILD_AUTHORIZATION=RECONSTRUIRE-PRODUCTION-SUR-PLACE`, plus le drapeau `--confirm-...` de la phase. Une clé `sk_live_` dans l'environnement bloque aussi la lecture.
 
+## Décision du 22 novembre 2026
+
+Les 69 comptes Production sont des comptes de test. Leur suppression, et celle de leurs données, est acceptée après sauvegarde complète et vérifiée. Staging reste intact : utilisateurs, comptes QA, annonces, missions, devis, conversations, données financières de test, fichiers et migrations. Aucune phase n'écrit sur Staging. Production garde le projet `gzispjfoywklpqatjyop` et repart d'un schéma applicatif vide de données. On ne recopie pas les données QA.
+
+Comptes à recréer ensuite, et seulement ceux-là :
+
+- le compte support `aide@lyann.app`, que le schéma exporté ne crée pas ;
+- le membre `OWNER` actif. Le membre `qa_finance_610q` reste sur Staging et n'est pas repris.
+
+Les mots de passe ne se copient pas. L'OWNER se rattache après une connexion Google, sans mot de passe recopié. Les scripts sont `scripts/sql/production-recreate-admin-accounts.sql` et `scripts/sql/production-grant-owner.sql`. Ils ne sont pas des phases du script de reconstruction. L'export de schéma ne contient pas la ligne `admin_roles` de code `OWNER` : l'attribution s'arrête tant que cette ligne n'existe pas.
+
+## Procédure destructive, non lancée
+
+Aucune de ces phases n'est autorisée. Chacune exige `LYANN_REBUILD_AUTHORIZATION` et son `--confirm-...`. Staging, Stripe, Vercel et le DNS ne sont pas dans ces commandes.
+
+0. **Bloquant, revue du 22 novembre au soir.** Activer le gel d'écritures. Le script existe et a été prouvé sur PostgreSQL local. Sur Production hébergée, `postgres` n'est pas superuser et n'est pas membre de `supabase_storage_admin`, `supabase_auth_admin` ni `supabase_admin`. Le script s'arrête avant toute révocation. Les fichiers privés sont couverts par `backups/inplace-20261122/private-chat-attachments/MANIFEST.json`.
+1. `--preflight`, lecture seule. Staging porte 97 et 97b. Production a encore 69 comptes, 55 objets, 2 privés.
+2. `--backup` frais, puis contrôle SHA-256 et table des matières. Le dump du 22 novembre reste le filet déjà vérifié.
+3. `--replace-public-schema` avec l'export et les compléments testés. Efface le schéma applicatif Production. Ne supprime ni `auth.users` ni `storage.objects`. N'écrit pas sur Staging.
+4. `--delete-auth-accounts --keep-none`. Efface les 69 comptes. Ne vide pas Storage.
+5. Recréer `aide@lyann.app`, son profil, `lyann_runtime_config.support_user_id`, puis un seul `admin_members` de rôle `OWNER`. Phase absente du script : elle ne se lance pas avec les phases ci-dessus.
+6. `--delete-storage-objects`, seulement avec le manifeste des 2 fichiers privés. Cette commande retire les lignes `storage.objects`, pas les octets chez le fournisseur.
+7. `--postcheck` : 97, 97b, déclencheurs, buckets, Realtime. Comptes restants : support et OWNER. Objets Storage : 0.
+
 ## Prérequis encore ouverts
 
-1. 97 et 97b : faites sur Staging. L'export du jour doit prouver qu'il les contient.
-2. Liste des comptes à conserver, ou « aucun ».
-3. Copie des 2 fichiers privés, ou abandon écrit.
-4. Export réel du schéma Staging, puis contrôle du fichier de compléments (politiques, buckets `editorial-highlights`, `lyann-pro-private`, `request-photos`, publication `notifications`). Le générateur est écrit ; il n'a pas encore été exécuté sur Staging.
-5. Accord explicite, le jour même, phase par phase, après le dump frais.
-6. Branche `release/production-inplace-rebuild`, déployée seulement sur accord séparé. Pas de fusion vers `main`.
+1. Un rôle capable de retirer les droits de `supabase_storage_admin`, `supabase_auth_admin` et des fonctions d'extension possédées par `supabase_admin`. Le rôle `postgres` actuel ne l'est pas.
+2. La ligne `admin_roles` de code `OWNER` après le chargement du schéma, absente de l'export.
+3. Accord explicite, phase par phase, le jour même.
+4. Déploiement de `lyann.app` et fusion vers `main` : accords séparés. La branche release locale part de `c7f625f`, non poussée.
