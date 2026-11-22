@@ -87,3 +87,15 @@ Non bloquants mais limitants :
 - Aucun cron en Preview : modération et notifications différées ne tournent pas.
 - Les achats, abonnements et routes métier restent bloqués côté client en rebuild (verrou schema V2) : c'est voulu.
 - Une Preview protégée par Vercel nécessite d'être connecté au compte Vercel pour l'ouvrir.
+
+## Amorçage unique du projet (premier déploiement classé Production par Vercel)
+
+Constat du 2026-11-22 : `vercel deploy --environment preview` est refusé sur un projet sans déploiement (« le premier déploiement est assigné à Production »). Aucun déploiement n'a été créé.
+
+Solution retenue, minimale : UN déploiement d'amorçage INERTE, cible Production, sur `lyann-rebuild-preview` uniquement.
+
+- Contenu : `bootstrap/rebuild-preview/` = `index.html` (une phrase) + `vercel.json` (en-têtes `noindex`, `no-store`). Ni fonction, ni build, ni script, ni cron, ni référence Supabase, Stripe ou lyann.app. Aucune variable n'est transmise au déploiement.
+- Pourquoi pas l'application : le projet n'a AUCUNE variable en scope Production, et le serveur rebuild reste refusé sur la Production Vercel (`REBUILD_ON_VERCEL_PRODUCTION`). Cette garde n'est pas assouplie.
+- Contrôles automatiques avant (`scripts/rebuild-bootstrap-preflight.js`, lecture seule) : projet = celui déclaré, équipe attendue, aucun dépôt Git, aucun cron, protection Vercel active, aucun domaine hors `lyann-rebuild-preview.vercel.app`, 0 déploiement, toutes les variables en scope Preview UNIQUEMENT, aucune Stripe, paquet = 2 fichiers inertes.
+- Script : `scripts/deploy-rebuild-bootstrap.sh` (seul usage de `--prod` du dépôt ; refus sans `LYANN_AUTHORIZE_REBUILD_BOOTSTRAP=1` ; arbre propre exigé ; paquet extrait du commit ; à sec : `LYANN_REBUILD_BOOTSTRAP_DRY_RUN=1`).
+- Après : le projet a 1 déploiement, les suivants passent par `scripts/deploy-rebuild-preview.sh` (`--environment preview`).
