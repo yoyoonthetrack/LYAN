@@ -1,0 +1,81 @@
+# Preview Vercel de la nouvelle Production (rebuild)
+
+Cible : une URL de test indépendante de lyann.app, branchée sur Supabase `bmbmdnytctdxktwjmmqn` avec `LYANN_RUNTIME=rebuild`.
+NO-GO public maintenu. Rien ci-dessous n'a été exécuté : ni projet Vercel, ni déploiement, ni réglage Auth.
+
+## Ce que contient le dépôt (prêt, testé, local)
+
+| Élément | Rôle |
+| --- | --- |
+| `vercel.rebuild-preview.json` | Config du projet `lyann-rebuild-preview` : routage `/v1/*` → `api/index.js`, aucun cron, aucune association Apple, aucun domaine. |
+| `config/rebuild-preview-package.json` | Règles du paquet exporté d'UN commit (`git archive`). |
+| `scripts/build-rebuild-package.js` | Exporte et vérifie le paquet (`--commit`, `--out`). Ne déploie rien. |
+| `scripts/build-rebuild-preview.js` | Build Vercel : environnement, SHA, empreintes, carte, isolation serveur, verrou rebuild de chaque page. |
+| `scripts/lib/rebuild-preview-integrity.js` | Contrôles d'environnement et de pages (aucune valeur imprimée). |
+| `scripts/rebuild-preview-gate.js` + `config/vercel-rebuild-preview.json` | Garde de cible : seul `lyann-rebuild-preview` passe. `projectId` est vide : tout est refusé tant qu'il n'est pas renseigné. |
+| `scripts/deploy-rebuild-preview.sh` | Déploiement Preview uniquement, refusé sans `LYANN_AUTHORIZE_REBUILD_PREVIEW=1`. Jamais `--prod`, alias, domaine ni variable Vercel. |
+| `admin.html` / `admin-script.js` | Bouton « Se connecter avec Google » de la console. |
+
+## Identité administrateur
+
+- Le serveur décide : `/v1/admin/*` → `verifyAdminRequest` → `admin_members` ACTIVE (+ `admin_roles`), jamais `profiles.role`.
+- Google ne donne aucun droit. Au retour, `runAdminAuthCheck` appelle `/v1/admin/me` ; un compte absent de `admin_members` reçoit 403 et la session est fermée.
+- Tests : `tests/rebuild-preview.test.js` (client sans lecture de `profiles`, serveur sans lecture de `profiles.role`).
+
+## Variables d'environnement du projet Vercel (scope Preview uniquement)
+
+À saisir dans le tableau de bord Vercel, jamais dans Git ni dans un script.
+
+| Variable | Valeur | Nature |
+| --- | --- | --- |
+| `LYANN_RUNTIME` | `rebuild` | texte |
+| `SUPABASE_URL` et `LYANN_SUPABASE_URL` | `https://bmbmdnytctdxktwjmmqn.supabase.co` | public |
+| `LYANN_E2E_WRITE_PROJECT_REF` et `LYANN_SUPABASE_LOCK` | `bmbmdnytctdxktwjmmqn` | public |
+| `SUPABASE_ANON_KEY` et `LYANN_SUPABASE_ANON_KEY` | clé publiable `sb_publishable_…` de la nouvelle Production | public |
+| `SUPABASE_SERVICE_ROLE_KEY` | clé `sb_secret_…` DÉDIÉE (nom conseillé `preview-server`), créée par vous | SECRET, « Sensitive » |
+
+Fournies par le script au déploiement : `LYANN_VERCEL_CLI_DEPLOY=1`, `VERCEL_PROJECT_NAME`, `LYANN_RELEASE_SHA`.
+
+À NE PAS définir : `STRIPE_*` (le build refuse toute variable Stripe), `PUSH_*`, `*_CRON_SECRET`, `MODERATION_WORKER_SECRET`, `OPENAI_API_KEY`, `LYANN_AI_API_KEY`, `LYANN_REBUILD_PUBLIC_ORIGIN` (l'URL de Preview change à chaque déploiement). Ne pas réutiliser `support_bootstrap`.
+
+## Étapes restantes (chacune demande votre accord distinct)
+
+1. Créer la clé serveur dédiée `preview-server` dans Supabase (Settings → API Keys). Ne pas la copier ici.
+2. Créer le projet Vercel `lyann-rebuild-preview` (équipe `yoyo-d85d`), sans dépôt Git connecté, sans domaine ; Preview uniquement. Reporter son identifiant dans `config/vercel-rebuild-preview.json` (`projectId`), puis commit local.
+3. Saisir les variables du tableau ci-dessus (scope Preview).
+4. Ajouter à la liste de redirection Auth : `https://lyann-rebuild-preview-*-yoyo-d85d.vercel.app/**` (Authentication → URL Configuration). Réglage Auth : accord distinct. Sans cela, la connexion Google revient vers le Site URL local `127.0.0.1:53682`.
+5. Lier le dossier : `npx vercel link --project lyann-rebuild-preview --scope yoyo-d85d` (crée `.vercel/project.json`, ignoré par Git).
+6. À sec : `LYANN_AUTHORIZE_REBUILD_PREVIEW=1 LYANN_REBUILD_PREVIEW_DRY_RUN=1 sh scripts/deploy-rebuild-preview.sh` (construit le paquet, affiche la commande).
+7. Déploiement : `LYANN_AUTHORIZE_REBUILD_PREVIEW=1 sh scripts/deploy-rebuild-preview.sh`.
+8. Contrôle d'identité : `/v1/runtime/identity` doit renvoyer `kind=rebuild`, `isolation=REBUILD_ISOLATED`, `supabase_ref=bmbmdnytctdxktwjmmqn`, `commit=<SHA>`. La Preview est protégée par Vercel (401 sans session Vercel).
+9. Exécuter le plan de test ci-dessous.
+
+## Plan de test
+
+Compte : OWNER (Google). Inscriptions fermées, Stripe absent. Les refus ci-dessous sont ATTENDUS et ne se contournent pas.
+
+| Domaine | Test | Résultat attendu |
+| --- | --- | --- |
+| Identité | `/v1/runtime/identity` | rebuild, isolation OK, commit du paquet |
+| Connexion | Google depuis la page membre, puis depuis `admin` | session ouverte ; aucune création de compte (hook : 1 seule adresse) |
+| Refus | Autre compte Google | refusé par le crochet, aucune ligne dans `auth.users` |
+| Administration | `/v1/admin/me` | `is_owner=true`, rôle OWNER, indépendant de `profiles.role` |
+| Administration | Sections de la console (lecture) | chargent sans erreur 5xx ; sections sans donnée = vides |
+| Navigation | Pages publiques et membre | pas d'erreur console bloquante ; aucune requête vers lyann.app, Staging ni l'ancienne Production |
+| Annonces | Lecture publique des listes | liste vide ou conforme à la base ; création bloquée si la page applique le verrou Staging-only |
+| Messagerie | Ouverture de l'écran | vide sans erreur ; envoi à deux comptes impossible tant qu'il n'y a qu'un compte |
+| Finances | Pages et routes financières | 403 `REBUILD_PAYMENTS_DISABLED` ; webhooks 403 ; routes legacy 410 `LEGACY_ENDPOINT_DISABLED` |
+| Auth fermée | `--phase locked` après les tests | 4 PASS |
+
+## Obstacles réellement bloquants
+
+1. Liste de redirection Auth : sans l'URL de Preview, Google ne peut pas revenir (étape 4).
+2. Clé serveur dédiée : la fonction ne démarre pas sans `SUPABASE_SERVICE_ROLE_KEY` valable (étape 1).
+3. Projet Vercel inexistant : la garde refuse tout (étape 2).
+
+Non bloquants mais limitants :
+
+- Un seul compte connectable (OWNER) : pas de test de messagerie à deux, ni de flux annonce-réponse-mission. Il faudrait des comptes QA (création par l'API admin, accord distinct) ou accepter un périmètre réduit.
+- Aucun cron en Preview : modération et notifications différées ne tournent pas.
+- Les achats, abonnements et routes métier restent bloqués côté client en rebuild (verrou schema V2) : c'est voulu.
+- Une Preview protégée par Vercel nécessite d'être connecté au compte Vercel pour l'ouvrir.
