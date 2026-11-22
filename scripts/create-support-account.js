@@ -49,6 +49,22 @@ function readServiceKey(env = process.env, run = execFileSync) {
     }
 }
 
+// Même lecture que readServiceKey, mais explique l'échec sans jamais exposer la valeur.
+function readServiceKeyDetailed(env = process.env, run = execFileSync) {
+    if (env.LYANN_NEW_PROD_SERVICE_ROLE_KEY) return { key: env.LYANN_NEW_PROD_SERVICE_ROLE_KEY.trim(), why: '' };
+    try {
+        const key = String(run('security', ['find-generic-password', '-s', KEYCHAIN_SERVICE, '-a', 'lyann', '-w'], { stdio: ['ignore', 'pipe', 'pipe'] })).trim();
+        return key ? { key, why: '' } : { key: '', why: 'entrée du Trousseau présente mais vide' };
+    } catch (error) {
+        const code = error && error.status;
+        const hint = code === 44 ? 'entrée introuvable (service ' + KEYCHAIN_SERVICE + ', compte lyann)'
+            : code === 36 || code === 51 ? 'accès au Trousseau refusé ou verrouillé'
+            : code === 128 ? 'lecture annulée'
+            : 'lecture impossible (code ' + (code === undefined ? 'inconnu' : code) + ')';
+        return { key: '', why: hint };
+    }
+}
+
 async function createSupport({ projectUrl, key, execute, fetchImpl = fetch, random = crypto.randomBytes }) {
     assertTarget(projectUrl);
     assertServiceKey(key);
@@ -86,16 +102,18 @@ async function createSupport({ projectUrl, key, execute, fetchImpl = fetch, rand
 
 async function main(argv = process.argv.slice(2)) {
     const projectUrl = process.env.LYANN_NEW_PROD_URL || 'https://' + NEW_PRODUCTION_REF + '.supabase.co';
-    const key = readServiceKey();
+    const { key, why } = readServiceKeyDetailed();
+    if (!key) { console.error('ERREUR : clé de service absente : ' + why); return 2; }
+    console.log('clé lue : format ' + (/^sb_secret_/.test(key) ? 'sb_secret_' : /^eyJ/.test(key) ? 'JWT' : /^sb_publishable_/.test(key) ? 'publiable (refusée)' : 'inconnu') + ', ' + key.length + ' caractères');
     try {
         const result = await createSupport({ projectUrl, key, execute: argv.includes('--execute') });
         console.log(result.state + '|' + refFromUrl(projectUrl) + '|comptes visibles : ' + result.users);
         return result.state === 'EXISTS_CONFLICT' ? 1 : 0;
     } catch (error) {
-        console.error('ERREUR : ' + String(error.message).split(key).join('<clé>'));
+        console.error('ERREUR : ' + (key ? String(error.message).split(key).join('<clé>') : String(error.message)));
         return 2;
     }
 }
 
-module.exports = { assertServiceKey, createSupport, readServiceKey, SUPPORT_ID, SUPPORT_EMAIL, KEYCHAIN_SERVICE };
+module.exports = { assertServiceKey, createSupport, readServiceKey, readServiceKeyDetailed, SUPPORT_ID, SUPPORT_EMAIL, KEYCHAIN_SERVICE };
 if (require.main === module) main().then((code) => { process.exitCode = code; });
