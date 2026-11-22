@@ -38,6 +38,9 @@ BEGIN
     IF v_allowed ~ '^[^@[:space:]]+@gmail\.com$' AND v_provider = 'google' AND v_email = v_allowed THEN
         RETURN '{}'::jsonb;
     END IF;
+    -- Trace de diagnostic dans les journaux Postgres, sans adresse : le message renvoyé au client reste uniforme.
+    RAISE LOG 'owner_signup_gate: refus provider=% adresse_identique=% adresse_configuree=%',
+        left(v_provider, 24), (v_email <> '' AND v_email = v_allowed), (v_allowed <> '');
     RETURN jsonb_build_object('error', jsonb_build_object('http_code', 403, 'message', 'Les inscriptions ne sont pas ouvertes.'));
 END
 $fn$;

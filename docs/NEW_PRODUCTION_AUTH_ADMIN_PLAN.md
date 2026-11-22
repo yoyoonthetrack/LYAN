@@ -73,11 +73,11 @@ Légende : **M** manuel, **A** automatisable par moi, **R** ton accord requis av
 
 | # | Étape | Qui | Prêt |
 |---|---|---|---|
-| 1 | Google Cloud : sur le client OAuth existant, **ajouter** `https://bmbmdnytctdxktwjmmqn.supabase.co/auth/v1/callback` aux URI autorisées (n'en retirer aucune), puis **ajouter un second secret** au client (l'ancien reste valide) ; le noter au Trousseau `lyann-google-oauth-secret-v2` | M | procédure |
+| 1 | Google Cloud : sur le client OAuth existant, **ajouter** `https://bmbmdnytctdxktwjmmqn.supabase.co/auth/v1/callback` aux URI autorisées (n'en retirer aucune), puis réutiliser le secret du client s'il est connu ; **seulement s'il ne l'est plus**, ajouter un second secret (jamais remplacer l'ancien) et le noter au Trousseau `lyann-google-oauth-secret-v2` | M | procédure |
 | 2 | Tableau de bord du nouveau projet, une seule session : `disable_signup` activé **d'abord**, Google activé (client et secret de l'étape 1), Site URL `http://127.0.0.1:53682`, redirections `http://127.0.0.1:53682/callback`, confirmation d'adresse exigée, mot de passe d'au moins 8 caractères, Apple inactif. Contrôle : `verify-new-production-auth.js --phase locked` | M puis A, **R** | fichier de réglages et vérificateur prêts |
 | 3 | Clé `service_role` du nouveau projet (tableau de bord, Project Settings, API) copiée au Trousseau `lyann-supabase-service-role-newprod`. Jamais le jeton personnel | M | procédure |
 | 4 | Support : `create-support-account.js` (simulation, puis `--execute`), puis `production-finalize-support-account.sql`, puis `production-verify-support-account.sql` | A, **R** | prêt, testé |
-| 5 | Verrou : `production-owner-signup-gate.sql` (avec l'adresse Gmail passée à l'exécution), puis tableau de bord, Authentication, Hooks : activer « Before User Created » sur `public.hook_before_user_created_owner_only`, puis seulement ensuite désactiver `disable_signup`. Contrôle : `--phase prepare` | A et M, **R** | prêt, testé (19 cas) |
+| 5 | Verrou : `production-owner-signup-gate.sql` (avec l'adresse Gmail passée à l'exécution), puis tableau de bord, Authentication, Hooks : activer « Before User Created » sur `public.hook_before_user_created_owner_only`, puis seulement ensuite rouvrir les inscriptions Auth (`disable_signup` à faux), le crochet étant l'unique barrière. Contrôle : `--phase prepare` | A et M, **R** | prêt, testé (19 cas) |
 | 6 | Propriétaire : `auth-local-receiver.js --expect-email <gmail>` ; ouvrir l'adresse affichée ; se connecter avec Google. Le récepteur échange le code, établit une session, relit l'identité, contrôle les fournisseurs, révoque la session, et affiche l'identifiant du compte | M | prêt, testé contre un faux serveur Auth |
 | 7 | Contrôle indépendant : `production-verify-owner-candidate.sql` (adresse + identifiant du récepteur) | A | prêt, testé |
 | 8 | Attribution : `production-grant-owner.sql` (exige l'identifiant du récepteur), puis `production-verify-admin-accounts.sql` et `production-verify-owner-exclusivity.sql` en mode `one` | A, **R** | prêt, testé |
@@ -87,17 +87,19 @@ Légende : **M** manuel, **A** automatisable par moi, **R** ton accord requis av
 
 ### Google : réutiliser le client existant
 
-Possible, et c'est le choix recommandé : Google accepte plusieurs URI de redirection par client ; en ajouter une ne modifie pas les anciennes. Les deux projets Supabase partagent alors l'écran de consentement et son état de validation. Le secret du client n'est plus ré-affichable dans la console Google : on ajoute un second secret (les deux coexistent) plutôt que de faire pivoter l'ancien. Je n'ai pas pu relever depuis ici quel client l'ancienne Production utilise ni son état : à constater à l'écran à l'étape 1. Le flux natif et web passe par la même URI Supabase, donc aucun client iOS ou Android supplémentaire.
+Possible, et c'est le choix recommandé : Google accepte plusieurs URI de redirection par client ; en ajouter une ne modifie pas les anciennes. Les deux projets Supabase partagent alors l'écran de consentement et son état de validation. Le secret du client n'est plus ré-affichable dans la console Google : s'il n'est pas déjà enregistré chez toi, on ajoute un second secret (les deux coexistent), jamais de remplacement. Je n'ai pas pu relever depuis ici quel client l'ancienne Production utilise ni son état : à constater à l'écran à l'étape 1. Le flux natif et web passe par la même URI Supabase, donc aucun client iOS ou Android supplémentaire.
 
 ### SMTP et modèles de l'ancienne Production, en lecture seule
 
 Aucun de mes outils ne lit ces valeurs, et le dépôt ne contient aucun modèle. À relever à la main sur l'ancienne Production (tableau de bord, Authentication, Emails), sans rien y modifier : hôte, port, utilisateur, adresse et nom d'expéditeur du SMTP (le mot de passe n'est jamais affiché par Supabase : créer une clé dédiée au nouveau projet chez le fournisseur, Trousseau `lyann-smtp-password-v2`), puis le HTML et l'objet des modèles de confirmation, récupération, changement d'adresse, invitation et lien magique. Le client lit `token_hash`, `token`, `type` et `confirmation_url` : garder `{{ .ConfirmationURL }}` ou `{{ .TokenHash }}`. Les liens utilisent la Site URL ; avant l'ouverture elle reste `127.0.0.1`, jamais `lyann.app`.
 
-### Ce qui peut échouer, et ce qui se passe alors
+### Ce qui peut échouer : STOP, jamais d'ouverture sans crochet
 
-- **Le crochet ne reconnaît pas Google** (forme de l'événement non vérifiable ici) : la création du propriétaire est refusée, rien n'est créé. Repli : ouvrir `disable_signup` quelques minutes sans crochet ; `production-grant-owner.sql` refuse de toute façon un compte qui n'est pas Google seul, confirmé, sans mot de passe, avec le bon identifiant.
-- **L'API d'administration refuse la création quand les inscriptions sont fermées** (attendu : non) : repli prêt et répété, `production-recreate-admin-accounts.sql`.
-- **Le crochet est actif sans sa fonction** : Auth refuse toute création. Fermé par défaut, sans danger, mais bloquant : désactiver le crochet avant d'appliquer le retour arrière.
+- **Le crochet ne reconnaît pas Google** : la création du propriétaire est refusée, rien n'est créé. **STOP** : les inscriptions restent fermées, le crochet journalise la raison (`owner_signup_gate: refus provider=…`), on diagnostique en lecture seule, et toute correction passe par ton accord. Il n'existe aucun repli qui ouvre les inscriptions sans crochet fonctionnel.
+- **L'API d'administration refuse la création quand les inscriptions sont fermées** : STOP également. Le chemin SQL `production-recreate-admin-accounts.sql` reste prêt, mais ne s'emploie qu'avec une autorisation distincte.
+- **Le crochet est actif sans sa fonction** : Auth refuse toute création. Fermé par défaut, mais bloquant : désactiver le crochet avant d'appliquer le retour arrière.
+
+Manipulations exactes, champs et commandes : `docs/NEW_PRODUCTION_AUTH_RUNBOOK.md`.
 
 ### Quatre corrections du support, vérifiées
 

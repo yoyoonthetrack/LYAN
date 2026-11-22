@@ -436,3 +436,31 @@ test('le modèle de réglages Auth décrit le récepteur local, le crochet et au
     assert.match(config.recepteur_local.adresse, /127\.0\.0\.1:53682\/callback/);
     assert.equal(receiver.DEFAULT_PORT, 53682);
 });
+
+test('le verrou journalise ses refus sans adresse, et le script psql est figé sur la nouvelle Production', () => {
+    const gate = read('scripts', 'sql', 'production-owner-signup-gate.sql');
+    assert.match(gate, /RAISE LOG 'owner_signup_gate: refus provider=%/);
+    assert.doesNotMatch(gate.match(/RAISE LOG[\s\S]*?;/)[0], /v_email,|, v_email\b(?! <>| =)/, 'l\'adresse brute n\'est jamais journalisée');
+    const sh = read('scripts', 'new-production-psql.sh');
+    assert.match(sh, /REF="bmbmdnytctdxktwjmmqn"/);
+    assert.match(sh, /pooler\.supabase\.com/);
+    assert.doesNotMatch(sh, /\becho\b[^\n]*PGPASSWORD|set -x/);
+    for (const old of [OLD_PROD, STAGING]) {
+        const result = spawnSync('zsh', [path.join(ROOT, 'scripts', 'new-production-psql.sh'), '-c', `x ${old}`], { encoding: 'utf8' });
+        assert.equal(result.status, 2);
+        assert.match(result.stderr, /refusé/);
+    }
+    for (const flag of ['-h', 'evil', '-U', '-d']) {
+        const result = spawnSync('zsh', [path.join(ROOT, 'scripts', 'new-production-psql.sh'), flag === 'evil' ? '--host=evil' : flag + 'x'], { encoding: 'utf8' });
+        assert.equal(result.status, 2, flag);
+    }
+});
+
+test('le guide des manipulations ne contient aucun secret, aucune adresse OWNER, et impose l\'arrêt sans repli', () => {
+    const guide = read('docs', 'NEW_PRODUCTION_AUTH_RUNBOOK.md');
+    assert.doesNotMatch(guide, /@gmail\.com|eyJ[A-Za-z0-9_-]{20,}|sb_secret_[A-Za-z0-9]|sb_publishable_[A-Za-z0-9]/);
+    assert.match(guide, /https:\/\/bmbmdnytctdxktwjmmqn\.supabase\.co\/auth\/v1\/callback/);
+    assert.match(guide, /Aucun repli vers une ouverture des inscriptions sans crochet fonctionnel/);
+    assert.match(guide, /### STOP/);
+    assert.doesNotMatch(read('docs', 'NEW_PRODUCTION_AUTH_ADMIN_PLAN.md'), /Repli : ouvrir/);
+});
