@@ -22,7 +22,7 @@ Constat (lecture seule, ce jour) :
 
 Ce sont trois opérations indépendantes. Aucune n'est lancée.
 
-**1. Schéma applicatif `public`.** Remplacer les tables, fonctions, politiques RLS, vues et droits du schéma `public`, plus le schéma d'archive `lyann_prelaunch_archive_20261017`. Cela efface les annonces, messages, missions, paiements enregistrés et profils. Cela ne supprime pas les comptes de connexion, ni les fichiers, ni les réglages Auth. Les schémas `auth`, `storage`, `realtime`, `vault` et `extensions` restent.
+**1. Schéma applicatif `public`.** Remplacer les tables, fonctions, politiques RLS, vues et droits des schémas `public` et `private`, plus le schéma d'archive `lyann_prelaunch_archive_20261017`. L'export recrée `public` et `private`. Cela efface les annonces, messages, missions, paiements enregistrés et profils. Cela ne supprime pas les comptes de connexion, ni les fichiers, ni les réglages Auth. Les schémas `auth`, `storage`, `realtime`, `vault` et `extensions` restent.
 
 **2. Comptes `auth.users`.** Décision séparée. Supprimer un compte retire sa connexion, ses identités (`auth.identities` : e-mail, Google, Apple) et ses sessions. Le profil dans `public` ne suffit pas à connecter quelqu'un, et l'inverse non plus. Liste blanche : comptes à conserver, recréés ou laissés en place. « Aucun » : les testeurs se réinscrivent. Le secret JWT ne change pas, donc les applications gardent la même clé anon. Les jetons déjà émis meurent avec le compte.
 
@@ -86,10 +86,14 @@ Les deux évitent Pro. Supprimer puis recréer donne une base neuve, mais un nou
 1. `--preflight` lit Staging et Production. Staging doit porter 97 et 97b, sinon arrêt.
 2. `--backup` écrit un dump frais hors dépôt et vérifie son SHA-256 et sa table des matières (`payments`, `auth.users`, `storage.objects`).
 3. `--export-schema` exporte le schéma `public` et `private` de Staging **avec les droits**. L'export est refusé s'il accorde encore ces fonctions à `anon` ou s'il n'accorde pas les futures fonctions à `service_role`.
-4. `--replace-public-schema` est la seule phase qui retire le schéma applicatif. Elle exige aussi le fichier des trois déclencheurs croisés, relu avant toute écriture. Elle ne contient aucun `DELETE` sur `auth.users` ni sur `storage.objects`. Elle s'arrête si le chargement ou le contrôle 97/97b échoue, et affiche la commande de restauration sans l'exécuter. Elle n'aligne pas encore les politiques Storage, les buckets ni la publication Realtime : cet écart reste un prérequis avant l'autorisation destructive.
+4. `--replace-public-schema` est la seule phase qui retire le schéma applicatif. Elle exige le schéma exporté et le fichier de compléments, relus avant toute écriture : déclencheurs croisés (`on_auth_user_created`, `trg_record_public_media_release`, `trg_refuse_new_public_media`, `trg_block_restricted_storage`), politiques Storage après suppression des politiques déjà présentes, buckets manquants et publication Realtime. Elle ne contient aucun `DELETE` sur `auth.users` ni sur `storage.objects`. Elle s'arrête si le chargement, les compléments ou le contrôle 97/97b échoue, et affiche la commande de restauration sans l'exécuter. Cette phase n'est pas autorisée.
 5. `--delete-auth-accounts` est une phase séparée (`--keep-none` ou `--keep-file`).
 6. `--delete-storage-objects` est une phase séparée. Elle retire les lignes de `storage.objects`, pas les octets chez le fournisseur, et elle est refusée tant que les 2 fichiers privés ne sont pas couverts ou explicitement abandonnés.
-7. `--restore --dump <fichier>` restaure uniquement le schéma `public` du dump frais, après vérification du SHA-256.
+7. La restauration est en quatre volets, jamais lancés ensemble :
+   - **Schéma `public`** : `pg_restore --schema=public` du dump frais, après SHA-256. C'est le seul volet codé dans `--restore`.
+   - **Comptes Auth** : les lignes `auth.users` et `auth.identities` sont dans le dump, mais les restaurer est une phase distincte, non codée comme exécution automatique. Le secret JWT et les providers du tableau de bord ne sont pas dans le dump : ils restent en place parce que le projet n'est pas recréé.
+   - **Fichiers Storage** : le dump contient les métadonnées `storage.objects`, pas les octets. Les 53 fichiers publics se renvoient depuis `production-storage-20261120-1714`. Les 2 fichiers privés ne reviennent que s'ils ont été copiés avant.
+   - **Configurations** : clés API, secret JWT, URL de redirection, SMTP, providers, variables Vercel et endpoint Stripe ne sont pas dans le dump et ne sont pas modifiés par ces phases.
 
 Phrase exigée pour 4 à 7 : `LYANN_REBUILD_AUTHORIZATION=RECONSTRUIRE-PRODUCTION-SUR-PLACE`, plus le drapeau `--confirm-...` de la phase. Une clé `sk_live_` dans l'environnement bloque aussi la lecture.
 
@@ -98,6 +102,6 @@ Phrase exigée pour 4 à 7 : `LYANN_REBUILD_AUTHORIZATION=RECONSTRUIRE-PRODUCTIO
 1. 97 et 97b : faites sur Staging. L'export du jour doit prouver qu'il les contient.
 2. Liste des comptes à conserver, ou « aucun ».
 3. Copie des 2 fichiers privés, ou abandon écrit.
-4. Compléter l'alignement Storage (politiques, 3 buckets) et Realtime (`notifications`) avant d'autoriser `--replace-public-schema`.
+4. Export réel du schéma Staging, puis contrôle du fichier de compléments (politiques, buckets `editorial-highlights`, `lyann-pro-private`, `request-photos`, publication `notifications`). Le générateur est écrit ; il n'a pas encore été exécuté sur Staging.
 5. Accord explicite, le jour même, phase par phase, après le dump frais.
 6. Branche `release/production-inplace-rebuild`, déployée seulement sur accord séparé. Pas de fusion vers `main`.

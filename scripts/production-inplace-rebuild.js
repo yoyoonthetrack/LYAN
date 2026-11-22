@@ -11,6 +11,8 @@
  *   --delete-storage-objects --confirm-delete-storage-objects
  *   --restore --confirm-restore --dump <fichier.dump>
  * Mots de passe : LYANN_STAGING_DB_PASSWORD, LYANN_PRODUCTION_DB_PASSWORD. Jamais affichés.
+ * Staging passe par aws-1. L'hôte direct db.<ref>.supabase.co et l'utilisateur postgres
+ * restent acceptés via LYANN_STAGING_DB_HOST, LYANN_STAGING_DB_USER, LYANN_STAGING_DB_PORT.
  * Une anomalie arrête avant la phase suivante et affiche la commande de restauration. Elle ne la lance pas.
  */
 const fs = require('fs');
@@ -23,6 +25,7 @@ const PRODUCTION_REF = 'gzispjfoywklpqatjyop';
 const STAGING_REF = 'tdktfbtqceldlaeqjtow';
 const AUTHORIZATION = 'RECONSTRUIRE-PRODUCTION-SUR-PLACE';
 const HOST = 'aws-0-eu-central-1.pooler.supabase.com';
+const STAGING_HOST = 'aws-1-eu-central-1.pooler.supabase.com';
 const ROOT = path.resolve(__dirname, '..');
 const FUNCTIONS_97B = [
     'public.accept_proposal_secure(uuid)', 'public.accept_request_invitation(uuid)',
@@ -92,20 +95,71 @@ function decide(argv, env) {
     return { ok: true, code: 0, action: phase, phase };
 }
 
-function schemaSqlIncludes97(sql) {
-    const text = String(sql);
-    const defaults = text.split('\n').filter((line) => line.includes('ALTER DEFAULT PRIVILEGES FOR ROLE postgres IN SCHEMA public') && line.includes('FUNCTIONS'));
-    const grantsVisitor = defaults.some((line) => /\banon\b/.test(line) || /\bauthenticated\b/.test(line));
-    const grantsService = defaults.some((line) => line.includes('service_role'));
-    const covered = FUNCTIONS_97B.every((sig) => text.includes(sig));
-    const anonGrant = FUNCTIONS_97B.some((sig) => new RegExp('GRANT (EXECUTE|ALL) ON FUNCTION ' + sig.replace(/[()]/g, '\\$&') + ' TO [^;]*\\banon\\b').test(text));
-    return Boolean(grantsService && !grantsVisitor && covered && !anonGrant);
+function functionAclPattern(sig) {
+    const match = /^public\.([a-z0-9_]+)\((.*)\)$/.exec(sig);
+    if (!match) return null;
+    const types = match[2] ? match[2].split(',').map((part) => part.trim()) : [];
+    const args = types.map((type) => '(?:[A-Za-z_][A-Za-z0-9_]*\\s+)?' + type.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('\\s*,\\s*');
+    return 'public\\.' + match[1] + '\\(' + args + '\\)';
 }
 
-const REQUIRED_TRIGGERS = ['on_auth_user_created', 'trg_record_public_media_release', 'trg_refuse_new_public_media'];
+function schemaSqlIncludes97(sql) {
+    const text = String(sql);
+    const defaults = text.split('\n').filter((line) => line.startsWith('ALTER DEFAULT PRIVILEGES FOR ROLE postgres IN SCHEMA public GRANT') && line.includes(' ON FUNCTIONS '));
+    const grantsVisitor = defaults.some((line) => /\b(anon|authenticated)\b/.test(line));
+    const grantsService = defaults.some((line) => line.includes('TO service_role'));
+    const globalRevoke = /ALTER DEFAULT PRIVILEGES FOR ROLE postgres REVOKE (EXECUTE|ALL) ON FUNCTIONS FROM PUBLIC;/.test(text);
+    const covered = FUNCTIONS_97B.every((sig) => {
+        const pattern = functionAclPattern(sig);
+        const grant = (role) => new RegExp('GRANT (EXECUTE|ALL) ON FUNCTION ' + pattern + ' TO [^;]*\\b' + role + '\\b').test(text);
+        return pattern && grant('authenticated') && grant('service_role') && !grant('anon');
+    });
+    return Boolean(grantsService && !grantsVisitor && globalRevoke && covered);
+}
+
+const REQUIRED_TRIGGERS = ['on_auth_user_created', 'trg_record_public_media_release', 'trg_refuse_new_public_media', 'trg_block_restricted_storage'];
+const REQUIRED_BUCKETS = ['editorial-highlights', 'lyann-pro-private', 'request-photos'];
+
+const COMPLEMENTS_SQL = `
+SELECT line FROM (
+    SELECT 10 AS ord, CASE
+        WHEN pg_get_triggerdef(t.oid) ~ 'EXECUTE (FUNCTION|PROCEDURE) public\\.' THEN pg_get_triggerdef(t.oid)
+        ELSE regexp_replace(pg_get_triggerdef(t.oid), 'EXECUTE (FUNCTION|PROCEDURE) ', 'EXECUTE \\1 public.')
+    END || ';' AS line
+      FROM pg_trigger t
+      JOIN pg_class c ON c.oid = t.tgrelid
+      JOIN pg_namespace n ON n.oid = c.relnamespace
+     WHERE NOT t.tgisinternal
+       AND n.nspname IN ('auth', 'storage')
+       AND t.tgfoid IN (SELECT oid FROM pg_proc WHERE pronamespace = 'public'::regnamespace)
+    UNION ALL
+    SELECT 15, 'DO $drop$ DECLARE r record; BEGIN FOR r IN SELECT policyname, tablename FROM pg_policies WHERE schemaname = ''storage'' LOOP EXECUTE format(''DROP POLICY IF EXISTS %I ON storage.%I'', r.policyname, r.tablename); END LOOP; END $drop$;'
+    UNION ALL
+    SELECT 20, format('DROP POLICY IF EXISTS %I ON storage.%I; CREATE POLICY %I ON storage.%I AS %s FOR %s TO %s%s%s;',
+        policyname, tablename, policyname, tablename, permissive, cmd, array_to_string(roles, ', '),
+        CASE WHEN qual IS NULL THEN '' ELSE ' USING (' || qual || ')' END,
+        CASE WHEN with_check IS NULL THEN '' ELSE ' WITH CHECK (' || with_check || ')' END)
+      FROM pg_policies WHERE schemaname = 'storage'
+    UNION ALL
+    SELECT 30, format('INSERT INTO storage.buckets (id, name, public, file_size_limit, allowed_mime_types) VALUES (%L, %L, %L, %s, %s) ON CONFLICT (id) DO UPDATE SET public = EXCLUDED.public, file_size_limit = EXCLUDED.file_size_limit, allowed_mime_types = EXCLUDED.allowed_mime_types;',
+        id, name, public, coalesce(file_size_limit::text, 'NULL'),
+        CASE WHEN allowed_mime_types IS NULL THEN 'NULL' ELSE quote_literal(allowed_mime_types::text) || '::text[]' END)
+      FROM storage.buckets
+    UNION ALL
+    SELECT 40, format('DO $pub$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_publication_tables WHERE pubname = ''supabase_realtime'' AND schemaname = %L AND tablename = %L) THEN EXECUTE %L; END IF; END $pub$;',
+        schemaname, tablename, 'ALTER PUBLICATION supabase_realtime ADD TABLE ' || quote_ident(schemaname) || '.' || quote_ident(tablename))
+      FROM pg_publication_tables WHERE pubname = 'supabase_realtime'
+) lines ORDER BY ord, line
+`;
 
 function complementsReady(sql) {
-    return REQUIRED_TRIGGERS.every((name) => String(sql).includes('CREATE TRIGGER ' + name));
+    const text = String(sql);
+    return REQUIRED_TRIGGERS.every((name) => text.includes('CREATE TRIGGER ' + name))
+        && text.includes('CREATE POLICY')
+        && text.includes('INSERT INTO storage.buckets')
+        && text.includes('supabase_realtime')
+        && REQUIRED_BUCKETS.every((name) => text.includes(name))
+        && text.includes('notifications');
 }
 
 function publicSchemaResetSql() {
@@ -113,10 +167,10 @@ function publicSchemaResetSql() {
         'DROP TRIGGER IF EXISTS on_auth_user_created ON auth.users;',
         'DROP TRIGGER IF EXISTS trg_record_public_media_release ON storage.objects;',
         'DROP TRIGGER IF EXISTS trg_refuse_new_public_media ON storage.objects;',
+        'DROP TRIGGER IF EXISTS trg_block_restricted_storage ON storage.objects;',
         'DROP SCHEMA IF EXISTS lyann_prelaunch_archive_20261017 CASCADE;',
         'DROP SCHEMA IF EXISTS public CASCADE;',
-        'CREATE SCHEMA public;',
-        'GRANT USAGE ON SCHEMA public TO postgres, anon, authenticated, service_role;'
+        'DROP SCHEMA IF EXISTS private CASCADE;'
     ].join('\n');
 }
 
@@ -150,9 +204,24 @@ function workDir() {
     return dir;
 }
 
+function endpoint(ref) {
+    const staging = ref === STAGING_REF;
+    const host = staging ? (process.env.LYANN_STAGING_DB_HOST || STAGING_HOST) : (process.env.LYANN_PRODUCTION_DB_HOST || HOST);
+    const user = staging ? (process.env.LYANN_STAGING_DB_USER || ('postgres.' + ref)) : (process.env.LYANN_PRODUCTION_DB_USER || ('postgres.' + ref));
+    const port = staging ? (process.env.LYANN_STAGING_DB_PORT || '5432') : (process.env.LYANN_PRODUCTION_DB_PORT || '5432');
+    const direct = host.startsWith('db.') && host.endsWith('.supabase.co');
+    const pooler = host === HOST || host === STAGING_HOST;
+    if (direct && !host.includes(ref)) throw new Error('hôte incompatible avec ' + ref);
+    if (!direct && !pooler) throw new Error('hôte refusé pour ' + ref);
+    if (direct && user !== 'postgres') throw new Error('la connexion directe exige l\'utilisateur postgres');
+    if (pooler && user !== 'postgres.' + ref) throw new Error('utilisateur incompatible avec ' + ref);
+    return { host, user, port };
+}
+
 function psql(ref, password, sql) {
+    const target = endpoint(ref);
     const result = spawnSync(bin('psql'), [
-        '-h', HOST, '-p', '5432', '-U', 'postgres.' + ref, '-d', 'postgres',
+        '-h', target.host, '-p', target.port, '-U', target.user, '-d', 'postgres',
         '-v', 'ON_ERROR_STOP=1', '-X', '-q', '-t', '-A', '-c', sql
     ], { env: { ...process.env, PGPASSWORD: password, PGSSLMODE: 'require' }, encoding: 'utf8' });
     if (result.status !== 0) throw new Error('psql a échoué sur ' + ref);
@@ -167,8 +236,9 @@ function assert97(ref, password) {
 }
 
 function dump(ref, password, args, file) {
+    const target = endpoint(ref);
     const result = spawnSync(bin('pg_dump'), [
-        '-h', HOST, '-p', '5432', '-U', 'postgres.' + ref, '-d', 'postgres', ...args, '-f', file
+        '-h', target.host, '-p', target.port, '-U', target.user, '-d', 'postgres', ...args, '-f', file
     ], { env: { ...process.env, PGPASSWORD: password, PGSSLMODE: 'require' }, encoding: 'utf8' });
     if (result.status !== 0) throw new Error('pg_dump a échoué sur ' + ref);
     fs.chmodSync(file, 0o600);
@@ -196,8 +266,22 @@ function run(decision, argv, env) {
     if (decision.phase === 'preflight') {
         assert97(STAGING_REF, stagingPassword);
         const users = psql(PRODUCTION_REF, productionPassword, 'SELECT count(*) FROM auth.users');
-        const objects = psql(PRODUCTION_REF, productionPassword, "SELECT count(*) FROM storage.objects WHERE bucket_id = 'chat-attachments'");
-        console.log(JSON.stringify({ ok: true, phase: 'preflight', staging97: true, productionUsers: Number(users), privateChatAttachments: Number(objects), writes: false }));
+        const objects = psql(PRODUCTION_REF, productionPassword, "SELECT coalesce(string_agg((metadata->>'size') || ':' || coalesce(metadata->>'mimetype',''), ',' ORDER BY (metadata->>'size')), '') FROM storage.objects WHERE bucket_id = 'chat-attachments'");
+        const stagingBuckets = psql(STAGING_REF, stagingPassword, "SELECT string_agg(name, ',' ORDER BY name) FROM storage.buckets");
+        const productionBuckets = psql(PRODUCTION_REF, productionPassword, "SELECT string_agg(name, ',' ORDER BY name) FROM storage.buckets");
+        const stagingPolicies = psql(STAGING_REF, stagingPassword, "SELECT count(*) FROM pg_policies WHERE schemaname = 'storage'");
+        const productionPolicies = psql(PRODUCTION_REF, productionPassword, "SELECT count(*) FROM pg_policies WHERE schemaname = 'storage'");
+        const stagingRealtime = psql(STAGING_REF, stagingPassword, "SELECT coalesce(string_agg(tablename, ',' ORDER BY tablename), '') FROM pg_publication_tables WHERE pubname = 'supabase_realtime'");
+        const productionRealtime = psql(PRODUCTION_REF, productionPassword, "SELECT coalesce(string_agg(tablename, ',' ORDER BY tablename), '') FROM pg_publication_tables WHERE pubname = 'supabase_realtime'");
+        const stagingTriggers = psql(STAGING_REF, stagingPassword, "SELECT count(*) FROM pg_trigger t JOIN pg_proc p ON p.oid = t.tgfoid JOIN pg_class c ON c.oid = t.tgrelid JOIN pg_namespace n ON n.oid = c.relnamespace WHERE NOT t.tgisinternal AND n.nspname IN ('auth', 'storage') AND p.pronamespace = 'public'::regnamespace");
+        const missingBuckets = stagingBuckets.split(',').filter((name) => name && !productionBuckets.split(',').includes(name));
+        console.log(JSON.stringify({
+            ok: true, phase: 'preflight', staging97: true, productionUsers: Number(users),
+            privateChatAttachments: objects ? objects.split(',').length : 0, privateObjects: objects,
+            storagePolicies: { staging: Number(stagingPolicies), production: Number(productionPolicies) },
+            realtime: { staging: stagingRealtime, production: productionRealtime },
+            crossTriggersOnStaging: Number(stagingTriggers), missingBuckets, writes: false
+        }));
         return { ok: true, code: 0 };
     }
     if (decision.phase === 'backup') {
@@ -216,14 +300,30 @@ function run(decision, argv, env) {
         assert97(STAGING_REF, stagingPassword);
         const file = path.join(workDir(), 'staging-schema.sql');
         dump(STAGING_REF, stagingPassword, ['--schema-only', '--schema=public', '--schema=private', '--no-owner'], file);
-        const sql = fs.readFileSync(file, 'utf8');
+        let sql = fs.readFileSync(file, 'utf8');
+        const globalAcl = psql(STAGING_REF, stagingPassword, "SELECT coalesce(d.defaclacl::text, '') FROM pg_default_acl d WHERE d.defaclrole = 'postgres'::regrole AND d.defaclnamespace = 0 AND d.defaclobjtype = 'f'");
+        if (!globalAcl || /(^|[{,])=X\//.test(globalAcl)) return stop('migration 97 : le droit global PUBLIC est encore présent');
+        if (!/ALTER DEFAULT PRIVILEGES FOR ROLE postgres REVOKE (EXECUTE|ALL) ON FUNCTIONS FROM PUBLIC;/.test(sql)) {
+            sql += '\nALTER DEFAULT PRIVILEGES FOR ROLE postgres REVOKE EXECUTE ON FUNCTIONS FROM PUBLIC;\n';
+        }
+        const publicExtensions = psql(STAGING_REF, stagingPassword, "SELECT coalesce(string_agg(e.extname, ',' ORDER BY e.extname), '') FROM pg_extension e JOIN pg_namespace n ON n.oid = e.extnamespace WHERE n.nspname = 'public'").split(',').filter(Boolean);
+        const missingExtensions = publicExtensions.filter((name) => !sql.includes('CREATE EXTENSION IF NOT EXISTS ' + name + ' WITH SCHEMA public'));
+        if (missingExtensions.length) {
+            const marker = 'CREATE SCHEMA public;\n';
+            const insertAt = sql.indexOf(marker);
+            if (insertAt < 0) return stop('export sans CREATE SCHEMA public');
+            const extensionSql = missingExtensions.map((name) => 'CREATE EXTENSION IF NOT EXISTS ' + name + ' WITH SCHEMA public;').join('\n') + '\n';
+            sql = sql.slice(0, insertAt + marker.length) + extensionSql + sql.slice(insertAt + marker.length);
+        }
+        fs.writeFileSync(file, sql, { mode: 0o600 });
         if (!schemaSqlIncludes97(sql)) return stop('l\'export Staging ne contient pas 97 et 97b');
-        const triggers = psql(STAGING_REF, stagingPassword, "SELECT pg_get_triggerdef(t.oid) || ';' FROM pg_trigger t JOIN pg_class c ON c.oid = t.tgrelid WHERE NOT t.tgisinternal AND t.tgname IN ('on_auth_user_created', 'trg_record_public_media_release', 'trg_refuse_new_public_media')");
-        const complements = path.join(path.dirname(file), 'staging-triggers.sql');
-        fs.writeFileSync(complements, triggers + '\n', { mode: 0o600 });
-        if (!complementsReady(triggers)) return stop('les trois déclencheurs croisés sont absents de Staging');
+        const complementsSql = psql(STAGING_REF, stagingPassword, COMPLEMENTS_SQL);
+        const complements = path.join(path.dirname(file), 'staging-complements.sql');
+        fs.writeFileSync(complements, complementsSql + '\n', { mode: 0o600 });
+        if (!complementsReady(complementsSql)) return stop('compléments Staging incomplets : déclencheurs, politiques, buckets ou Realtime');
         sha256(file);
-        console.log(JSON.stringify({ ok: true, phase: 'export-schema', file, migration97: true, migration97b: true, writes: false }));
+        sha256(complements);
+        console.log(JSON.stringify({ ok: true, phase: 'export-schema', file, complements, migration97: true, migration97b: true, writes: false }));
         return { ok: true, code: 0 };
     }
     if (decision.phase === 'postcheck') {
@@ -313,6 +413,6 @@ function main(argv = process.argv.slice(2), env = process.env) {
 
 module.exports = {
     AUTHORIZATION, PRODUCTION_REF, STAGING_REF, FUNCTIONS_97B, GATE_97_SQL,
-    decide, schemaSqlIncludes97, complementsReady, publicSchemaResetSql, phaseTouches, usage
+    decide, schemaSqlIncludes97, complementsReady, publicSchemaResetSql, phaseTouches, endpoint, COMPLEMENTS_SQL, usage
 };
 if (require.main === module) main();
