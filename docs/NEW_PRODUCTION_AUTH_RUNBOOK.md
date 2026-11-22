@@ -4,25 +4,33 @@ Projet exclusivement autorisé : `bmbmdnytctdxktwjmmqn`. NO-GO public maintenu. 
 
 **Règle d'arrêt.** Aucun repli vers une ouverture des inscriptions sans crochet fonctionnel. Si le crochet ne reconnaît pas Google, STOP : les inscriptions restent fermées, on diagnostique, rien d'autre ne change.
 
-## A. Google Cloud : ajouter le callback au client existant
+## A. Google Cloud : un client OAuth dédié à la nouvelle Production
 
-Valeur à ajouter, et rien d'autre :
+Décision : un client neuf, propre à la nouvelle Production. Le client de l'ancienne Production, ses URI et ses deux secrets ne sont ni ouverts en écriture, ni modifiés, ni désactivés, ni supprimés. Aucun secret n'est ajouté à ce client.
+
+Valeur de callback, la seule à déclarer :
 
 ```
 https://bmbmdnytctdxktwjmmqn.supabase.co/auth/v1/callback
 ```
 
-1. Ouvrir l'ancien projet Supabase en lecture seule : Authentication, Sign In / Providers, Google. Relever le champ **Client IDs** (se termine par `.apps.googleusercontent.com`). Ne rien modifier, ne pas cliquer sur Save.
-2. Ouvrir https://console.cloud.google.com, choisir le projet Google Cloud propriétaire de ce client. Ouvrir **APIs & Services, Credentials** (ou **Google Auth Platform, Clients**) et cliquer sur le client dont l'identifiant est celui relevé. Type attendu : Web application.
-3. Section **Authorized redirect URIs** : cliquer **Add URI**, coller la valeur ci-dessus. Ne supprimer ni modifier aucune URI existante (l'actuelle est `https://gzispjfoywklpqatjyop.supabase.co/auth/v1/callback`). Ne pas toucher aux **Authorized JavaScript origins**. Cliquer **Save**. La prise en compte peut demander quelques minutes.
-4. **Secret : ne rien créer d'abord.** Le secret de ce client est-il enregistré chez toi (gestionnaire de mots de passe, Trousseau) ? Oui : le réutiliser tel quel à l'étape B, aucun secret créé ni remplacé. Non (Google n'affiche plus un secret existant) : sur la page du client, **Client secrets, Add secret** (jamais Disable ni Delete sur l'ancien), copier la valeur affichée une seule fois, puis, dans un terminal, sans la mettre dans le chat :
+1. Ouvrir https://console.cloud.google.com et choisir **le même projet Google Cloud** que le client « Lyann Web » (l'écran de consentement est partagé : rien à revalider). Ne rien ouvrir en édition sur « Lyann Web ».
+2. **APIs & Services, Credentials** (ou **Google Auth Platform, Clients**), puis **Create credentials, OAuth client ID** (ou **Create client**).
+3. Champs exacts :
+   - **Application type** : `Web application`
+   - **Name** : `Lyann Web - Production V2`
+   - **Authorized JavaScript origins** : laisser vide.
+   - **Authorized redirect URIs** : **Add URI**, coller `https://bmbmdnytctdxktwjmmqn.supabase.co/auth/v1/callback`. Une seule entrée.
+4. **Create.** La boîte de dialogue affiche le **Client ID** et le **Client secret**. Le secret n'est montré qu'à cet instant : ne pas fermer la fenêtre avant l'étape 5. Ne pas utiliser **Download JSON** (il écrit le secret dans un fichier).
+5. Conserver le secret dans le Trousseau, sans le coller dans le chat ni dans un fichier. Copier la valeur du champ **Client secret**, puis dans un terminal :
 
    ```
    security add-generic-password -U -s lyann-google-oauth-secret-v2 -a lyann -w
    ```
 
-   Le Trousseau demande la valeur ; la coller à cet endroit.
-5. Écran de consentement (**Google Auth Platform, Audience**) : si l'état est « Testing », l'adresse OWNER doit figurer parmi les utilisateurs de test, sinon Google refusera la connexion. Si l'état est « In production », rien à faire.
+   Le Trousseau demande la valeur : la coller à cet endroit. Le **Client ID** n'est pas secret ; le noter pour l'étape B.3.
+6. Pour le coller dans Supabase sans l'afficher : la valeur est encore dans le presse-papiers à ce stade (sinon : `security find-generic-password -s lyann-google-oauth-secret-v2 -a lyann -w | pbcopy`). Après l'enregistrement dans Supabase, vider le presse-papiers avec `pbcopy < /dev/null`.
+7. Écran de consentement (**Google Auth Platform, Audience**), partagé avec l'ancien client : si l'état est « Testing », l'adresse OWNER doit figurer parmi les utilisateurs de test, sinon Google refuse la connexion. Si l'état est « In production », rien à faire. Ne modifier aucun autre réglage de l'écran de consentement.
 
 ## B. Supabase, nouveau projet : dans cet ordre, une seule session
 
@@ -31,10 +39,10 @@ Tableau de bord du projet `bmbmdnytctdxktwjmmqn` (vérifier la référence dans 
 1. **Authentication, Sign In / Providers**, bloc **User Signups** : désactiver **Allow new users to sign up**. Save. À faire en premier.
 2. Même page, fournisseur **Email** : **Confirm email** activé, **Minimum password length** = `8`. Les autres fournisseurs (Apple, phone, etc.) restent désactivés.
 3. Fournisseur **Google** : **Enable Sign in with Google** activé.
-   - **Client IDs** : l'identifiant relevé à l'étape A.1, sans espace.
-   - **Client Secret (for OAuth)** : le secret de l'étape A.4.
+   - **Client IDs** : le Client ID du nouveau client `Lyann Web - Production V2` (étape A.4), sans espace. Jamais l'identifiant de « Lyann Web ».
+   - **Client Secret (for OAuth)** : le secret du nouveau client (étape A.6), depuis le Trousseau `lyann-google-oauth-secret-v2`.
    - **Skip nonce checks** : désactivé. **Allow users without an email** : désactivé.
-   - **Callback URL (for OAuth)** affichée en lecture seule : doit être exactement `https://bmbmdnytctdxktwjmmqn.supabase.co/auth/v1/callback`, identique à l'URI ajoutée chez Google. Save.
+   - **Callback URL (for OAuth)** affichée en lecture seule : doit être exactement `https://bmbmdnytctdxktwjmmqn.supabase.co/auth/v1/callback`, identique à l'URI déclarée chez Google. Save.
 4. **Authentication, URL Configuration** :
    - **Site URL** : `http://127.0.0.1:53682`
    - **Redirect URLs** : une seule entrée, `http://127.0.0.1:53682/callback`. Supprimer toute autre entrée (le défaut `http://localhost:3000` n'a pas à rester). Save.

@@ -464,3 +464,15 @@ test('le guide des manipulations ne contient aucun secret, aucune adresse OWNER,
     assert.match(guide, /### STOP/);
     assert.doesNotMatch(read('docs', 'NEW_PRODUCTION_AUTH_ADMIN_PLAN.md'), /Repli : ouvrir/);
 });
+
+test('le guide Google décrit un client dédié, sans toucher au client de l\'ancienne Production ni à ses secrets', () => {
+    const guide = read('docs', 'NEW_PRODUCTION_AUTH_RUNBOOK.md');
+    assert.match(guide, /Lyann Web - Production V2/);
+    assert.match(guide, /Create credentials, OAuth client ID/);
+    assert.match(guide, /lyann-google-oauth-secret-v2/);
+    assert.doesNotMatch(guide, /Add secret/, 'aucun secret ajouté au client existant');
+    assert.doesNotMatch(guide, /relevé à l'étape A\.1/);
+    assert.match(guide, /Jamais l'identifiant de « Lyann Web »/);
+    assert.match(guide, /Ne pas utiliser \*\*Download JSON\*\*/);
+    assert.doesNotMatch(read('docs', 'NEW_PRODUCTION_AUTH_ADMIN_PLAN.md'), /second secret|Add secret|Authorized redirect URIs.{0,40}ancien/);
+});

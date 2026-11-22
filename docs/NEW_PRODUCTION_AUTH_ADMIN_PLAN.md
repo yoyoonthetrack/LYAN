@@ -73,7 +73,7 @@ Légende : **M** manuel, **A** automatisable par moi, **R** ton accord requis av
 
 | # | Étape | Qui | Prêt |
 |---|---|---|---|
-| 1 | Google Cloud : sur le client OAuth existant, **ajouter** `https://bmbmdnytctdxktwjmmqn.supabase.co/auth/v1/callback` aux URI autorisées (n'en retirer aucune), puis réutiliser le secret du client s'il est connu ; **seulement s'il ne l'est plus**, ajouter un second secret (jamais remplacer l'ancien) et le noter au Trousseau `lyann-google-oauth-secret-v2` | M | procédure |
+| 1 | Google Cloud : créer un client OAuth Web dédié `Lyann Web - Production V2` avec le seul callback `https://bmbmdnytctdxktwjmmqn.supabase.co/auth/v1/callback`, secret au Trousseau `lyann-google-oauth-secret-v2`. Le client de l'ancienne Production et ses deux secrets ne sont pas touchés | M | procédure |
 | 2 | Tableau de bord du nouveau projet, une seule session : `disable_signup` activé **d'abord**, Google activé (client et secret de l'étape 1), Site URL `http://127.0.0.1:53682`, redirections `http://127.0.0.1:53682/callback`, confirmation d'adresse exigée, mot de passe d'au moins 8 caractères, Apple inactif. Contrôle : `verify-new-production-auth.js --phase locked` | M puis A, **R** | fichier de réglages et vérificateur prêts |
 | 3 | Clé `service_role` du nouveau projet (tableau de bord, Project Settings, API) copiée au Trousseau `lyann-supabase-service-role-newprod`. Jamais le jeton personnel | M | procédure |
 | 4 | Support : `create-support-account.js` (simulation, puis `--execute`), puis `production-finalize-support-account.sql`, puis `production-verify-support-account.sql` | A, **R** | prêt, testé |
@@ -85,9 +85,9 @@ Légende : **M** manuel, **A** automatisable par moi, **R** ton accord requis av
 | 10 | SMTP et modèles : voir ci-dessous. Non bloquant pour 1 à 9 (aucun e-mail n'y est envoyé) ; requis avant tout vrai membre | M | procédure |
 | 11 | Projet Vercel isolé et Preview | **R** | code prêt, Vercel non créé |
 
-### Google : réutiliser le client existant
+### Google : client dédié à la nouvelle Production
 
-Possible, et c'est le choix recommandé : Google accepte plusieurs URI de redirection par client ; en ajouter une ne modifie pas les anciennes. Les deux projets Supabase partagent alors l'écran de consentement et son état de validation. Le secret du client n'est plus ré-affichable dans la console Google : s'il n'est pas déjà enregistré chez toi, on ajoute un second secret (les deux coexistent), jamais de remplacement. Je n'ai pas pu relever depuis ici quel client l'ancienne Production utilise ni son état : à constater à l'écran à l'étape 1. Le flux natif et web passe par la même URI Supabase, donc aucun client iOS ou Android supplémentaire.
+Décision du 22 novembre : un client neuf dans le même projet Google Cloud, donc le même écran de consentement et sa validation, mais ses propres URI et son propre secret. Le client « Lyann Web » de l'ancienne Production, son URI et ses deux secrets restent intacts ; Google refuse d'en créer un troisième et on ne désactive ni ne supprime aucun secret. Le flux natif et web passe par la même URI Supabase, donc aucun client iOS ou Android supplémentaire. Manipulations exactes : `docs/NEW_PRODUCTION_AUTH_RUNBOOK.md`, section A.
 
 ### SMTP et modèles de l'ancienne Production, en lecture seule
 
