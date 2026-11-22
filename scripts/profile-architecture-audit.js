@@ -21,7 +21,7 @@ if (fs.existsSync(path.join(root, 'profile-repository.js'))) {
 
 if (fs.existsSync(path.join(root, 'script.js'))) {
   const source = read('script.js');
-  const start = source.indexOf('async function openPublicMemberProfile(memberId, entryPoint) {');
+  const start = source.indexOf('async function openPublicMemberProfile(memberId, entryPoint');
   const end = source.indexOf('    window.openPublicMemberProfile = openPublicMemberProfile;', start);
   if (start === -1 || end === -1) {
     fail('script.js: public profile opener not found');

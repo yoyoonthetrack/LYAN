@@ -5,7 +5,7 @@ const { buildHtml } = require('../shared-html-build');
 
 const root = path.resolve(__dirname, '..');
 const routerSource = fs.readFileSync(path.join(root, 'app-router.js'), 'utf8');
-const sourceHtml = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
+const sourceHtml = fs.readFileSync(path.join(root, 'discover.html'), 'utf8'); // index.html n'est plus qu'une redirection vers /discover
 const failures = [];
 const fail = (message) => failures.push(message);
 const assert = (condition, message) => { if (!condition) fail(message); };
@@ -28,7 +28,7 @@ const bodyClassList = {
 
 const document = {
   readyState: 'loading',
-  documentElement: { classList: { remove() {} } },
+  documentElement: { classList: { remove() {}, contains() { return false; } } },
   head: { appendChild() {} },
   body: { classList: bodyClassList, style: {} },
   addEventListener(type, handler) {

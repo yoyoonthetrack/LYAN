@@ -5,7 +5,7 @@ const repo = read('explorer-repository.js');
 const ui = read('explorer-ui.js');
 const results = read('results.html');
 const api = read('api-client.js');
-assert(repo.includes("readAll('public_profiles')"), 'Discovery must use public identity, not private profiles');
+assert(repo.includes("readAll('public_profiles'"), 'Discovery must use public identity, not private profiles');
 assert(repo.includes("readAll('services')"), 'Real services required');
 assert(repo.includes('isPublishedService') && repo.includes('presentService'), 'Service rows must tolerate canonical active/category_id columns');
 assert(api.includes('productionServiceInsert') && api.includes('is_active: true'), 'Skill writes must target the production services schema first');

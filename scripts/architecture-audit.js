@@ -186,13 +186,14 @@ if (!read('legal.html').includes('Conditions &amp; informations légales') && !r
 if (!read('legal.html').includes('Consulter les CGU')) fail('legal.html: CGU hub action missing');
 if (!read('legal.html').includes('class="legal-drawer"')) fail('legal.html: long legal documents missing');
 if ((read('legal.html').match(/class="legal-drawer"/g) || []).length !== 8) fail('legal.html: expected 8 long legal documents');
-if (!read('index.html').includes('href="legal.html"')) fail('index.html: footer must link to conditions');
+// index.html n'est plus que la redirection vers /discover : la page d'accueil marketing est bienvenue.html.
+if (!read('bienvenue.html').includes('href="legal.html"')) fail('bienvenue.html: footer must link to conditions');
 if (!fs.existsSync(path.join(root, 'confidentialite.html'))) fail('confidentialite.html: privacy policy page missing');
 if (!read('confidentialite.html').includes('Politique de confidentialité')) fail('confidentialite.html: privacy policy title missing');
-if (!read('index.html').includes('href="confidentialite.html"')) fail('index.html: footer must link to privacy policy');
+if (!read('bienvenue.html').includes('href="confidentialite.html"')) fail('bienvenue.html: footer must link to privacy policy');
 if (!fs.existsSync(path.join(root, 'lyann-home-story-square.mp4'))) fail('lyann-home-story-square.mp4: native home story video missing');
-if (!read('index.html').includes('data-src-web="lyann-home-story.mp4')) fail('index.html: web home story must use the 16:9 video');
-if (!read('index.html').includes('data-src-native="lyann-home-story-square.mp4')) fail('index.html: native home story must use the square video');
+if (!read('bienvenue.html').includes('data-src-web="lyann-home-story.mp4')) fail('bienvenue.html: web home story must use the 16:9 video');
+if (!read('bienvenue.html').includes('data-src-native="lyann-home-story-square.mp4')) fail('bienvenue.html: native home story must use the square video');
 if (!read('script.js').includes('function bindHeroStoryMedia()')) fail('script.js: home story must pick web vs native source at runtime');
 if (!read('build_mobile.js').includes("'.mp4'")) fail('build_mobile.js: Capacitor artifact must copy the home story video');
 
