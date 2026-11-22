@@ -8,6 +8,10 @@
 -- Le tri utilise COLLATE "C" pour que deux bases de collation différente donnent le même ordre.
 -- Aucune donnée métier n'est lue : seuls le catalogue et la configuration des buckets le sont.
 -- Les empreintes sont des md5 de définitions, jamais de contenu utilisateur.
+-- Deux réglages rendent l'empreinte comparable entre un cluster local et un projet Supabase hébergé :
+--   - le search_path est fixé, car pg_get_expr qualifie ou non `extensions.` selon le search_path de la session ;
+--   - les éléments d'une liste d'ACL sont triés, car l'ordre d'une liste de droits n'a pas de sens.
+SET search_path = public;
 
 WITH
 nsp AS (
@@ -72,7 +76,7 @@ rows_all AS (
       FROM pg_namespace n WHERE n.nspname IN ('public', 'private')
     UNION ALL
     SELECT 'default_acl', pg_get_userbyid(d.defaclrole) || '/' || coalesce(d.defaclnamespace::regnamespace::text, '*') || '/' || d.defaclobjtype::text,
-           d.defaclacl::text
+           (SELECT string_agg(x::text, ',' ORDER BY x::text COLLATE "C") FROM unnest(d.defaclacl) x)
       FROM pg_default_acl d WHERE pg_get_userbyid(d.defaclrole) = 'postgres'
     UNION ALL
     SELECT 'extension_public', e.extname, e.extnamespace::regnamespace::text

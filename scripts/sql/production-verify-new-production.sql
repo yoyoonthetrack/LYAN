@@ -66,10 +66,10 @@ checks(ord, name, expected, actual) AS (
     UNION ALL SELECT 25, 'RPC financières exécutables par anon', '0',
         (SELECT count(*)::text FROM fn WHERE has_function_privilege('anon', oid, 'EXECUTE') AND res <> 'trigger'
             AND proname ~ '(refund|payout|transfer|settle|dispute_settlement|milestone_transfer|payment)')
-    UNION ALL SELECT 26, 'droits par défaut postgres/public sur les fonctions', '{service_role=X/postgres,postgres=X/postgres}',
-        (SELECT defaclacl::text FROM pg_default_acl WHERE pg_get_userbyid(defaclrole) = 'postgres' AND defaclnamespace = 'public'::regnamespace AND defaclobjtype = 'f')
-    UNION ALL SELECT 27, 'droits par défaut globaux postgres sur les fonctions (PUBLIC retiré)', '{postgres=X/postgres}',
-        (SELECT defaclacl::text FROM pg_default_acl WHERE pg_get_userbyid(defaclrole) = 'postgres' AND defaclnamespace = 0 AND defaclobjtype = 'f')
+    UNION ALL SELECT 26, 'droits par défaut postgres/public sur les fonctions', 'postgres=X/postgres,service_role=X/postgres',
+        (SELECT string_agg(x::text, ',' ORDER BY x::text COLLATE "C") FROM pg_default_acl, unnest(defaclacl) x WHERE pg_get_userbyid(defaclrole) = 'postgres' AND defaclnamespace = 'public'::regnamespace AND defaclobjtype = 'f')
+    UNION ALL SELECT 27, 'droits par défaut globaux postgres sur les fonctions (PUBLIC retiré)', 'postgres=X/postgres',
+        (SELECT string_agg(x::text, ',' ORDER BY x::text COLLATE "C") FROM pg_default_acl, unnest(defaclacl) x WHERE pg_get_userbyid(defaclrole) = 'postgres' AND defaclnamespace = 0 AND defaclobjtype = 'f')
     -- migration 107 : toute fonction SECURITY DEFINER a un search_path fixe
     UNION ALL SELECT 28, 'fonctions SECURITY DEFINER sans search_path fixe', '0',
         (SELECT count(*)::text FROM fn JOIN pg_proc p USING (oid)
