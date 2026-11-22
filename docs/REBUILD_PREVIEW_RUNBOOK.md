@@ -106,3 +106,11 @@ Solution retenue, minimale : UN déploiement d'amorçage INERTE, cible Productio
 - `https://lyann-rebuild-preview.vercel.app` (domaine par défaut de la Production) répond 200 SANS session : la protection `all_except_custom_domains` ne couvre pas ce domaine Production. Contenu : une phrase inerte, aucune donnée, aucune fonction. L'URL unique du déploiement répond 302 vers l'authentification Vercel.
 - Les déploiements Preview de l'application (URL unique, 302/401 sans session) restent protégés. L'application ne tourne jamais sur la Production Vercel (`REBUILD_ON_VERCEL_PRODUCTION`).
 - NE PAS utiliser `vercel curl` pour tester : il crée un secret « Protection Bypass for Automation » sur le projet (révoqué ici). Tester avec `curl`, qui doit recevoir 302/401 sans session.
+
+### Premier déploiement Preview de l'application (2026-11-22)
+
+- Déploiement `dpl_7UPj2nFevssrjrdrYMiEK2HVSeXJ`, environnement preview (cible nulle), READY, commit `1b3491e`, empreinte du paquet `e0b7a0cb…`.
+- URL unique : `https://lyann-rebuild-preview-jqdjj0rdh-yoyo-d85d.vercel.app` : 302 vers l'authentification Vercel sans session (y compris `/v1/*`).
+- `/v1/runtime/identity` (avec session Vercel, navigateur) : `kind=rebuild`, `isolation=REBUILD_ISOLATED`, `supabase_ref=bmbmdnytctdxktwjmmqn`, `vercel_env=preview`, `production=false`, commit identique.
+- Routes bloquées : paiements 403 `REBUILD_PAYMENTS_DISABLED` ; routes historiques (`/v1/members`, `/v1/auth/login`, `/v1/payments/create-intent`) 410 ; routes admin sans jeton 401 `ADMIN_AUTH_REQUIRED`.
+- Auth à ajouter pour la connexion Google : `https://lyann-rebuild-preview-jqdjj0rdh-yoyo-d85d.vercel.app/` (membre, `redirectTo = origine + '/'`) et `https://lyann-rebuild-preview-jqdjj0rdh-yoyo-d85d.vercel.app/admin` (console, `redirectTo = origine + chemin`). Chaque redéploiement crée une nouvelle URL.
