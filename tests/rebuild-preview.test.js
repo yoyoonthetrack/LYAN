@@ -29,6 +29,7 @@ const goodEnv = () => ({
     LYANN_E2E_WRITE_PROJECT_REF: REF,
     LYANN_SUPABASE_LOCK: REF,
     LYANN_SUPABASE_ANON_KEY: 'sb_publishable_ABCDEFGHIJKLMNOPQRSTUV',
+    SUPABASE_ANON_KEY: 'sb_publishable_ABCDEFGHIJKLMNOPQRSTUV',
     SUPABASE_SERVICE_ROLE_KEY: 'sb_secret_ABCDEFGHIJKLMNOPQRSTUV',
     LYANN_RELEASE_SHA: 'a'.repeat(40)
 });
@@ -96,6 +97,7 @@ test('environnement de build: refuse tout autre Supabase, clé inversée ou réf
         [{ SUPABASE_SERVICE_ROLE_KEY: jwt({ role: 'anon', ref: REF }) }, /service_role/],
         [{ SUPABASE_SERVICE_ROLE_KEY: jwt({ role: 'service_role', ref: 'gzispjfoywklpqatjyop' }) }, /autre projet/],
         [{ SUPABASE_SERVICE_ROLE_KEY: '' }, /clé serveur Supabase absente/],
+        [{ SUPABASE_ANON_KEY: '' }, /SUPABASE_ANON_KEY absente/],
         [{ LYANN_SUPABASE_ANON_KEY: 'sb_publishable_ABCDEFGHIJKLMNOPQRSTUV', SUPABASE_SERVICE_ROLE_KEY: 'sb_publishable_ABCDEFGHIJKLMNOPQRSTUV' }, /clé serveur/]
     ];
     for (const [patch, expected] of cases) {

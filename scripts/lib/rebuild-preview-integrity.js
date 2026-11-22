@@ -64,6 +64,8 @@ function rebuildPreviewEnvProblems(env) {
     const lock = get('LYANN_SUPABASE_LOCK');
     if (lock.length) only('verrou Supabase (LYANN_SUPABASE_LOCK)', lock, REBUILD_REF);
 
+    // Le serveur lit SUPABASE_ANON_KEY (client Supabase au nom de l'utilisateur) ; le navigateur reçoit l'une ou l'autre au build.
+    if (!String(env.SUPABASE_ANON_KEY || '').trim()) problems.push('SUPABASE_ANON_KEY absente (client serveur au nom de l\'utilisateur)');
     const anons = get('LYANN_SUPABASE_ANON_KEY', 'SUPABASE_ANON_KEY');
     if (!anons.length) problems.push('clé publique Supabase absente');
     for (const anon of anons) {
