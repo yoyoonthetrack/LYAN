@@ -28,7 +28,12 @@ test('preview script refuses without its own authorization flag', () => {
     assert.match(run.stdout, /non autorisée/);
 });
 
-test('preview dry run prints a preview command for lyann-staging-preview only', { skip: !fs.existsSync(path.join(root, '.vercel', 'project.json')) && 'no local Vercel link' }, () => {
+test('preview dry run prints a preview command for lyann-staging-preview only', { skip: (() => {
+    // Ne s'exécute que si le lien local vise bien le projet Staging (le lien de la Preview rebuild est refusé par cette garde, à raison).
+    const link = path.join(root, '.vercel', 'project.json');
+    if (!fs.existsSync(link)) return 'no local Vercel link';
+    try { return JSON.parse(fs.readFileSync(link, 'utf8')).projectId === 'prj_FHIKUKYa8IwpiitigUma4gTtTF6q' ? false : 'local Vercel link is not the Staging project'; } catch (_) { return 'unreadable local Vercel link'; }
+})() }, () => {
     const run = spawnSync('sh', [script], {
         cwd: root,
         env: { PATH: process.env.PATH, LYANN_AUTHORIZE_STAGING_PREVIEW: '1', LYANN_STAGING_PREVIEW_DRY_RUN: '1' },
