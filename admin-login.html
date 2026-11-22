@@ -498,6 +498,17 @@
                 </button>
             </form>
 
+            <div style="display: flex; align-items: center; gap: 12px; margin: 18px 0; color: var(--admin-text-muted); font-size: 0.75rem;">
+                <span style="flex: 1; height: 1px; background: rgba(255, 255, 255, 0.12);"></span>
+                <span>ou</span>
+                <span style="flex: 1; height: 1px; background: rgba(255, 255, 255, 0.12);"></span>
+            </div>
+            <button type="button" id="btnAdminGoogle" onclick="handleAdminGoogleLogin()" style="width: 100%; padding: 13px 20px; background: #FFFFFF; border: 1px solid rgba(0, 0, 0, 0.12); border-radius: 12px; color: #243329; font-size: 0.95rem; font-weight: 600; cursor: pointer; display: flex; align-items: center; justify-content: center; gap: 10px;">
+                <i class="ph-bold ph-google-logo"></i>
+                <span id="btnAdminGoogleText">Se connecter avec Google</span>
+            </button>
+            <p style="margin: 10px 0 0; text-align: center; font-size: 0.72rem; color: var(--admin-text-muted); line-height: 1.4;">L'accès reste décidé par le serveur d'après la table des administrateurs, pas par le fournisseur de connexion.</p>
+
             <!-- Security Footer -->
             <div class="admin-login-footer">
                 <div class="security-badge-row">
@@ -583,6 +594,35 @@
         window.handleForgotPassword = function() {
             showAlert('error', "🔒 Réinitialisation Administrateur : Veuillez contacter le Super Admin (Owner) ou l'administration centrale.");
         };
+
+        // Connexion Google : Google ne donne aucun droit. Au retour sur /admin, le serveur décide d'après
+        // admin_members (/v1/admin/me) et la console ferme la session si le compte n'y figure pas.
+        async function handleAdminGoogleLogin() {
+            hideAlert();
+            const button = document.getElementById('btnAdminGoogle');
+            const label = document.getElementById('btnAdminGoogleText');
+            if (button) button.disabled = true;
+            if (label) label.textContent = 'Redirection vers Google…';
+            try {
+                const supabase = window.LYANN_API_CLIENT && window.LYANN_API_CLIENT.supabase;
+                if (!supabase || !supabase.auth || typeof supabase.auth.signInWithOAuth !== 'function') {
+                    throw new Error('Client de connexion non disponible.');
+                }
+                const { error } = await supabase.auth.signInWithOAuth({
+                    provider: 'google',
+                    options: {
+                        redirectTo: window.location.origin + '/admin',
+                        queryParams: { prompt: 'select_account' }
+                    }
+                });
+                if (error) throw error;
+            } catch (err) {
+                console.error('Connexion Google admin:', err);
+                showAlert('error', 'Connexion Google impossible pour le moment. Réessayez.');
+                if (button) button.disabled = false;
+                if (label) label.textContent = 'Se connecter avec Google';
+            }
+        }
 
         // Main Login Handler
         async function handleAdminLogin(event) {

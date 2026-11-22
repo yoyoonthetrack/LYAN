@@ -1,0 +1,11 @@
+{
+ "ok": false,
+ "stopped": {
+  "step": "identité",
+  "reasons": [
+   "le projet retourné n'est pas Staging (401, undefined)"
+  ]
+ },
+ "steps": [],
+ "report": {}
+}

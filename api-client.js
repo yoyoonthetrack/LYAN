@@ -3245,6 +3245,9 @@ const LYANN_API_CLIENT = {
     async advanceRequestLifecycle() {
         if (!this.supabase) return;
         try {
+            // Réservé aux membres connectés : la fonction n'est pas exécutable en anonyme (401 inutile sinon).
+            const { data: sessionData } = await this.supabase.auth.getSession();
+            if (!sessionData || !sessionData.session) return;
             const { error } = await this.supabase.rpc('lyann_advance_request_lifecycle');
             if (error && !/PGRST202|could not find the function|42883/i.test(error.message || error.code || '')) {
                 console.warn('[LYANN] lifecycle', error.message);

@@ -57,18 +57,40 @@ Sections : vue d'ensemble, utilisateurs, demandes, services, missions, messageri
 Pour chaque section : s'ouvre, aucune erreur 5xx, une section vide s'affiche vide (jamais « 0 » inventé), une erreur de lecture n'est pas présentée comme vide.
 Attendu en rebuild : les actions financières (remboursement, transfert, plafond) refusées ou verrouillées ; aucune exécution Stripe.
 
-## Phase 5 – Parcours métier (état actuel : un seul compte)
+## Phase 5 – Parcours métier (préparés, non exécutés)
 
-| Réf. | Parcours | Statut visé |
-| --- | --- | --- |
-| P1 | Profil OWNER : lecture et modification de son propre profil | à tester (écriture sur son compte seulement, accord préalable) |
-| P2 | Explorer → recherche → résultats | lecture seule, base vide aujourd'hui |
-| P3 | Publier un besoin (« Besoin d'un coup de main ») | à valider : écriture ; BLOCKED si la page applique le verrou de schéma V2 réservé à Staging |
-| P4 | Messagerie : ouverture, liste vide | lecture |
-| P5 | Messagerie : envoi, persistance après rechargement | ENVIRONMENT REQUIRED (deux comptes) |
-| P6 | Demande → proposition → acceptation → jalons | ENVIRONMENT REQUIRED (deux comptes) ; paiements BLOCKED |
-| P7 | Bokantaj | BLOCKED en rebuild (réservé à Staging), à confirmer par le message de la page |
-| P8 | Abonnement, achat | BLOCKED (paiement) |
+Contexte : le mode rebuild ne bloque côté serveur que deux familles : les routes financières (403 `REBUILD_PAYMENTS_DISABLED`)
+et les routes historiques (410 `LEGACY_ENDPOINT_DISABLED`). Le reste des écritures passe par le client Supabase sous RLS, donc
+**toute écriture de ces parcours est réelle, dans la base de la future Production**. Avant chaque parcours d'écriture : accord explicite,
+liste des lignes attendues, nettoyage prévu. Aucun parcours n'est lancé tant que ce n'est pas accordé.
+
+Qui peut tester quoi : OWNER seul = parcours à un compte. Tout parcours à deux rôles reste ENVIRONMENT REQUIRED
+tant que la décision sur les comptes QA n'est pas prise (crochet OWNER inchangé).
+
+| Réf. | Parcours | Compte | Écriture | Attendu en rebuild | Statut visé |
+| --- | --- | --- | --- | --- | --- |
+| P1 | Lire son profil OWNER (page, ville, territoire) | OWNER | non | profil affiché, aucune erreur | lecture, prêt |
+| P1b | Modifier un champ non sensible de son profil, puis le restaurer | OWNER | oui (1 ligne `profiles`) | enregistré, relu après rechargement | accord requis |
+| P2 | Explorer, recherche par catégorie, résultats | OWNER ou anonyme | non | listes vides ou conformes à la base, états vides lisibles | lecture, prêt |
+| P3 | Publier une annonce, la retrouver dans le fil, la fermer | OWNER | oui (`requests`) | publiée, visible, relue après rechargement ; clôture possible | accord requis |
+| P4 | Messagerie : ouverture, liste, état vide | OWNER | non | aucune erreur, aucun appel financier | lecture, prêt |
+| P5 | Messagerie : envoi et relecture | 2 comptes | oui | message persisté pour les deux | ENVIRONMENT REQUIRED |
+| P6 | Demande, proposition, acceptation | 2 comptes | oui | devis créé et accepté ; jalons et paiement refusés (403) | ENVIRONMENT REQUIRED ; paiement BLOCKED BY DESIGN |
+| P7 | Bokantaj : lecture du fil public, carte | anonyme | non | `bokantaj_posts` 200 (déjà vu) | lecture, prêt |
+| P7b | Bokantaj : publier, aimer, commenter | OWNER | oui | à constater : aucun verrou de schéma n'a été trouvé dans le client | accord requis |
+| P8 | Abonnement, achat, connexion de paiement | OWNER | non (refusé) | verrou affiché ou 403, jamais de saisie de carte | BLOCKED BY DESIGN |
+| P9 | Notifications, helpdesk membre | OWNER | selon l'écran | à constater | à planifier |
+| P10 | Déconnexion puis retour sur une page protégée | OWNER | non | retour à l'écran de connexion | prêt |
+
+Règles d'exécution :
+- Ordre : lectures (P1, P2, P4, P7, P10), puis écritures une par une (P1b, P3, P7b), chacune avec relevé avant et après et nettoyage.
+- Mêmes captures que la phase 2 : erreurs JS, rejets, 4xx/5xx, hôtes, écritures. Le collecteur refuse les écritures `/v1` ; pour les
+  parcours d'écriture il est réglé pour les compter seulement, jamais pour les masquer.
+- Un refus attendu (403 paiement, 410 historique) est un résultat valide, pas un échec.
+- Une écriture inattendue, ou toute requête vers un autre projet Supabase, arrête le parcours.
+
+Nettoyage : chaque ligne créée par un parcours est identifiée (titre préfixé `[QA]`) puis supprimée par son propriétaire (clôture ou
+suppression dans l'application), puis vérifiée par une lecture SQL à zéro ligne. Rien n'est supprimé au hasard.
 
 ## Obstacles connus (non à contourner)
 
@@ -115,3 +137,15 @@ OWNER restent HUMAN REQUIRED jusqu'à l'exécution de `scripts/browser-owner-che
   Bloquants possibles (RESTRICT) : `payments`, `disputes`, `post_transfer_*`, `professional_documents`, `admin_members`, `lyann_agents.linked_profile_id`.
   Les paiements étant bloqués par conception, un compte QA n'en génère aucun ; une vérification SQL de zéro ligne doit précéder la suppression.
 - Mot de passe : aléatoire, dans le Trousseau, jamais affiché.
+
+## Corrections locales issues des tests V2 (non déployées)
+
+| Constat | Correction |
+| --- | --- |
+| `/bienvenue` : trois `<img src="">` | avatar public sur le placeholder commun ; les deux aperçus sans attribut `src` (le script le pose à l'usage) |
+| `/feed` : RPC `lyann_advance_request_lifecycle` appelée en anonyme (401) | `advanceRequestLifecycle` ne part qu'avec une session |
+| `/admin` avant connexion : huit appels admin en 401 et une insertion `audit_logs` | lectures initiales, section Utilisateurs, salle Mika et journal `ADMIN_SESSION_START` déplacés dans `window.adminOnAuthorized`, appelé quand l'état passe à AUTHORIZED ; réarmé à la déconnexion |
+| `/admin-login` : pas de connexion Google | bouton Google, retour sur `/admin`, droits décidés par `/v1/admin/me` |
+
+Vérification : `tests/rebuild-preview-corrections.test.js` (statique). Le comportement réel (aucun appel anonyme sur `/feed` et `/admin`, section Utilisateurs
+chargée après connexion OWNER) reste à constater après un déploiement Preview, qui demande un accord.

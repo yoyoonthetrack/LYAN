@@ -346,6 +346,7 @@ window.forceAdminLogout = async function() {
 
     window.currentAdminUser = null;
     window.adminDataLoaded = false;
+    window.adminAuxLoaded = false;
 
     const loadingView = document.getElementById('adminAuthLoadingView');
     const loginView = document.getElementById('adminLoginView');
@@ -384,6 +385,7 @@ window.runAdminAuthCheck = async function(reason = 'BOOT') {
             if (loginView) loginView.style.display = 'none';
             if (shellView) shellView.style.display = 'flex';
             if (retryContainer) retryContainer.style.display = 'none';
+            if (typeof window.adminOnAuthorized === 'function') window.adminOnAuthorized();
         } else if (state === 'UNAUTHENTICATED' || state === 'FORBIDDEN' || state === 'ERROR') {
             if (loadingView) loadingView.style.display = 'none';
             if (shellView) shellView.style.display = 'none';
@@ -641,6 +643,7 @@ document.addEventListener('DOMContentLoaded', async () => {
             if (event === 'SIGNED_OUT') {
                 window.currentAdminUser = null;
                 window.adminDataLoaded = false;
+                window.adminAuxLoaded = false;
                 const loadingView = document.getElementById('adminAuthLoadingView');
                 const loginView = document.getElementById('adminLoginView');
                 const shellView = document.getElementById('adminShellView');
@@ -724,8 +727,8 @@ document.addEventListener('DOMContentLoaded', async () => {
     }
     window.recordAdminAuditLog = recordAdminAuditLog;
 
-    // Record initial admin session startup log
-    recordAdminAuditLog('ADMIN_SESSION_START', 'Système Admin', 'Session', window.currentAdminUser ? window.currentAdminUser.username : 'Admin', 'Connexion Administrateur Habilité');
+    // Le journal de début de session est écrit une fois la connexion autorisée (voir window.adminOnAuthorized) :
+    // avant, il partait dès le chargement et recevait un 401 pour un visiteur non connecté.
 
     // --------------------------------------------------------------------------
     // 0.B COMMAND PALETTE (⌘ K / CTRL + K)
@@ -5735,11 +5738,23 @@ document.addEventListener('DOMContentLoaded', async () => {
     // Chargement initial
     refreshDashboardData();
     renderNotificationsLogTable();
-    loadAdminRealData();
-    if (typeof window.loadAdminSection === 'function') {
-        window.loadAdminSection('sec-users');
-    }
-    window.loadMikaControlRoom();
+    // Les lectures du back-office ne partent qu'une fois la connexion autorisée : un visiteur non connecté
+    // n'émet plus aucun appel admin (il recevait huit 401). setViewState('AUTHORIZED') appelle ce crochet.
+    window.adminOnAuthorized = function adminOnAuthorized() {
+        if (!window.adminDataLoaded) {
+            window.adminDataLoaded = true;
+            loadAdminRealData();
+        }
+        if (!window.adminAuxLoaded) {
+            window.adminAuxLoaded = true;
+            if (typeof window.loadAdminSection === 'function') {
+                window.loadAdminSection('sec-users');
+            }
+            window.loadMikaControlRoom();
+            recordAdminAuditLog('ADMIN_SESSION_START', 'Système Admin', 'Session', window.currentAdminUser ? window.currentAdminUser.username : 'Admin', 'Connexion Administrateur Habilité');
+        }
+    };
+    if (window.AUTH_STATE === 'AUTHORIZED') window.adminOnAuthorized();
 
     document.querySelectorAll('button[id], .admin-icon-btn[id], .admin-nav-item, .mod-tab, .admin-modal-close, .command-palette-item, [onclick], [data-section], [data-mod-tab]').forEach((el) => {
         if (!el.hasAttribute('data-unavailable')) window.adminMarkWired(el);
