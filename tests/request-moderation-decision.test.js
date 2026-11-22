@@ -254,8 +254,10 @@ function opsHarness(store, hooks) {
     const handlers = {};
     const app = { post(route, handler) { handlers[route] = handler; }, get(route, handler) { handlers[route] = handler; }, all() {}, use() {}, put() {}, patch() {}, delete() {} };
     const audits = [];
+    const db = createFake(store, hooks);
+    if (hooks && hooks.rpc) db.rpc = hooks.rpc;
     registerContentModerationRoutes(app, {
-        supabaseAdmin: createFake(store, hooks),
+        supabaseAdmin: db,
         verifyAdminPermission: async () => ({ authorized: true, userId: 'owner-admin' }),
         recordMaisonAudit: async (...args) => { audits.push(args); }
     });
@@ -339,5 +341,90 @@ test('no administrative route writes the human lock columns for requests', () =>
     }
     assert.match(read('api/admin-moderation-center.js'), /subject === 'request'\) return applyRequestDecision/);
     assert.match(read('api/content-moderation-routes.js'), /if \(subject === 'request'\) \{[\s\S]{0,200}decideRequestModeration/);
-    assert.doesNotMatch(helper, /previous_public_status|\.delete\(|rpc\(|stripe|payment/i);
+    assert.doesNotMatch(helper, /previous_public_status|\.delete\(|stripe|payment/i);
+    // Un seul appel de fonction est autorisé : le retrait d'une annonce approuvée (migration 101).
+    const rpcCalls = [...helper.matchAll(/rpc\(\s*'([a-z_]+)'/g)].map((m) => m[1]);
+    assert.deepEqual(rpcCalls, ['admin_withdraw_request']);
+    assert.equal((helper.match(/\.rpc\(/g) || []).length, 1);
+});
+
+function withRpc(db, handler) { return Object.assign(db, { rpc: async (name, args) => handler(name, args) }); }
+
+test('withdrawing an approved announcement goes through admin_withdraw_request, closes the job, audits once', async () => {
+    const store = freshStore();
+    store.requests[0].public_moderation_status = 'approved';
+    const calls = [];
+    const db = withRpc(createFake(store), async (name, args) => {
+        calls.push([name, args]);
+        store.requests[0].public_moderation_status = 'rejected';
+        return { data: 'rejected', error: null };
+    });
+    const out = await decideRequestModeration({ supabaseAdmin: db, id: ID, decision: 'rejected' });
+    assert.equal(out.ok, true);
+    assert.equal(out.changed, true);
+    assert.equal(out.before, 'approved');
+    assert.deepEqual(calls, [['admin_withdraw_request', { p_request_id: ID }]]);
+    assert.equal(requestWrites(store).length, 0, 'aucun UPDATE direct : la fonction écrit seule');
+    assert.equal(store.moderation_jobs[0].status, 'done');
+    assert.equal(store.moderation_jobs[0].reason_code, 'admin_rejected');
+});
+
+test('withdrawal: function missing on the database falls back to the guarded update and fails with an explicit 409', async () => {
+    const store = freshStore();
+    store.requests[0].public_moderation_status = 'approved';
+    const db = withRpc(createFake(store, { afterRowUpdate: (table, row) => { if (table === 'requests' && row.public_moderation_status === 'rejected') row.public_moderation_status = 'approved'; } }),
+        async () => ({ data: null, error: { code: 'PGRST202', message: 'Could not find the function public.admin_withdraw_request(p_request_id) in the schema cache' } }));
+    const out = await decideRequestModeration({ supabaseAdmin: db, id: ID, decision: 'rejected' });
+    assert.equal(out.ok, false);
+    assert.equal(out.status, 409);
+    assert.match(out.error, /migration 101/);
+    assert.equal(store.moderation_jobs[0].status, 'queued');
+});
+
+test('withdrawal: other function errors are a 500, nothing else is written; a changed status is a 409', async () => {
+    const store = freshStore();
+    store.requests[0].public_moderation_status = 'approved';
+    const broken = withRpc(createFake(store), async () => ({ data: null, error: { code: '57014', message: 'timeout' } }));
+    const failed = await decideRequestModeration({ supabaseAdmin: broken, id: ID, decision: 'rejected' });
+    assert.equal(failed.status, 500);
+    assert.equal(store.writes.length, 0);
+    const raced = withRpc(createFake(store), async () => ({ data: 'pending', error: null }));
+    assert.equal((await decideRequestModeration({ supabaseAdmin: raced, id: ID, decision: 'rejected' })).status, 409);
+    const gone = withRpc(createFake(store), async () => ({ data: 'not_found', error: null }));
+    assert.equal((await decideRequestModeration({ supabaseAdmin: gone, id: ID, decision: 'rejected' })).status, 404);
+    assert.equal(store.moderation_jobs[0].status, 'queued');
+});
+
+test('withdrawal: a repeated withdrawal of an already rejected announcement does not call the function', async () => {
+    const store = freshStore();
+    store.requests[0].public_moderation_status = 'rejected';
+    let called = false;
+    const db = withRpc(createFake(store), async () => { called = true; return { data: 'rejected', error: null }; });
+    const out = await decideRequestModeration({ supabaseAdmin: db, id: ID, decision: 'rejected' });
+    assert.equal(out.ok, true);
+    assert.equal(out.changed, false);
+    assert.equal(called, false);
+});
+
+test('ops route: withdrawing a visible announcement is audited and the announcement is no longer visible', async () => {
+    const store = freshStore();
+    store.requests[0].public_moderation_status = 'approved';
+    const harness = opsHarness(store, { rpc: async () => { store.requests[0].public_moderation_status = 'rejected'; return { data: 'rejected', error: null }; } });
+    const out = await harness.call('request', ID, 'reject');
+    assert.equal(out.status, 200);
+    assert.equal(out.body.visible, false);
+    assert.equal(out.body.lifecycle_status, 'REJECTED');
+    assert.equal(harness.audits.length, 1);
+});
+
+test('admin screen: an announcement offers Retirer when visible and Réapprouver when refused, never Masquer', () => {
+    const src = fs.readFileSync(path.join(__dirname, '..', 'admin-script.js'), 'utf8');
+    const block = src.match(/window\.modRowActions = function\(row\) \{[\s\S]*?\n    \};/)[0];
+    const sandbox = { window: {} };
+    new Function('window', block)(sandbox.window);
+    const decisions = (row) => [...sandbox.window.modRowActions(row).matchAll(/adminDecideModeration\('[a-z]+','[^']+','([a-z]+)'\)/g)].map((m) => m[1]);
+    assert.deepEqual(decisions({ subject: 'request', id: '1', status_key: 'approved', visible: true }), ['rejected']);
+    assert.deepEqual(decisions({ subject: 'request', id: '1', status_key: 'rejected' }), ['approved']);
+    assert.deepEqual(decisions({ subject: 'request', id: '1', status_key: 'pending' }), ['approved', 'rejected']);
+    assert.deepEqual(decisions({ subject: 'post', id: '1', status_key: 'approved', visible: true }), ['hide']);
 });

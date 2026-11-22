@@ -4386,10 +4386,17 @@ document.addEventListener('DOMContentLoaded', async () => {
             buttons.push(`<button class="admin-btn admin-btn-sm admin-btn-primary" onclick="window.adminDecideModeration('${subject}','${row.id}','approved')">Approuver</button>`);
             buttons.push(`<button class="admin-btn admin-btn-sm admin-btn-danger" onclick="window.adminDecideModeration('${subject}','${row.id}','rejected')">Refuser</button>`);
         }
-        if (row.visible || row.status_key === 'approved') {
+        if (subject === 'request') {
+            // Les annonces n'ont ni masquage ni restauration (pas de verrou humain) : retrait = refus, réapprobation = approbation.
+            if (row.visible || row.status_key === 'approved') {
+                buttons.push(`<button class="admin-btn admin-btn-sm admin-btn-danger" onclick="window.adminDecideModeration('${subject}','${row.id}','rejected')">Retirer de la publication</button>`);
+            } else if (row.status_key === 'rejected' || row.public_moderation_status === 'rejected') {
+                buttons.push(`<button class="admin-btn admin-btn-sm admin-btn-primary" onclick="window.adminDecideModeration('${subject}','${row.id}','approved')">Réapprouver</button>`);
+            }
+        } else if (row.visible || row.status_key === 'approved') {
             buttons.push(`<button class="admin-btn admin-btn-sm admin-btn-danger" onclick="window.adminDecideModeration('${subject}','${row.id}','hide')">Masquer</button>`);
         }
-        if (row.status_key === 'hidden' || row.human_decision === 'hide') {
+        if (subject !== 'request' && (row.status_key === 'hidden' || row.human_decision === 'hide')) {
             buttons.push(`<button class="admin-btn admin-btn-sm admin-btn-secondary" onclick="window.adminDecideModeration('${subject}','${row.id}','restore')">Restaurer</button>`);
         }
         buttons.push(`<button class="admin-btn admin-btn-sm admin-btn-secondary" onclick="window.openModerationDetail('${subject}','${row.id}')">Détail</button>`);
