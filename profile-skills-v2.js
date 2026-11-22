@@ -57,12 +57,15 @@
         slot.hidden = true;
         const custom = root.document.getElementById('cpCustomSkill');
         if (custom) custom.closest('div').hidden = true;
-        host.innerHTML = '<div id="lyannSkillList"></div><button type="button" id="lyannSkillAdd" style="min-height:44px;margin-top:8px">Ajouter une compétence</button><div id="lyannSkillDrawer" hidden><button type="button" data-skill-back style="min-height:44px">Retour</button><div id="lyannSkillSteps"></div><div id="lyannSkillOther" hidden><label for="lyannSkillOtherInput">Autre compétence</label><input id="lyannSkillOtherInput" type="text" maxlength="80" autocomplete="off" placeholder="Écrivez la compétence" style="width:100%;box-sizing:border-box;font-size:16px;min-height:44px;border:1px solid #c5d5c8;border-radius:12px;padding:10px 12px"><button type="button" id="lyannSkillOtherSave" style="min-height:44px;margin-top:8px">Ajouter</button></div></div><div id="lyannSkillStatus" role="status" style="min-height:1.2em;margin:8px 0;color:#3d5c49"></div>';
+        host.innerHTML = '<div id="lyannSkillList"></div><p id="lyannSkillHint" class="lyann-skill-hint" hidden></p><button type="button" id="lyannSkillAdd" class="lyann-skill-add">Ajouter une compétence</button><div id="lyannSkillDrawer" class="lyann-skill-drawer" hidden><div class="lyann-skill-drawer-head"><button type="button" data-skill-back>Retour</button><p id="lyannSkillTrail"></p></div><div id="lyannSkillSteps"></div><div id="lyannSkillOther" hidden><label for="lyannSkillOtherInput">Autre compétence</label><input id="lyannSkillOtherInput" type="text" maxlength="80" autocomplete="off" placeholder="Écrivez la compétence"><button type="button" id="lyannSkillOtherSave">Ajouter</button></div></div><div id="lyannSkillStatus" role="status"></div>';
         const drawer = host.querySelector('#lyannSkillDrawer');
         const steps = host.querySelector('#lyannSkillSteps');
         const other = host.querySelector('#lyannSkillOther');
         const status = host.querySelector('#lyannSkillStatus');
         const list = host.querySelector('#lyannSkillList');
+        const hint = host.querySelector('#lyannSkillHint');
+        const addBtn = host.querySelector('#lyannSkillAdd');
+        const trailLabel = host.querySelector('#lyannSkillTrail');
         let trail = [];
         let services = [];
         let index = null;
@@ -77,12 +80,18 @@
             draw();
             root.LYANN_EXPLORER && root.LYANN_EXPLORER.refresh && root.LYANN_EXPLORER.refresh();
         }
+        function describedFor(service) {
+            return root.LYANN_TAXONOMY_UX.describeSkill(service, { features: { taxonomySkills: true }, ctx: { nodes: index && index.byCode }, candidates: candidatesFor(service) });
+        }
         function draw() {
-            list.innerHTML = services.map((service) => {
-                const described = root.LYANN_TAXONOMY_UX.describeSkill(service, { features: { taxonomySkills: true }, ctx: { nodes: index && index.byCode }, candidates: candidatesFor(service) });
-                const note = described.needsPrecision ? '<span style="display:block;font-weight:500;color:#6a5a28">À préciser</span>' : '';
-                return `<div style="display:flex;justify-content:space-between;gap:8px;align-items:center;padding:8px 0;border-bottom:1px solid #e4eee6"><span><strong>${esc(described.label || service.title || 'Compétence')}</strong>${note}</span><button type="button" data-remove="${esc(service.id)}" style="min-height:44px">Retirer</button></div>${precision(service, described)}`;
-            }).join('') || '<p>Aucune compétence pour l’instant.</p>';
+            const rows = services.map((service) => ({ service, described: describedFor(service) }));
+            const pending = rows.some((row) => row.described.needsPrecision);
+            hint.hidden = !pending;
+            hint.textContent = pending ? 'Associez chaque compétence « À préciser » à un métier. Le nom d’origine reste visible.' : '';
+            list.innerHTML = rows.map(({ service, described }) => {
+                const note = described.needsPrecision ? '<span class="lyann-skill-flag">À préciser</span>' : '';
+                return `<article class="lyann-skill-row"><div class="lyann-skill-copy"><strong>${esc(described.label || service.title || 'Compétence')}</strong>${note}</div><button type="button" class="lyann-skill-remove" data-remove="${esc(service.id)}">Retirer</button>${precision(service, described)}</article>`;
+            }).join('') || '<p class="lyann-skill-empty">Aucune compétence pour l’instant.</p>';
         }
         function candidatesFor(service) {
             if (!index || service.taxonomy_node_code) return [];
@@ -94,27 +103,38 @@
         }
         function precision(service, described) {
             if (!described.needsPrecision) return '';
-            const buttons = (described.candidates || []).map((c) => `<button type="button" data-resolve="${esc(service.id)}" data-node="${esc(c.code)}" style="min-height:44px;margin:4px 4px 0 0">${esc(c.label)}</button>`).join('');
-            return `<div style="margin:0 0 8px"><p style="margin:4px 0;color:#5c6b60;font-size:.9rem">Le libellé d’origine est conservé. Choisissez le métier qui correspond.</p>${buttons || '<p>Ouvrez Ajouter une compétence, puis choisissez le métier.</p>'}</div>`;
+            const buttons = (described.candidates || []).map((c) => `<button type="button" class="lyann-skill-chip" data-resolve="${esc(service.id)}" data-node="${esc(c.code)}">${esc(c.label)}</button>`).join('');
+            const choice = buttons || '<button type="button" class="lyann-skill-chip" data-open-picker="1">Choisir un métier</button>';
+            return `<div class="lyann-skill-matches">${choice}</div>`;
+        }
+        function setPicker(open) {
+            host.classList.toggle('is-picking', open);
+            drawer.hidden = !open;
+            list.hidden = open;
+            addBtn.hidden = open;
+            if (open) hint.hidden = true;
+            else hint.hidden = !services.some((service) => describedFor(service).needsPrecision);
         }
         async function add(code) {
             const nodes = services.map((s) => s.taxonomy_node_code).filter(Boolean);
             const plan = planAdd(nodes, code, entitlements);
-            if (!plan.ok) { say(plan.message); return; }
+            if (!plan.ok) { say(plan.message); return false; }
             say('Enregistrement…');
             const { error } = await client.supabase.rpc('lyann_sync_profile_skills_v2', { p_user: userId, p_nodes: plan.nodes });
-            if (error) { say(/QUOTA|catégorie/i.test(error.message || '') ? 'Votre formule ne permet pas d’ajouter une compétence de plus.' : 'La compétence n’a pas été ajoutée. Réessayez.'); return; }
+            if (error) { say(/QUOTA|catégorie/i.test(error.message || '') ? 'Votre formule ne permet pas d’ajouter une compétence de plus.' : 'La compétence n’a pas été ajoutée. Réessayez.'); return false; }
             say('Compétence ajoutée.');
             await reload();
+            return true;
         }
         function paintSteps() {
             other.hidden = true;
             const tax = root.LYANN_MARKETPLACE_TAXONOMY;
-            const button = (attrs, label) => `<button type="button" ${attrs} style="display:block;width:100%;text-align:left;min-height:44px;margin:6px 0">${esc(label)}</button>`;
+            trailLabel.textContent = trail.map((step) => step.label).filter(Boolean).join(' · ');
+            const button = (attrs, label, extra) => `<button type="button" class="lyann-skill-choice${extra || ''}" ${attrs}>${esc(label)}</button>`;
             if (!trail.length) {
                 const families = tax && tax.FAMILIES ? tax.FAMILIES : [];
                 steps.innerHTML = families.map((family) => button(`data-family="${esc(family.code)}"`, family.short)).join('')
-                    + button('data-other="1"', 'Autre');
+                    + button('data-other="1"', 'Autre', ' is-quiet');
                 say('Choisissez une catégorie.');
                 return;
             }
@@ -122,7 +142,7 @@
             if (trail.length === 1) {
                 const groups = family && family.groups.length ? family.groups : [];
                 steps.innerHTML = groups.map((group) => button(`data-group="${esc(group.code)}"`, group.label || group.code)).join('')
-                    + button('data-other="1"', 'Autre');
+                    + button('data-other="1"', 'Autre', ' is-quiet');
                 say(groups.length ? 'Choisissez une sous-catégorie.' : 'Aucune sous-catégorie : précisez la compétence.');
                 if (!groups.length) { other.hidden = false; }
                 return;
@@ -130,16 +150,23 @@
             const group = family && family.groups.find((item) => item.code === trail[1].code);
             const trades = group ? group.trades : [];
             steps.innerHTML = trades.map((trade) => button(`data-add="${esc(trade.code)}"`, trade.label)).join('')
-                + button('data-other="1"', 'Autre');
+                + button('data-other="1"', 'Autre', ' is-quiet');
             say('Choisissez une compétence.');
         }
-        host.querySelector('#lyannSkillAdd').addEventListener('click', () => {
+        addBtn.addEventListener('click', () => {
             trail = [];
-            drawer.hidden = false;
+            setPicker(true);
             paintSteps();
         });
         host.addEventListener('click', async (event) => {
+            if (event.target.closest('[data-open-picker]')) {
+                trail = [];
+                setPicker(true);
+                paintSteps();
+                return;
+            }
             if (event.target.closest('[data-skill-back]')) {
+                if (!trail.length) { setPicker(false); say(''); return; }
                 trail.pop();
                 paintSteps();
                 return;
@@ -169,13 +196,12 @@
                 const node = index && index.byCode.get(addBtn.dataset.add);
                 const trade = node && node.kind === 'trade' && [...index.byCode.values()].filter((item) => item.parent_code === node.code);
                 if (trade && trade.length && !addBtn.dataset.confirm) {
-                    steps.innerHTML = `<button type="button" data-add="${esc(node.code)}" data-confirm="1" style="display:block;width:100%;text-align:left;min-height:44px;margin:6px 0">Tout le métier</button>`
-                        + trade.map((item) => `<button type="button" data-add="${esc(item.code)}" data-confirm="1" style="display:block;width:100%;text-align:left;min-height:44px;margin:6px 0">${esc(item.label_fr)}</button>`).join('');
+                    steps.innerHTML = `<button type="button" class="lyann-skill-choice" data-add="${esc(node.code)}" data-confirm="1">Tout le métier</button>`
+                        + trade.map((item) => `<button type="button" class="lyann-skill-choice" data-add="${esc(item.code)}" data-confirm="1">${esc(item.label_fr)}</button>`).join('');
                     say('Choisissez une spécialité, ou tout le métier.');
                     return;
                 }
-                await add(addBtn.dataset.add);
-                drawer.hidden = true;
+                if (await add(addBtn.dataset.add)) setPicker(false);
                 return;
             }
             if (event.target.closest('#lyannSkillOtherSave')) {
@@ -186,7 +212,7 @@
                 try {
                     await client.addUserService(userId, text, 'Sur devis', 'Sur devis', family);
                     host.querySelector('#lyannSkillOtherInput').value = '';
-                    drawer.hidden = true;
+                    setPicker(false);
                     say('Compétence ajoutée.');
                     await reload();
                 } catch (_) { say('La compétence n’a pas été ajoutée. Réessayez.'); }
@@ -224,8 +250,6 @@
         say('Chargement des compétences…');
         root.LYANN_MARKETPLACE_TAXONOMY.load(client.supabase).then((loaded) => {
             index = loaded;
-            drawer.hidden = false;
-            paintSteps();
             if (!loaded) say('Le référentiel des métiers est indisponible.');
             return reload();
         }).catch(() => say('Les compétences n’ont pas pu être chargées.'));

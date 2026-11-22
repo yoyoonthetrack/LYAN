@@ -103,7 +103,7 @@ test('chat and notifications use one slot, awaited removal, and keep E4', () => 
     assert.match(notes, /keepAttempt: true/);
     assert.match(notes, /lyann-user-notifications/);
     assert.match(notes, /refreshDealContext\?\.\('notif-deal'\)/);
-    for (const page of ['index.html', 'feed.html', 'results.html']) {
+    for (const page of ['discover.html', 'feed.html', 'results.html']) {
         const html = fs.readFileSync(path.join(__dirname, '..', page), 'utf8');
         const sessionAt = html.indexOf('realtime-session.js');
         const chatAt = html.indexOf('chat-logic.js');

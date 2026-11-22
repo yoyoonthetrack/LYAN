@@ -61,8 +61,8 @@ test('E3: actionPanel aliases missionCard and exposes annonce + deal type', () =
             { id: 'b', title: 'Deux', amount: 30, status: 'PENDING' }
         ]
     });
-    assert.equal(dealTypeOf(jalons), 'jalons');
-    assert.equal(missionCard(jalons, requester, 'active').dealTypeLabel, 'Devis par jalons');
+    assert.equal(dealTypeOf(jalons), 'paiements par étape');
+    assert.equal(missionCard(jalons, requester, 'active').dealTypeLabel, 'Devis avec paiement par étape');
 });
 
 test('E3 matrix: demandeur × état → primary action', () => {
@@ -84,8 +84,10 @@ test('E3 matrix: demandeur × état → primary action', () => {
     const paying = missionCard(initiated, requester, 'active');
     assert.equal(paying.status, 'Paiement en cours');
     assert.equal(paying.paymentInFlight, true);
-    assert.equal(paying.actions.length, 0);
-    assert.equal(paying.primaryAction, null);
+    // Un paiement commencé se reprend (même PaymentIntent côté serveur) : une seule action, jamais un second paiement.
+    assertPrimary(paying, 'pay');
+    assert.equal(paying.primaryAction.label, 'Finaliser le paiement');
+    assert.equal(paying.actions.length, 1);
 
     const funded = quote();
     funded.milestones[0].status = 'FUNDED';
@@ -131,8 +133,13 @@ test('E3 matrix: Lyanneur × état → primary action', () => {
 
     const funded = quote();
     funded.milestones[0].status = 'FUNDED';
+    const starting = missionCard(funded, provider, 'active');
+    assert.equal(starting.status, 'Paiement sécurisé');
+    // Après le paiement, le Lyanneur démarre d'abord (le demandeur ne peut plus annuler seul), puis déclare l'étape faite.
+    assertPrimary(starting, 'start');
+    assert.equal(starting.actorToAct, 'provider');
+    funded.milestones[0].status = 'IN_PROGRESS';
     const doing = missionCard(funded, provider, 'active');
-    assert.equal(doing.status, 'Paiement sécurisé');
     assertPrimary(doing, 'done');
     assert.equal(doing.actorToAct, 'provider');
 
@@ -161,8 +168,8 @@ test('E3: Tarif Direct and Jalons both work without €200 gate', () => {
         ]
     });
     const providerView = missionCard(parts, provider, 'active');
-    assert.equal(providerView.dealType, 'jalons');
-    assertPrimary(providerView, 'done');
+    assert.equal(providerView.dealType, 'paiements par étape');
+    assertPrimary(providerView, 'start');
     assert.equal(providerView.primaryAction.milestoneId, 'a');
     // Requester can secure the next PENDING jalon; primary stays a single CTA.
     const requesterView = missionCard(parts, requester, 'active');

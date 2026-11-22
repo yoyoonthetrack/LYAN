@@ -57,7 +57,8 @@ test('58 changes only the existing-active-quote refusal to P0001', () => {
     assert.doesNotMatch(sql58, /accept_request_quote/);
     assert.match(rb58, /existe déjà pour cette invitation'[\s\S]+ERRCODE = '40001'/);
     assert.equal(client.includes("code === '40001'"), false);
-    assert.equal(client.includes('P0001'), false);
+    // Le client ne ramène aucun devis par code SQL : seul le refus d'un quota de photos porte P0001, sans lien avec les devis.
+    assert.equal(/code\s*===\s*'P0001'/.test(client), false);
 });
 
 test('55 and 56 stay compatible with 57 and 58', () => {

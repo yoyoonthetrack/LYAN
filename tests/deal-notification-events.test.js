@@ -129,8 +129,9 @@ test('2a createNotification / deal-flow are not on the live chat path', () => {
     assert.doesNotMatch(messaging, /createNotification\(/);
     const flow = fs.readFileSync(path.join(__dirname, '..', 'deal-flow-engine.js'), 'utf8');
     assert.match(flow, /createNotification\(/);
-    const index = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
-    assert.match(index, /deal-flow-engine\.js/);
+    // Le moteur n'est chargé que par les pages héritées (bienvenue, admin), jamais par Découvrir ni par le fil de discussion.
+    const legacyPage = fs.readFileSync(path.join(__dirname, '..', 'bienvenue.html'), 'utf8');
+    assert.match(legacyPage, /deal-flow-engine\.js/);
 });
 
 test('2a migration 54 matrix is prepared and not a production apply', () => {

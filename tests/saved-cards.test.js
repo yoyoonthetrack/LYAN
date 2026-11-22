@@ -58,7 +58,7 @@ test('consent stays on-session and never changes the amount', () => {
 
 test('checkout copy is optional, unchecked, and shared by the payment screens', () => {
     const root = path.join(__dirname, '..');
-    const pages = ['index.html', 'feed.html', 'results.html', 'payment-portal.html', 'pricing.html', 'how-it-works.html', 'about.html', 'legal.html', 'confidentialite.html'];
+    const pages = ['discover.html', 'feed.html', 'results.html', 'payment-portal.html', 'pricing.html', 'how-it-works.html', 'about.html', 'legal.html', 'confidentialite.html'];
     for (const page of pages) {
         const html = fs.readFileSync(path.join(root, page), 'utf8');
         assert.match(html, /id="lyannSaveCardConsent"/);

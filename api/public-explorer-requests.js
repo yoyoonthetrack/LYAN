@@ -7,7 +7,7 @@ const SELECT = 'id,category,taxonomy_id,title,description,budget,location,urgenc
 // with the same migration on public_profiles. Until it is applied the database
 // rejects them, so each projection degrades to the one that already works rather
 // than taking public discovery down.
-const SELECT_V2 = `${SELECT},date_mode,scheduled_at,price_mode,budget_max`;
+const SELECT_V2 = `${SELECT},date_mode,scheduled_at,price_mode,budget_max,taxonomy_node_code`;
 const PROFILE_SELECT = 'id,first_name,last_name,avatar_url';
 const PROFILE_SELECT_V2 = `${PROFILE_SELECT},is_verified,is_pro_verified,average_rating,reviews_count`;
 function eligible(row) {
@@ -72,6 +72,7 @@ function project(row, profile) {
     const average = Number(profile?.average_rating);
     return {
         id: row.id, category: row.category, taxonomy_id: row.taxonomy_id,
+        taxonomy_node_code: row.taxonomy_node_code || null,
         title: row.title, description: excerpt(row.description), budget: row.budget,
         location: publicLocation(row.location), urgency: row.urgency, created_at: row.created_at,
         // Null until migration 37 adds the columns; the card omits the line either way.

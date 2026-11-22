@@ -275,4 +275,10 @@ test('the inbox click uses the plan and does not guess a request', () => {
     assert.match(choice, /Fil sans dossier/);
     assert.match(choice, /dossier\.payload/);
     assert.equal(choice.split('openConversation(').length - 1, 2);
+    const css = fs.readFileSync(path.join(__dirname, '..', 'style.css'), 'utf8');
+    const rule = css.slice(css.indexOf('#chatModal .lyann-inbox-choices'), css.indexOf('#chatModal .lyann-inbox-choice {'));
+    assert.match(rule, /flex:\s*0\s+0\s+auto/);
+    assert.match(rule, /max-height:\s*min\(70vh,\s*28rem\)/);
+    assert.match(rule, /overflow-y:\s*auto/);
+    assert.doesNotMatch(rule, /height:\s*\d/);
 });

@@ -320,12 +320,16 @@ test('a direct quote accepts 80, 200, 500 and 1000 euros and refuses 2000', () =
     assert.equal(revision.validateQuoteAmount(0).ok, false);
     assert.equal(revision.validateQuoteAmount(-20).ok, false);
     assert.equal(revision.validateQuoteAmount('abc').ok, false);
-    assert.equal(revision.validateQuoteAmount(10.005).amount, 10.01);
+    // Règle monétaire stricte : deux décimales au plus, aucun arrondi silencieux d'un montant saisi.
+    const scale = revision.validateQuoteAmount(10.005);
+    assert.equal(scale.ok, false);
+    assert.equal(scale.code, 'money_scale');
+    assert.equal(revision.validateQuoteAmount(10.01).amount, 10.01);
 });
 
 test('quote screens and the quote contract no longer cap amounts at 200 euros', () => {
     const root = path.join(__dirname, '..');
-    const pages = ['feed.html', 'results.html', 'index.html', 'about.html', 'legal.html', 'pricing.html', 'how-it-works.html', 'confidentialite.html', 'payment-portal.html'];
+    const pages = ['feed.html', 'results.html', 'discover.html', 'about.html', 'legal.html', 'pricing.html', 'how-it-works.html', 'confidentialite.html', 'payment-portal.html'];
     for (const page of pages) {
         const html = fs.readFileSync(path.join(root, page), 'utf8');
         const choiceStart = html.indexOf('id="chatActionChoicesOverlay"');
@@ -344,7 +348,9 @@ test('quote screens and the quote contract no longer cap amounts at 200 euros', 
         assert.doesNotMatch(amount[0], /\smax=/);
         const total = html.slice(milestoneStart, milestoneStart + 2500).match(/id="mdTotalAmount"[^>]*>/);
         assert.ok(total, page);
-        assert.match(total[0], /min="0\.01"/);
+        // Champ texte décimal (virgule française) : le plancher de 0,01 € et le plafond sont tenus par validateQuoteAmount.
+        assert.match(total[0], /inputmode="decimal"/);
+        assert.match(total[0], /\srequired\b/);
         assert.doesNotMatch(total[0], /min="200"|min="5"/);
     }
     const chat = fs.readFileSync(path.join(root, 'chat-logic.js'), 'utf8');
@@ -362,7 +368,7 @@ test('the disconnected payment portal no longer states a 200 euro ceiling', () =
     const root = path.join(__dirname, '..');
     const portal = fs.readFileSync(path.join(root, 'payment-portal.html'), 'utf8');
     assert.doesNotMatch(portal, />200\s*€|<200\s*€|exceeds €200/);
-    assert.match(portal, /Plan de travail par jalons/);
+    assert.match(portal, /Plan de travail avec paiement par étape/);
     assert.match(portal, /Prestation unique</);
     assert.match(portal, /Plan de travail par parties/);
     const payments = fs.readFileSync(path.join(root, 'payment-script.js'), 'utf8');

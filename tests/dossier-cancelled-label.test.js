@@ -10,7 +10,9 @@ test('a refunded dossier whose every step is cancelled is shown as cancelled, ne
     const status = dossier.dossierStatus({ mission: { status: 'AGREED' }, request: { status: 'OPEN' }, quotes: [accepted(['CANCELLED'])] });
     assert.equal(status.code, 'cancelled');
     assert.equal(status.label, 'Annulé');
-    assert.equal(dossier.dossierBucket({ statusCode: status.code }), 'done');
+    // Les dossiers annulés ont leur propre onglet « Annulées », distinct des « Terminées ».
+    assert.equal(dossier.dossierBucket({ statusCode: status.code }), 'cancelled');
+    assert.equal(dossier.dossierBucket({ statusCode: 'done' }), 'done');
 });
 
 test('a cancelled step does not close a dossier that still has live steps', () => {

@@ -251,7 +251,8 @@ test('messaging repository and chat propagate request-scoped quote context', () 
     assert.match(repo, /listAcceptedInvitationsBetween/);
     assert.match(repo, /options\.requestId/);
     assert.match(repo, /tagQuoteContext/);
-    assert.match(repo, /Plusieurs demandes/);
+    // Le libellé « Plusieurs annonces en cours » vit désormais dans le panneau d'actions (quote-payment-eligibility).
+    assert.match(fs.readFileSync(path.join(__dirname, '..', 'quote-payment-eligibility.js'), 'utf8'), /Plusieurs annonces en cours/);
     assert.match(repo, /multiRequest/);
     assert.doesNotMatch(repo, /getActiveInvitationBetween\(userId, contactId\)\s*;/);
 
@@ -260,7 +261,7 @@ test('messaging repository and chat propagate request-scoped quote context', () 
     assert.match(chat, /quotes\.ambiguous/);
     assert.match(chat, /applyQuoteContextMeta/);
     assert.match(chat, /multiRequestThread/);
-    assert.match(chat, /Ouvrez l’annonce concernée/);
+    assert.match(chat, /Choisissez l’annonce avant de proposer un devis/);
 
     assert.match(client, /async listAcceptedInvitationsBetween/);
     assert.match(client, /limit\(limit\)/);

@@ -257,7 +257,7 @@ test('the feed route reveals the publication and keeps a feed without an id', as
     const revealed = [];
     const document = {
         readyState: 'complete',
-        documentElement: { classList: { remove() {} } },
+        documentElement: { classList: { remove() {}, contains() { return false; } } },
         head: { appendChild() {} },
         body: { style: {}, classList: { add() {}, remove() {}, contains() { return false; } }, appendChild() {} },
         createElement() { return { classList: { add() {} }, setAttribute() {} }; },

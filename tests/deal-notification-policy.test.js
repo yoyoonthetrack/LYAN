@@ -76,7 +76,7 @@ test('E6: chime skips only the visible request, not the whole contact', () => {
 
 test('E6: actor success alerts are identified; error copy is not', () => {
     assert.equal(policy.isActorSuccessAlert('Devis accepté. La mission a été créée.'), true);
-    assert.equal(policy.isActorSuccessAlert('👍 Jalon validé avec succès !'), true);
+    assert.equal(policy.isActorSuccessAlert('👍 Paiement par étape validé avec succès !'), true);
     assert.equal(policy.isActorSuccessAlert('Le devis n’a pas pu être accepté. Réessayez.'), false);
 });
 

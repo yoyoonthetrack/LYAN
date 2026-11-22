@@ -45,7 +45,7 @@ test('6.27C Mes missions filters in place and removes non-matching rows', () => 
 });
 
 test('6.27 pages load mission-surfaces after mission-dossier', () => {
-    ['feed.html', 'index.html', 'results.html'].forEach((page) => {
+    ['feed.html', 'discover.html', 'results.html'].forEach((page) => {
         const html = fs.readFileSync(path.join(__dirname, '..', page), 'utf8');
         const dossier = html.indexOf('mission-dossier.js');
         const surfaces = html.indexOf('mission-surfaces.js');

@@ -386,6 +386,6 @@ test('a cancelled milestone does not invite a payment that cannot start', () => 
     assert.equal(view.phase, 'unavailable');
     assert.equal(view.actions.length, 0);
     assert.equal(view.primaryAction, null);
-    assert.match(view.context, /n’est plus disponible/);
+    assert.match(view.context, /annulée\. Aucun paiement ne peut être lancé/);
     assert.doesNotMatch(view.context, /sécuriser le paiement/i);
 });

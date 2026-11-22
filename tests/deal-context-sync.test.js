@@ -208,7 +208,7 @@ test('E5.1: messaging-ui forwards top-level requestId into chat hydrator', () =>
 
 test('pages load deal-context-sync before chat-logic', () => {
     const pages = [
-        'index.html',
+        'discover.html',
         'feed.html',
         'results.html',
         'about.html',
