@@ -8,8 +8,8 @@
  * Par défaut : SIMULATION, aucune écriture. Il faut --execute pour créer, et l'autorisation du propriétaire du projet.
  *   node scripts/create-support-account.js            (simulation : lit seulement)
  *   node scripts/create-support-account.js --execute  (crée)
- * Clé de service : variable LYANN_NEW_PROD_SERVICE_ROLE_KEY, sinon Trousseau macOS (service lyann-supabase-service-role-newprod,
- * compte lyann). Elle n'est jamais imprimée. Le mot de passe est aléatoire, jamais affiché, jamais écrit : personne ne le connaît.
+ * Clé : variable LYANN_NEW_PROD_SERVICE_ROLE_KEY, sinon Trousseau macOS (service lyann-supabase-service-role-newprod, compte lyann).
+ * Recommandé : une clé secrète dédiée (sb_secret_..., nommée support-bootstrap), supprimée après usage ; sinon la clé service_role. Elle n'est jamais imprimée. Le mot de passe est aléatoire, jamais affiché, jamais écrit : personne ne le connaît.
  *
  * Suite : scripts/sql/production-finalize-support-account.sql puis production-verify-support-account.sql.
  */
@@ -53,7 +53,9 @@ async function createSupport({ projectUrl, key, execute, fetchImpl = fetch, rand
     assertTarget(projectUrl);
     assertServiceKey(key);
     const base = String(projectUrl).replace(/\/$/, '') + '/auth/v1/admin';
-    const headers = { apikey: key, authorization: 'Bearer ' + key, 'content-type': 'application/json' };
+    // Clé secrète opaque (sb_secret_...) : seulement l'en-tête apikey, la passerelle la convertit. Clé JWT historique : les deux.
+    const headers = { apikey: key, 'content-type': 'application/json' };
+    if (!/^sb_secret_/.test(key)) headers.authorization = 'Bearer ' + key;
 
     const existing = await fetchImpl(base + '/users?page=1&per_page=50', { headers });
     if (!existing.ok) throw new Error('lecture des comptes refusée (' + existing.status + ')');

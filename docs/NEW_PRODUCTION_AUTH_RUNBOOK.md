@@ -52,12 +52,13 @@ Tableau de bord du projet `bmbmdnytctdxktwjmmqn` (vérifier la référence dans 
 
 Autorisation distincte requise avant toute exécution.
 
-1. Clé `service_role` : tableau de bord, **Project Settings, API Keys**, bouton Reveal sur `service_role` (ou clé `secret`). La copier directement dans le Trousseau, sans la coller ailleurs :
+1. Clé d'administration, **dédiée et jetable** (recommandé : la clé `service_role` historique ne peut pas être renouvelée sans changer le secret JWT du projet). Tableau de bord `bmbmdnytctdxktwjmmqn`, **Project Settings, API Keys, Secret keys, New secret key** : nom `support-bootstrap`. Copier la valeur (`sb_secret_…`) directement dans le Trousseau, sans la coller ailleurs :
 
    ```
    security add-generic-password -U -s lyann-supabase-service-role-newprod -a lyann -w
    ```
 
+   Après la création du support, supprimer cette clé dans le tableau de bord (autorisation distincte). Si la page des clés secrètes n'est pas disponible, repli accepté : la clé `service_role` de la même page, enregistrée sous le même nom de Trousseau.
 2. Simulation seule (lecture, aucune écriture) : `node scripts/create-support-account.js`. Création, après autorisation : `node scripts/create-support-account.js --execute`.
 3. Puis, après autorisation : `scripts/new-production-psql.sh -c "SET lyann.allow_support_finalize = 'on'" -f scripts/sql/production-finalize-support-account.sql`, puis `scripts/new-production-psql.sh -At -F '|' -f scripts/sql/production-verify-support-account.sql` (attendu : 0 FAIL).
 

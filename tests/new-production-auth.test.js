@@ -476,3 +476,17 @@ test('le guide Google décrit un client dédié, sans toucher au client de l\'an
     assert.match(guide, /Ne pas utiliser \*\*Download JSON\*\*/);
     assert.doesNotMatch(read('docs', 'NEW_PRODUCTION_AUTH_ADMIN_PLAN.md'), /second secret|Add secret|Authorized redirect URIs.{0,40}ancien/);
 });
+
+test('support : une clé secrète opaque n\'est envoyée que dans apikey, une clé JWT dans les deux en-têtes', async () => {
+    const url = `https://${NEW_REF}.supabase.co`;
+    const opaque = fakeFetch();
+    await support.createSupport({ projectUrl: url, key: 'sb_secret_abc', execute: true, fetchImpl: opaque.impl });
+    for (const call of opaque.calls) {
+        assert.equal(call.headers.apikey, 'sb_secret_abc');
+        assert.equal('authorization' in call.headers, false);
+    }
+    const legacyKey = jwt({ role: 'service_role', ref: NEW_REF });
+    const legacy = fakeFetch();
+    await support.createSupport({ projectUrl: url, key: legacyKey, execute: false, fetchImpl: legacy.impl });
+    assert.equal(legacy.calls[0].headers.authorization, 'Bearer ' + legacyKey);
+});
