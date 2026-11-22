@@ -99,3 +99,10 @@ Solution retenue, minimale : UN déploiement d'amorçage INERTE, cible Productio
 - Contrôles automatiques avant (`scripts/rebuild-bootstrap-preflight.js`, lecture seule) : projet = celui déclaré, équipe attendue, aucun dépôt Git, aucun cron, protection Vercel active, aucun domaine hors `lyann-rebuild-preview.vercel.app`, 0 déploiement, toutes les variables en scope Preview UNIQUEMENT, aucune Stripe, paquet = 2 fichiers inertes.
 - Script : `scripts/deploy-rebuild-bootstrap.sh` (seul usage de `--prod` du dépôt ; refus sans `LYANN_AUTHORIZE_REBUILD_BOOTSTRAP=1` ; arbre propre exigé ; paquet extrait du commit ; à sec : `LYANN_REBUILD_BOOTSTRAP_DRY_RUN=1`).
 - Après : le projet a 1 déploiement, les suivants passent par `scripts/deploy-rebuild-preview.sh` (`--environment preview`).
+
+### Résultat de l'amorçage (2026-11-22)
+
+- Déploiement `dpl_HswaffGPUMAUtLhUCxDbXavjBsbX` (cible production, READY, commit `d9e9d73`) ; seul déploiement du projet.
+- `https://lyann-rebuild-preview.vercel.app` (domaine par défaut de la Production) répond 200 SANS session : la protection `all_except_custom_domains` ne couvre pas ce domaine Production. Contenu : une phrase inerte, aucune donnée, aucune fonction. L'URL unique du déploiement répond 302 vers l'authentification Vercel.
+- Les déploiements Preview de l'application (URL unique, 302/401 sans session) restent protégés. L'application ne tourne jamais sur la Production Vercel (`REBUILD_ON_VERCEL_PRODUCTION`).
+- NE PAS utiliser `vercel curl` pour tester : il crée un secret « Protection Bypass for Automation » sur le projet (révoqué ici). Tester avec `curl`, qui doit recevoir 302/401 sans session.
