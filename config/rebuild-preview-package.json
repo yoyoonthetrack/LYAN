@@ -77,8 +77,8 @@
     "config/map-assets.sha256.json",
     "package.json",
     "package-lock.json",
-    "vercel.staging-preview.json",
-    "scripts/build-staging-preview.js",
+    "vercel.rebuild-preview.json",
+    "scripts/build-rebuild-preview.js",
     "shared-html-build.js"
   ],
   "forbiddenPatterns": [
