@@ -41,7 +41,9 @@
     const me = await call('GET /v1/admin/me', 'GET', '/v1/admin/me', token);
     push(me, me.json ? `success=${me.json.success} is_owner=${me.json.is_owner} rôle=${me.json.role}` : '');
 
-    for (const path of ['/v1/admin/ops', '/v1/admin/system/settings', '/v1/admin/kill-switch/global', '/v1/admin/taxonomy', '/v1/admin/audit-logs', '/v1/admin/ops/finance-reconciliation']) {
+    // /v1/admin/ops exige ?resource= : sans ce paramètre le serveur répond 400 « Ressource admin inconnue » (comportement voulu).
+    const resources = ['health', 'territories', 'feature-flags', 'team', 'users', 'requests', 'missions', 'reports', 'disputes'];
+    for (const path of [...resources.map((name) => `/v1/admin/ops?resource=${name}&limit=5`), '/v1/admin/system/settings', '/v1/admin/kill-switch/global', '/v1/admin/taxonomy', '/v1/admin/audit-logs', '/v1/admin/ops/finance-reconciliation']) {
         const result = await call(`GET ${path}`, 'GET', path, token);
         push(result, shape(result.json));
     }

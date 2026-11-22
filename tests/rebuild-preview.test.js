@@ -338,6 +338,9 @@ test('vérification navigateur OWNER: lecture seule, jeton jamais affiché, paie
     assert.match(output, /is_owner=true/);
     assert.match(output, /OWNER reconnu, paiements bloqués/);
     assert.ok(calls.length >= 9);
+    // /v1/admin/ops sans ?resource= répond 400 (voulu) : le script doit toujours le passer.
+    const ops = calls.filter((c) => c.url.startsWith('/v1/admin/ops') && !c.url.includes('finance-reconciliation'));
+    assert.ok(ops.length >= 5 && ops.every((c) => /[?&]resource=[a-z-]+/.test(c.url)), 'ops sans resource');
     for (const call of calls) {
         if (call.url.startsWith('/v1/payments')) assert.equal(call.auth, false, call.url);
         else assert.equal(call.method, 'GET', call.url);
