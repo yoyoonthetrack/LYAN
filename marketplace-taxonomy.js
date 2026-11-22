@@ -314,6 +314,18 @@
         return counts;
     }
 
+    /** Libellé affiché d'une annonce : « Métier · Spécialité », ou le métier seul. '' si le nœud est inconnu. */
+    function categoryLabel(row, ctx) {
+        const { index, leaves } = ctx || {};
+        const node = index && index.byCode && index.byCode.get(nodeCodeOf(row, leaves));
+        if (!node || !node.label_fr || node.kind === 'family') return '';
+        if (node.kind === 'specialty') {
+            const parent = node.parent_code && index.byCode.get(node.parent_code);
+            if (parent && parent.label_fr && parent.kind !== 'family') return `${parent.label_fr} · ${node.label_fr}`;
+        }
+        return node.label_fr;
+    }
+
     /* ── Chargement (lecture anonyme ; ne lève jamais) ── */
     let pending = null;
     function load(supabase, force = false) {
@@ -340,7 +352,9 @@
                     pages('lyann_taxonomy_ambiguous_term', 'term_norm,question_fr')
                 ]);
                 if (!nodes.length) return null;
-                return buildIndex(nodes, groups, terms, ambiguous);
+                const index = buildIndex(nodes, groups, terms, ambiguous);
+                if (index && typeof globalThis !== 'undefined') globalThis.LYANN_TAXONOMY_INDEX = index;
+                return index;
             } catch (_) {
                 return null;
             }
@@ -351,7 +365,7 @@
     return Object.freeze({
         ICONS, FAMILIES, FAMILY_CODES, TILES, LEGACY_FAMILY_BRIDGE,
         iconSvg, familyMeta, tileByCode, isFamilyCode, normalizeFamilyParam, tileHref,
-        buildIndex, nodeCodeOf, familyOf, tradeOfNode, rowMatches, countByTrade, load,
+        buildIndex, nodeCodeOf, categoryLabel, familyOf, tradeOfNode, rowMatches, countByTrade, load,
         matchQuery, rowMatchesQuery, filtersAcrossModes, fold, containsPhrase, placeLabel
     });
 });

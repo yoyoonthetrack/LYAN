@@ -1538,7 +1538,7 @@ safeDomReady(() => {
         // Build Intervention Zone
         const formattedLocation = window.formatProfileLocation(pData.city, pData.territory);
         const radiusText = pData.intervention_radius_km ? ` + autour de ${pData.intervention_radius_km} km` : '';
-        const requestsHTML = `<div class="lyann-profile-section"><div class="lyann-section-header"><h4 class="lyann-section-title"><i class="ph ph-megaphone" aria-hidden="true"></i> Annonces en cours</h4></div><div id="lyannProfileAnnonces" class="explorer-page" data-mode="annonces" data-user-id="${window.escapeHtmlAttr(pData.id || '')}" data-self="${isSelf ? '1' : '0'}" data-avatar="${window.escapeHtmlAttr(pData.avatar_url || pData.avatar || '')}"></div></div>`;
+        const requestsHTML = `<div class="lyann-profile-section"><div class="lyann-section-header"><h4 class="lyann-section-title"><i class="ph ph-megaphone" aria-hidden="true"></i> Annonces en cours</h4></div><div id="lyannProfileAnnonces" data-mode="annonces" data-user-id="${window.escapeHtmlAttr(pData.id || '')}" data-self="${isSelf ? '1' : '0'}" data-avatar="${window.escapeHtmlAttr(pData.avatar_url || pData.avatar || '')}"></div></div>`;
         const relocationHTML = `
             <div class="lyann-profile-section">
                 <div class="lyann-section-header">
@@ -7288,7 +7288,7 @@ safeDomReady(() => {
         let rows = [];
         try {
             const { data, error } = await client.supabase.from('requests')
-                .select('id,title,description,status,visibility,target_user_id,created_at,city,location,safety_status,classification_status,public_moderation_status')
+                .select('id,title,description,category,taxonomy_id,taxonomy_node_code,status,visibility,target_user_id,created_at,city,location,safety_status,classification_status,public_moderation_status')
                 .eq('requester_id', userId)
                 .order('created_at', { ascending: false })
                 .limit(20);
@@ -7305,6 +7305,21 @@ safeDomReady(() => {
             });
         } catch (_) { return; }
         const esc = window.escapeHtmlAttr || ((value) => String(value ?? ''));
+        const tax = window.LYANN_MARKETPLACE_TAXONOMY;
+        let index = window.LYANN_TAXONOMY_INDEX || null;
+        if (tax && typeof tax.load === 'function' && !index) {
+            try { index = await tax.load(client.supabase); } catch (_) { index = null; }
+        }
+        const families = window.LYANN_MAP_CATEGORY_FAMILIES;
+        const categoryOf = (row) => {
+            const precise = tax && typeof tax.categoryLabel === 'function' ? tax.categoryLabel(row, { index, leaves: [] }) : '';
+            const raw = String(row.category || '').trim();
+            if (precise) return precise;
+            if (raw && !/^g[ée]n[ée]ral$/i.test(raw)) return raw;
+            const id = families && typeof families.familyForRow === 'function' ? families.familyForRow(row, []) : '';
+            const meta = families && id ? families.familyMeta(id) : null;
+            return meta && meta.label ? meta.label : '';
+        };
         if (!rows.length) {
             box.innerHTML = '<p class="lyann-zero-data">Aucune annonce en cours.</p>';
             return;
@@ -7313,7 +7328,8 @@ safeDomReady(() => {
             const title = String(row.title || '').replace(/\s+/g, ' ').trim();
             const desc = String(row.description || '').replace(/\s+/g, ' ').trim();
             const place = row.city || row.location || 'Lieu non précisé';
-            return `<article class="explorer-card explorer-annonce explorer-annonce-compact"><div class="explorer-annonce-media"><img class="explorer-annonce-photo" src="${esc(avatar)}" alt="" onerror="this.onerror=null;this.src='default-avatar.svg'"></div><div class="explorer-annonce-main"><h3 class="explorer-annonce-title">${esc(title)}</h3><p class="explorer-annonce-excerpt">${esc(desc)}</p><p>${esc(place)}</p></div><div class="explorer-card-actions explorer-annonce-actions"><button type="button" class="btn btn-primary" data-profile-request="${esc(row.id)}">Voir l'annonce</button>${isSelf ? `<button type="button" class="btn btn-outline" data-profile-delete="${esc(row.id)}">Supprimer</button>` : ''}</div></article>`;
+            const category = categoryOf(row);
+            return `<article class="explorer-card explorer-annonce explorer-annonce-compact"><div class="explorer-annonce-media"><img class="explorer-annonce-photo" src="${esc(avatar)}" alt="" onerror="this.onerror=null;this.src='default-avatar.svg'"></div><div class="explorer-annonce-main">${category ? `<span class="explorer-annonce-taxonomy">${esc(category)}</span>` : ''}<h3 class="explorer-annonce-title">${esc(title)}</h3><p class="explorer-annonce-excerpt">${esc(desc)}</p><p class="explorer-annonce-place">${esc(place)}</p></div><div class="explorer-card-actions explorer-annonce-actions"><button type="button" class="btn btn-primary" data-profile-request="${esc(row.id)}">Voir l'annonce</button>${isSelf ? `<button type="button" class="btn btn-outline" data-profile-delete="${esc(row.id)}">Supprimer</button>` : ''}</div></article>`;
         }).join('');
     };
 

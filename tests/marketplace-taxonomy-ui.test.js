@@ -96,6 +96,9 @@ test('rowMatches: family, groups, job and specialty combine; autres also takes u
     assert.equal(T.rowMatches(fuite, { job: 'plomberie' }, ctx), true, 'a specialty belongs to its trade');
     assert.equal(T.rowMatches(fuite, { job: 'electricite' }, ctx), false);
     assert.equal(T.rowMatches(fuite, { specialty: 'plomberie_fuite' }, ctx), true);
+    assert.equal(T.categoryLabel(fuite, ctx), 'Plomberie · Fuite');
+    assert.equal(T.categoryLabel({ taxonomy_node_code: 'plomberie' }, ctx), 'Plomberie');
+    assert.equal(T.categoryLabel({ title: 'Autre' }, ctx), '');
     assert.equal(T.rowMatches({ taxonomy_node_code: 'plomberie' }, { specialty: 'plomberie_fuite' }, ctx), false);
     assert.equal(T.rowMatches(legacy, { family: 'maison', job: 'plomberie' }, ctx), true, 'the legacy leaf resolves through its node code');
     assert.equal(T.rowMatches(unknown, { family: 'autres' }, ctx), true);
