@@ -207,3 +207,43 @@ test('événements du kill-switch et de création d\'agent : aucune écriture na
     assert.equal((server.match(/'AGENT_CREATED'/g) || []).length, 1, 'création d\'agent : une seule écriture, côté serveur');
     assert.doesNotMatch(read('admin-script.js'), /from\('audit_logs'\)|admin_audit_events/);
 });
+
+test('relevé SQL de l\'annonce [QA]: lecture seule, cible fixe, rien d\'affiché hors champs techniques', () => {
+    const { spawnSync } = require('node:child_process');
+    const file = path.join(root, 'scripts', 'qa-annonce-snapshot.sh');
+    const text = fs.readFileSync(file, 'utf8');
+    const code = text.replace(/^\s*#.*$/gm, '');
+    assert.equal(spawnSync('sh', ['-n', file], { encoding: 'utf8' }).status, 0);
+    assert.match(code, /new-production-psql\.sh/);
+    assert.ok(code.indexOf('default_transaction_read_only = on') > 0 && code.indexOf('default_transaction_read_only = on') < code.indexOf('SELECT'), 'lecture seule posée en premier');
+    assert.doesNotMatch(code, /\b(INSERT|UPDATE|DELETE|DROP|TRUNCATE|ALTER|CREATE|GRANT)\b/i, 'aucune écriture');
+    assert.doesNotMatch(code, /\.(description|email)\b|r\.title,|r\.title\s+AS|auth\.users|gzispjfoywklpqatjyop|tdktfbtqceldlaeqjtow/, 'ni texte d\'annonce, ni e-mail, ni autre projet');
+});
+
+test('collecteur navigateur de l\'annonce [QA]: comptage seul, aucun blocage, chemins masqués', async () => {
+    const vm = require('vm');
+    const source = fs.readFileSync(path.join(root, 'scripts', 'browser-annonce-qa-collector.js'), 'utf8');
+    const logs = [];
+    const sent = [];
+    let observerCallback = null;
+    const window = {
+        fetch: async (url, init) => { sent.push({ url, method: (init && init.method) || 'GET' }); return { status: 201 }; },
+        addEventListener: () => {}
+    };
+    const context = {
+        window, location: { origin: 'https://x.vercel.app' }, console: { log: (m) => logs.push(String(m)), table: (rows) => logs.push(JSON.stringify(rows)), error: () => {} },
+        PerformanceObserver: class { constructor(cb) { observerCallback = cb; } observe() {} },
+        String, Array, Map, Set, JSON, Promise
+    };
+    vm.createContext(context);
+    vm.runInContext(source, context);
+    await window.fetch('/v1/requests/11111111-2222-3333-4444-555555555555/location?secret=ABC', { method: 'PUT', headers: { Authorization: 'Bearer TOKEN-VALUE' }, body: '{"texte":"PRIVE"}' });
+    observerCallback({ getEntries: () => [{ name: 'https://abcdefghijklmnopqrst.supabase.co/rest/v1/requests?select=*&secret=ABC', responseStatus: 201 }] });
+    window.__qaAnnonceReport();
+    const out = logs.join('\n');
+    assert.match(out, /PUT \/v1\/requests\/<uuid>\/location -> 201/);
+    assert.match(out, /SB\/rest\/v1\/requests -> 201/);
+    assert.doesNotMatch(out, /secret=ABC|TOKEN-VALUE|PRIVE|11111111-2222/);
+    assert.equal(sent.length, 1, 'l\'appel part tel quel, rien n\'est bloqué');
+    assert.doesNotMatch(source, /localStorage|sessionStorage|sendBeacon|XMLHttpRequest|Authorization|\.body\b/);
+});

@@ -86,3 +86,28 @@ SELECT count(*) FROM public.requests;                 -- attendu : 0
 ## Arrêt immédiat
 
 Plus d'une ligne créée, écriture vers un autre projet Supabase, notification émise, appel financier hors refus 403, ou fichier dans Storage : arrêt, constat, aucune autre action sans accord.
+
+## Kit d'exécution (préparé, rien d'exécuté)
+
+Outils, tous sans écriture :
+- `sh scripts/qa-annonce-snapshot.sh` : relevé SQL en lecture seule (transaction en lecture seule, cible fixe `bmbmdnytctdxktwjmmqn`). Il liste les compteurs du scénario, et pour les annonces dont le titre commence par `[QA]` : identifiant, statuts, modération, absence de photo, auteur administrateur, tâche de modération, zone. Il n'affiche jamais le texte d'une annonce.
+- `scripts/browser-annonce-qa-collector.js` : à coller dans la console de votre Chrome avant de publier. Il compte seulement les appels (méthode et chemin masqué des appels du serveur LYANN, chemin et statut des appels Supabase), les erreurs JS et les appels financiers. Il ne bloque rien, ne lit aucun jeton ni corps de requête. `__qaAnnonceReport()` affiche le résumé.
+
+Relevé de départ (lecture seule, 2026-11-22 après le correctif audit) : `requests` 0, `request_locations` 0, `moderation_jobs` (requêtes) 0, `content_moderation_queue` 0, `notifications` 1, `matching_dispatches` 0, `storage.objects` 0, `services` 0, `device_push_tokens` 0, `intake_open` vrai, `audit_logs` 0, `admin_audit_events` : 1 `ADMIN_SESSION_START`.
+
+À constater juste avant l'exécution (non vérifié à ce jour) : catégories actives dans la taxonomie (89 lignes au total) et ville et territoire renseignés sur le profil OWNER, car l'assistant s'appuie dessus.
+
+### Déroulé le jour J (après votre autorisation distincte)
+
+1. Moi : `sh scripts/qa-annonce-snapshot.sh` → relevé AVANT, à comparer au relevé de départ ci-dessus.
+2. Vous : Chrome, session OWNER sur l'URL Preview courante, page Explorer. Coller `browser-annonce-qa-collector.js`. Ne pas recharger.
+3. Vous : « Besoin d'un coup de main ». Titre saisi : `[QA] Test fonctionnel Preview, ne pas répondre`. Description : « Test interne de la Preview, à supprimer. » Aucune photo, aucune donnée personnelle, prix « sur devis », date flexible. Publier une seule fois. Noter le message affiché, tel quel.
+4. Vous : `__qaAnnonceReport()` et me transmettre le résultat. Ne pas fermer l'annonce encore.
+5. Moi : relevé APRÈS publication. Attendus : `requests_QA` = 1, `public_moderation_status` = pending, sans photo, auteur administrateur, `moderation_jobs` = 1, `request_locations` = 0 ou 1, `notifications` = 1, `matching_dispatches` = 0, `storage_objects` = 0.
+6. Vous : recharger la page. L'annonce est encore visible dans vos annonces (persistance). Relevé de la lecture publique : l'annonce est absente pour un visiteur (je le vérifie sans session depuis la Preview).
+7. Vous : fermer puis supprimer l'annonce par l'interface. Moi : relevé après suppression. Attendu : `requests` 0, `request_locations` 0, `moderation_jobs` restant 1 (orphelin, voir ci-dessus).
+8. Nettoyage de l'orphelin : seulement avec une autorisation distincte, `DELETE` ciblé par identifiant (voir plus haut), puis relevé final : tout à l'état de départ, `ADMIN_SESSION_START` toujours à 1.
+
+Arrêt immédiat à n'importe quelle étape : plus d'une ligne `requests`, une notification créée, un objet Storage, un appel financier autre qu'un refus 403, une erreur JS bloquante, ou toute écriture vers un autre projet.
+
+Interdits pendant le scénario : aucun compte QA, aucune modification de RLS, du crochet OWNER, des inscriptions Auth ou des protections financières ; aucun déploiement, push ni fusion.

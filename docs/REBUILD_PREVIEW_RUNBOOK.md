@@ -131,3 +131,11 @@ Solution retenue, minimale : UN déploiement d'amorçage INERTE, cible Productio
 - Fichiers servis : `api-client.js` et `admin-script.js` ne contiennent plus d'insertion dans `audit_logs` ; `POST /v1/admin/session/start` sans jeton : 401 `ADMIN_AUTH_REQUIRED`.
 - Reste : redirections Auth pour cette URL, connexion OWNER, `scripts/browser-admin-after-login-check.js`, puis lecture SQL : une seule ligne `ADMIN_SESSION_START` dans `admin_audit_events`.
 - Constat à traiter à part : le `POST /v1/admin/kill-switch/global` n'écrit aucune ligne d'audit côté serveur (journal console seulement).
+
+### Correctif audit : CLOS (2026-11-22)
+
+Constaté en conditions réelles sur `lyann-rebuild-preview-450toalso-yoyo-d85d.vercel.app` (commit `9a3b599`) :
+- `browser-admin-after-login-check.js` : 8 contrôles sur 8, aucun 401/403/5xx.
+- `admin_audit_events` (lecture seule) : 1 ligne au total, 1 `ADMIN_SESSION_START`, `actor_type=ADMIN`, `actor_name=OWNER`, `metadata.role=OWNER`, acteur = cible, acteur présent dans `admin_members` (rôle OWNER, ACTIVE), identifiant de ligne déterministe, user-agent présent, 0 doublon dans la fenêtre de 10 minutes.
+- `audit_logs` : 0 ligne (plus aucune insertion navigateur).
+- Reste hors périmètre : `POST /v1/admin/kill-switch/global` n'écrit pas de ligne d'audit côté serveur.
