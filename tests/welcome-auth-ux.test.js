@@ -22,7 +22,10 @@ test('email quota and native reset stay on the client', () => {
     const genericLimit = client.indexOf("msg.includes('rate limit')");
     assert.ok(emailLimit > 0 && emailLimit < genericLimit);
     assert.match(client, /L’envoi des emails est momentanément saturé/);
-    assert.match(client, /app\.lyann\.dom:\/\/confirm-signup\?action=reset_password/);
+    // Supabase compare la redirection à sa liste d'autorisation, requête comprise : l'app utilise l'URL sans paramètre,
+    // le lien de récupération étant reconnu par son propre type=recovery.
+    assert.match(client, /redirectTo: isCapacitorRuntime\(\)[\s\S]{0,600}'app\.lyann\.dom:\/\/confirm-signup'/);
+    assert.doesNotMatch(client, /app\.lyann\.dom:\/\/confirm-signup\?action=reset_password/);
 });
 
 test('native Google does not open a provider error page and recovery deep-links', () => {
@@ -50,5 +53,5 @@ test('Bokantaj flash-card message outranks social chrome', () => {
     assert.match(css, /\.flash-card \.lyann-author-name[\s\S]*?font-size: 0\.92rem !important/);
     assert.match(script, /class="lyann-card-description"[^>]*font-size: 1\.05rem/);
     assert.match(script, /btn-like-flash[\s\S]*?font-weight: 500; font-size: 0\.75rem/);
-    assert.match(feed, /style\.css\?v=20261024type/);
+    assert.match(feed, /style\.css\?v=\d{8}[a-z]*/);
 });

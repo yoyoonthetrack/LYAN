@@ -117,7 +117,20 @@ async function publishFromSummary(page, { noticeThrows = false, holdCreate = fal
         if (block) block.hidden = false;
         if (edit) edit.hidden = false;
     });
-    for (let step = 0; step < 3; step += 1) {
+    // Étape lieu : la commune est obligatoire (elle fournit l'épingle de la carte). On choisit la première commune proposée.
+    await page.locator('#wizardBtnNext').click();
+    await page.waitForFunction(() => {
+        const step = document.querySelector('.wizard-step[data-step="4"]');
+        return step && step.style.display === 'block';
+    });
+    const cityValue = await page.evaluate(() => {
+        const select = document.getElementById('wizardCitySelect');
+        const option = [...select.options].find((item) => item.value);
+        return option ? option.value : '';
+    });
+    assert.ok(cityValue, 'le sélecteur de commune doit proposer au moins une commune');
+    await page.locator('#wizardCitySelect').selectOption(cityValue);
+    for (let step = 0; step < 2; step += 1) {
         await page.locator('#wizardBtnNext').click();
     }
     await page.locator('.wizard-step[data-step="6"]').waitFor({ state: 'visible' });

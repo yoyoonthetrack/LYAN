@@ -168,7 +168,8 @@ test('choosing a family filters immediately and never opens the sub-trade browse
     assert.match(choose, /render\(\{ quiet: true \}\)/);
     assert.doesNotMatch(ui, /renderJobPanel|jobPanelClosed|explorerJobPanel/);
     assert.match(ui, /function renderTaxoBar\(\)/);
-    assert.match(ui, /\$\{scope\.total\} métier\$\{scope\.total > 1 \? 's' : ''\}/, '« Maison & travaux · 20 métiers »');
+    // La barre affiche le nombre de résultats (« Maison & travaux · 12 annonces »), pas le nombre de métiers de la famille.
+    assert.match(ui, /detail = `\$\{lastResultCount\} \$\{noun\}`/);
     assert.match(ui, /if \(!taxonomyActive\(\) \|\| !V2\(\)\) \{ bar\.hidden = true;/, 'no family: the bar is hidden (no space)');
     assert.match(results, /data-action="taxo-refine"[\s\S]*Affiner/);
     assert.match(results, /data-action="taxo-reset"[^>]*>Réinitialiser/);

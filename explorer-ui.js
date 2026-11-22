@@ -676,6 +676,9 @@
             Object.defineProperty(filters, 'viewerTerritory', { value: viewerTerritory, enumerable: false, writable: true, configurable: true });
             const queryMatch = filters.query && v2Index ? V2().matchQuery(v2Index, filters.query) : null;
             const discoverFilters = queryMatch && queryMatch.level !== 'none' ? { ...filters, query: '' } : filters;
+            // La copie ne reprend pas les propriétés non énumérables : sans ceci, l'ordre des Lyanneurs par territoire du visiteur
+            // serait perdu dès qu'une recherche correspond à la taxonomie.
+            if (discoverFilters !== filters) Object.defineProperty(discoverFilters, 'viewerTerritory', { value: viewerTerritory, enumerable: false, writable: true, configurable: true });
             let results = repo.discover(records, leaves, discoverFilters, mode);
             if (taxonomyActive()) results = results.filter(record => recordMatchesTaxonomy(record));
             if (queryMatch && queryMatch.level !== 'none') {

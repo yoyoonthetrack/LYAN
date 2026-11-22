@@ -139,11 +139,13 @@ test('Lyanneurs and Annonces: eight family discs, compact bar + Affiner sheet, q
     assert.match(ui, /FAMILIES\.map/);
 });
 
-test('Annonces cards carry the author avatar left of the title; it opens the profile', () => {
-    assert.match(ui, /explorer-annonce-titlerow/);
-    assert.match(ui, /authorAvatar\(/);
+test('Annonces cards carry an author zone (avatar and name) at the bottom of the card; it opens the profile', () => {
+    // Carte compacte : photo à gauche, zone auteur en pied de carte, recouverte d'un bouton qui ouvre le profil.
+    assert.match(ui, /explorer-annonce-author/);
+    assert.match(ui, /profileZoneTrigger\(/);
     assert.match(ui, /data-action="profile"/);
-    assert.match(css, /\.explorer-annonce-avatar/);
+    const explorerCss = fs.readFileSync('explorer.css', 'utf8');
+    assert.match(explorerCss, /\.explorer-annonce-author/);
 });
 
 test('Lyanneurs are green, Annonces honey; pictograms contrast; no stray yellow dot', () => {

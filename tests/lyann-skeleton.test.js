@@ -66,7 +66,8 @@ test('each list gets cards shaped like its own content', () => {
     flush();
     assert.equal(annonces.innerHTML.match(/lyann-skel lyann-skel-annonce/g).length, 4);
     assert.match(annonces.innerHTML, /lyann-skel-line is-title/);
-    assert.doesNotMatch(annonces.innerHTML, /lyann-skel-avatar/);
+    // La carte d'annonce porte une zone auteur (avatar + nom) : son squelette la reproduit.
+    assert.match(annonces.innerHTML, /lyann-skel-avatar/);
 
     api.clear(annonces);
     assert.equal(annonces.innerHTML, '');

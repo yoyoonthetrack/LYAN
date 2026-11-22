@@ -166,7 +166,10 @@ test('existant : titres de compétences (Staging ∪ catalogue Maison), boutons,
 test('existant : la carte Annonces actuelle (needs-map-category-families.js) est recouverte par la correspondance', () => {
     const source = fs.readFileSync(path.join(ROOT, 'needs-map-category-families.js'), 'utf8');
     const ids = [...source.matchAll(/\{\s*id:\s*'([a-z]+)',\s*label/g)].map((m) => m[1]);
-    assert.deepEqual([...new Set(ids)].sort(), legacy.MAP_FAMILIES.map((m) => m.old).sort());
+    // La carte utilise désormais directement les familles V2 : chaque identifiant de la carte est un code de famille du référentiel.
+    const familyCodes = new Set(require(path.join(ROOT, 'marketplace-taxonomy.js')).FAMILY_CODES);
+    assert.ok(ids.length >= 8, 'la carte propose les huit familles');
+    for (const id of new Set(ids)) assert.ok(familyCodes.has(id), `famille de carte inconnue du référentiel V2 : ${id}`);
 });
 
 test('classification (jeu principal, utilisé pour le réglage) : aucune erreur, précision stricte élevée', () => {

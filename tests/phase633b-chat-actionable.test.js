@@ -84,8 +84,10 @@ test('6.33B header CSS no longer overflows the name', () => {
     assert.match(css, /overflow-x:\s*hidden/);
     assert.match(css, /#chatHeaderActions/);
     assert.doesNotMatch(css, /max-width:\s*calc\(100vw - 120px\)/);
+    // Le bouton « Dossiers » est une pastille de hauteur fixe qui ne rétrécit pas ; le nom, lui, peut se tronquer.
     const together = css.slice(css.indexOf('.chat-missions-together {'), css.indexOf('.chat-missions-together i'));
-    assert.match(css, /max-width:\s*6\.6rem/);
-    assert.match(together, /max-width:\s*9\.5rem/);
-    assert.match(together, /}/);
+    assert.match(together, /flex:\s*0 0 auto/);
+    assert.match(together, /height:\s*40px/);
+    const actions = css.slice(css.indexOf('#chatHeaderActions {'), css.indexOf('.chat-missions-together i'));
+    assert.match(actions, /min-width:\s*0/);
 });

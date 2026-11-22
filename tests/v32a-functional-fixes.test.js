@@ -25,7 +25,9 @@ assert.match(ui, /onMapCategoryGridClick/);
 assert.match(ui, /addEventListener\('click', onMapCategoryGridClick\)/);
 assert.doesNotMatch(ui, /const set = new Set\(draft\)/, 'ancienne bascule basée sur une copie figée au rendu');
 assert.doesNotMatch(ui, /mapFamilyDraft = \[\.\.\.api\.ALL_FAMILY_IDS\]/, 'le brouillon initial ne doit plus contenir toutes les familles');
-assert.deepEqual(families.toggleFamilySelection([], 'plomberie'), ['plomberie']);
+// Familles V2 (maison, jardin…) : l'ancien identifiant « plomberie » n'est plus une famille de la carte.
+assert.deepEqual(families.toggleFamilySelection([], 'maison'), ['maison']);
+assert.deepEqual(families.toggleFamilySelection(['maison'], 'maison'), []);
 assert.equal(families.effectiveFamilyFilter(families.ALL_FAMILY_IDS), null);
 
 // Bug 3 — préparation de l'image, erreurs d'insertion visibles, cache de profil invalidé, suivi du statut.

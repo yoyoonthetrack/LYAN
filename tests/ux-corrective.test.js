@@ -30,7 +30,8 @@ test('Lyanneurs: an explicit territory filter still excludes the other territory
 test('Lyanneurs: the viewer territory is never written to the URL or the stored filters', () => {
     const ui = fs.readFileSync('explorer-ui.js', 'utf8');
     assert.match(ui, /Object\.defineProperty\(filters, 'viewerTerritory', \{ value: viewerTerritory, enumerable: false/);
-    assert.match(ui, /repo\.discover\(records, leaves, filters, mode\)/, 'list and map keep one discover call');
+    assert.match(ui, /repo\.discover\(records, leaves, discoverFilters, mode\)/, 'list and map keep one discover call');
+    assert.match(ui, /discoverFilters !== filters\) Object\.defineProperty\(discoverFilters, 'viewerTerritory'/, 'the taxonomy-matched query copy keeps the viewer territory');
 });
 
 test('Map framing: every commune of the dominant territory stays in the frame', () => {

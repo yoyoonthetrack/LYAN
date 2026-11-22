@@ -118,7 +118,7 @@ assert.match(results, /data-view="list"[\s\S]*data-view="map"/);
 assert.ok(results.indexOf('commune-geo.js') < results.indexOf('needs-map.js'));
 const ui = fs.readFileSync('explorer-ui.js', 'utf8');
 assert.match(ui, /params\.get\('view'\) === 'map'/);
-assert.match(ui, /repo\.discover\(records, leaves, filters, mode\)[\s\S]*\.update\(\{/);
+assert.match(ui, /repo\.discover\(records, leaves, discoverFilters, mode\)[\s\S]*\.update\(\{/);
 assert.match(ui, /area: filters\.area/);
 assert.match(ui, /openLyannDetailModal\(row\.id, row\)/);
 assert.match(ui, /setView\('list'\)/);

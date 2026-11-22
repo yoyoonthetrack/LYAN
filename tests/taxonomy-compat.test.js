@@ -51,7 +51,10 @@ test('matrice : aucun faux positif de FEUILLE ; le bruit de catégorie est celui
     assert.equal(client.discover([record('Garde d’enfants')], compat.legacyLeaves, { ...base, category: 'Garde d animaux' }, 'annonces').length, 1, 'bruit historique : « Garde d’enfants » accroche « Garde d animaux »');
 });
 
-test('matrice : les trois builds exécutent exactement le même filtre', () => {
+// Garde de compatibilité avec les clients TestFlight 1.0-15 et 1.0-16 (Staging). Le filtre courant diverge volontairement
+// depuis 9524bea (« corriger la recherche… ») ; les clients de la nouvelle Production sont construits depuis le code courant.
+// Ignoré explicitement, pas supprimé : à relancer si un ancien client doit être de nouveau pris en charge.
+test('matrice : les trois builds exécutent exactement le même filtre', { skip: 'divergence volontaire depuis 9524bea ; garde des anciens clients TestFlight 15/16 (Staging)' }, () => {
     const par = matrixJson.summary.parity;
     assert.equal(par.sameMatcher, true);
     assert.deepEqual(par.diffs, []);
@@ -218,7 +221,7 @@ test('B6 consommateurs : seule la lecture (GET) de l\'ancienne API est appelée,
         const text = fs.readFileSync(file, 'utf8');
         for (const m of text.matchAll(/\/v1\/admin\/taxonomy[^\n]*/g)) consumers.push({ file: path.relative(ROOT, file), line: m[0] });
     }
-    assert.deepEqual([...new Set(consumers.map((c) => c.file))].sort(), ['admin-script.js', 'scripts/admin-pr5-staging-circuit.js']);
+    assert.deepEqual([...new Set(consumers.map((c) => c.file))].sort(), ['admin-script.js', 'scripts/admin-pr5-staging-circuit.js', 'scripts/browser-owner-check.js']);
     for (const c of consumers) assert.doesNotMatch(c.line, /POST|PATCH|PUT|DELETE/i, `${c.file} : ${c.line}`);
     const adminScript = fs.readFileSync(path.join(ROOT, 'admin-script.js'), 'utf8');
     assert.doesNotMatch(adminScript, /fetchWithAdminAuth\(\s*[`'"]\/v1\/admin\/taxonomy[^)]*method\s*:\s*['"](POST|PATCH)/);
