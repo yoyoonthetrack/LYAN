@@ -367,3 +367,36 @@ test('vérification navigateur OWNER: sans session, elle s\'arrête sans appel',
     assert.equal(calls.length, 0);
     assert.match(logs.join('\n'), /Aucune session/);
 });
+
+test('parcours navigateur des sections admin: lecture seule, aucune donnée affichée, écritures /v1 refusées', async () => {
+    const vm = require('vm');
+    const source = fs.readFileSync(path.join(root, 'scripts', 'browser-admin-sections-check.js'), 'utf8');
+    const logs = [];
+    const sent = [];
+    const sections = {};
+    const makeItem = (id) => {
+        sections[id] = { classList: { contains: () => true }, offsetParent: {} };
+        return { getAttribute: () => id, click: () => { window.fetch('/v1/admin/ops?resource=users&secret=ABC').catch(() => {}); } };
+    };
+    const window = {
+        location: { origin: 'https://x.vercel.app' },
+        fetch: async (url, init) => { sent.push({ url, method: (init && init.method) || 'GET' }); return { status: 200 }; },
+        addEventListener: () => {}, removeEventListener: () => {}
+    };
+    const context = {
+        window, location: window.location, Response: class { constructor(body, init) { this.status = init.status; } },
+        document: { querySelectorAll: () => ['sec-a', 'sec-b'].map(makeItem), getElementById: (id) => sections[id] },
+        console: { table: (rows) => logs.push(JSON.stringify(rows)), log: (m) => logs.push(String(m)), error: () => {} },
+        setTimeout: (fn) => { fn(); return 0; }, Set, Array, JSON, String, Promise
+    };
+    vm.createContext(context);
+    vm.runInContext(source, context);
+    await new Promise((resolve) => setImmediate(resolve));
+    await new Promise((resolve) => setImmediate(resolve));
+    const output = logs.join('\n');
+    assert.match(output, /RÉSULTAT : sections admin OK/);
+    assert.doesNotMatch(output, /secret=ABC/, 'pas de paramètres de requête dans la sortie');
+    assert.ok(sent.length >= 2 && sent.every((c) => c.method === 'GET'));
+    assert.doesNotMatch(source, /localStorage|sessionStorage|access_token|Authorization|navigator\.clipboard|sendBeacon|https?:\/\//);
+    assert.match(source, /method !== 'GET'/);
+});
