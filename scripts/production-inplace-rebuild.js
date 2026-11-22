@@ -86,7 +86,9 @@ function decide(argv, env) {
         return { ok: false, code: 2, action: 'refuse', phase, reason: 'fichiers privés non couverts' };
     }
     if (phase === 'restore' && !arg(argv, '--dump')) return { ok: false, code: 2, action: 'refuse', phase, reason: 'dump de restauration absent' };
-    if (phase === 'replace-public-schema' && !arg(argv, '--schema')) return { ok: false, code: 2, action: 'refuse', phase, reason: 'export de schéma absent' };
+    if (phase === 'replace-public-schema' && (!arg(argv, '--schema') || !arg(argv, '--complements'))) {
+        return { ok: false, code: 2, action: 'refuse', phase, reason: 'export de schéma ou compléments de déclencheurs absents' };
+    }
     return { ok: true, code: 0, action: phase, phase };
 }
 
@@ -98,6 +100,12 @@ function schemaSqlIncludes97(sql) {
     const covered = FUNCTIONS_97B.every((sig) => text.includes(sig));
     const anonGrant = FUNCTIONS_97B.some((sig) => new RegExp('GRANT (EXECUTE|ALL) ON FUNCTION ' + sig.replace(/[()]/g, '\\$&') + ' TO [^;]*\\banon\\b').test(text));
     return Boolean(grantsService && !grantsVisitor && covered && !anonGrant);
+}
+
+const REQUIRED_TRIGGERS = ['on_auth_user_created', 'trg_record_public_media_release', 'trg_refuse_new_public_media'];
+
+function complementsReady(sql) {
+    return REQUIRED_TRIGGERS.every((name) => String(sql).includes('CREATE TRIGGER ' + name));
 }
 
 function publicSchemaResetSql() {
@@ -210,6 +218,10 @@ function run(decision, argv, env) {
         dump(STAGING_REF, stagingPassword, ['--schema-only', '--schema=public', '--schema=private', '--no-owner'], file);
         const sql = fs.readFileSync(file, 'utf8');
         if (!schemaSqlIncludes97(sql)) return stop('l\'export Staging ne contient pas 97 et 97b');
+        const triggers = psql(STAGING_REF, stagingPassword, "SELECT pg_get_triggerdef(t.oid) || ';' FROM pg_trigger t JOIN pg_class c ON c.oid = t.tgrelid WHERE NOT t.tgisinternal AND t.tgname IN ('on_auth_user_created', 'trg_record_public_media_release', 'trg_refuse_new_public_media')");
+        const complements = path.join(path.dirname(file), 'staging-triggers.sql');
+        fs.writeFileSync(complements, triggers + '\n', { mode: 0o600 });
+        if (!complementsReady(triggers)) return stop('les trois déclencheurs croisés sont absents de Staging');
         sha256(file);
         console.log(JSON.stringify({ ok: true, phase: 'export-schema', file, migration97: true, migration97b: true, writes: false }));
         return { ok: true, code: 0 };
@@ -221,8 +233,10 @@ function run(decision, argv, env) {
     }
     if (decision.phase === 'replace-public-schema') {
         const schemaFile = arg(argv, '--schema');
+        const complements = arg(argv, '--complements');
         const backupFile = arg(argv, '--backup');
         if (!schemaSqlIncludes97(fs.readFileSync(schemaFile, 'utf8'))) return stop('schéma refusé : 97 ou 97b manquant', backupFile);
+        if (!complementsReady(fs.readFileSync(complements, 'utf8'))) return stop('déclencheurs croisés absents : arrêt avant toute écriture', backupFile);
         const reset = spawnSync(bin('psql'), ['-h', HOST, '-p', '5432', '-U', 'postgres.' + PRODUCTION_REF, '-d', 'postgres', '-v', 'ON_ERROR_STOP=1', '-c', publicSchemaResetSql()], {
             env: { ...process.env, PGPASSWORD: productionPassword, PGSSLMODE: 'require' }, encoding: 'utf8'
         });
@@ -231,6 +245,10 @@ function run(decision, argv, env) {
             env: { ...process.env, PGPASSWORD: productionPassword, PGSSLMODE: 'require' }, encoding: 'utf8'
         });
         if (load.status !== 0) return stop('chargement du schéma Staging interrompu', backupFile);
+        const triggers = spawnSync(bin('psql'), ['-h', HOST, '-p', '5432', '-U', 'postgres.' + PRODUCTION_REF, '-d', 'postgres', '-v', 'ON_ERROR_STOP=1', '-f', complements], {
+            env: { ...process.env, PGPASSWORD: productionPassword, PGSSLMODE: 'require' }, encoding: 'utf8'
+        });
+        if (triggers.status !== 0) return stop('recréation des déclencheurs interrompue', backupFile);
         try { assert97(PRODUCTION_REF, productionPassword); } catch (error) { return stop(error.message, backupFile); }
         console.log(JSON.stringify({ ok: true, phase: 'replace-public-schema', authUsersDeleted: false, storageObjectsDeleted: false }));
         return { ok: true, code: 0 };
@@ -295,6 +313,6 @@ function main(argv = process.argv.slice(2), env = process.env) {
 
 module.exports = {
     AUTHORIZATION, PRODUCTION_REF, STAGING_REF, FUNCTIONS_97B, GATE_97_SQL,
-    decide, schemaSqlIncludes97, publicSchemaResetSql, phaseTouches, usage
+    decide, schemaSqlIncludes97, complementsReady, publicSchemaResetSql, phaseTouches, usage
 };
 if (require.main === module) main();

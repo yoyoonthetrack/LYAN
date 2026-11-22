@@ -58,6 +58,15 @@ test('l\'export est accepté seulement s\'il porte 97 et 97b', () => {
     assert.equal(rebuild.FUNCTIONS_97B.length, 24);
 });
 
+test('le schéma n\'est pas remplacé sans les trois déclencheurs croisés', () => {
+    assert.equal(rebuild.complementsReady('CREATE TRIGGER on_auth_user_created\nCREATE TRIGGER trg_record_public_media_release\nCREATE TRIGGER trg_refuse_new_public_media'), true);
+    assert.equal(rebuild.complementsReady('CREATE TRIGGER on_auth_user_created'), false);
+    const decision = rebuild.decide([
+        '--replace-public-schema', '--confirm-replace-public-schema', '--schema', 'schema.sql'
+    ], { LYANN_REBUILD_AUTHORIZATION: rebuild.AUTHORIZATION });
+    assert.equal(decision.ok, false);
+});
+
 test('la suppression des fichiers refuse de continuer sans copie des objets privés', () => {
     const decision = rebuild.decide([
         '--delete-storage-objects', '--confirm-delete-storage-objects'

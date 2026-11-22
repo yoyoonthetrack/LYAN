@@ -86,7 +86,7 @@ Les deux évitent Pro. Supprimer puis recréer donne une base neuve, mais un nou
 1. `--preflight` lit Staging et Production. Staging doit porter 97 et 97b, sinon arrêt.
 2. `--backup` écrit un dump frais hors dépôt et vérifie son SHA-256 et sa table des matières (`payments`, `auth.users`, `storage.objects`).
 3. `--export-schema` exporte le schéma `public` et `private` de Staging **avec les droits**. L'export est refusé s'il accorde encore ces fonctions à `anon` ou s'il n'accorde pas les futures fonctions à `service_role`.
-4. `--replace-public-schema` est la seule phase qui retire le schéma applicatif. Elle ne contient aucun `DELETE` sur `auth.users` ni sur `storage.objects`. Elle s'arrête si le chargement ou le contrôle 97/97b échoue, et affiche la commande de restauration sans l'exécuter.
+4. `--replace-public-schema` est la seule phase qui retire le schéma applicatif. Elle exige aussi le fichier des trois déclencheurs croisés, relu avant toute écriture. Elle ne contient aucun `DELETE` sur `auth.users` ni sur `storage.objects`. Elle s'arrête si le chargement ou le contrôle 97/97b échoue, et affiche la commande de restauration sans l'exécuter. Elle n'aligne pas encore les politiques Storage, les buckets ni la publication Realtime : cet écart reste un prérequis avant l'autorisation destructive.
 5. `--delete-auth-accounts` est une phase séparée (`--keep-none` ou `--keep-file`).
 6. `--delete-storage-objects` est une phase séparée. Elle retire les lignes de `storage.objects`, pas les octets chez le fournisseur, et elle est refusée tant que les 2 fichiers privés ne sont pas couverts ou explicitement abandonnés.
 7. `--restore --dump <fichier>` restaure uniquement le schéma `public` du dump frais, après vérification du SHA-256.
@@ -98,5 +98,6 @@ Phrase exigée pour 4 à 7 : `LYANN_REBUILD_AUTHORIZATION=RECONSTRUIRE-PRODUCTIO
 1. 97 et 97b : faites sur Staging. L'export du jour doit prouver qu'il les contient.
 2. Liste des comptes à conserver, ou « aucun ».
 3. Copie des 2 fichiers privés, ou abandon écrit.
-4. Accord explicite, le jour même, phase par phase, après le dump frais.
-5. Branche `release/production-inplace-rebuild`, déployée seulement sur accord séparé. Pas de fusion vers `main`.
+4. Compléter l'alignement Storage (politiques, 3 buckets) et Realtime (`notifications`) avant d'autoriser `--replace-public-schema`.
+5. Accord explicite, le jour même, phase par phase, après le dump frais.
+6. Branche `release/production-inplace-rebuild`, déployée seulement sur accord séparé. Pas de fusion vers `main`.
