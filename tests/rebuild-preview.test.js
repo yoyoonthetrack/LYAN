@@ -309,3 +309,58 @@ test('script de la clé serveur: tube direct vers le projet rebuild, jamais affi
     const run = spawnSync('zsh', ['-n', file], { encoding: 'utf8' });
     assert.equal(run.status, 0, run.stderr);
 });
+
+test('vérification navigateur OWNER: lecture seule, jeton jamais affiché, paiements appelés sans jeton', async () => {
+    const vm = require('vm');
+    const source = fs.readFileSync(path.join(root, 'scripts', 'browser-owner-check.js'), 'utf8');
+    const TOKEN = 'TOKEN-SECRET-VALUE-0123456789';
+    const calls = [];
+    const logs = [];
+    const fetchStub = async (url, options = {}) => {
+        calls.push({ url, method: options.method || 'GET', auth: Boolean(options.headers && options.headers.Authorization), bearer: options.headers && options.headers.Authorization });
+        const body = url === '/v1/admin/me' ? { success: true, user_id: 'PERSONAL-ID', role: 'OWNER', is_owner: true }
+            : url.startsWith('/v1/payments') ? { success: false, code: 'REBUILD_PAYMENTS_DISABLED' }
+                : url === '/v1/runtime/identity' ? { kind: 'rebuild', isolation: 'REBUILD_ISOLATED', supabase_ref: REF, vercel_env: 'preview' }
+                    : { items: [{ email: 'personal@example.test' }], total: 1 };
+        return { status: url.startsWith('/v1/payments') ? 403 : 200, json: async () => body };
+    };
+    const context = {
+        window: { LYANN_API_CLIENT: { getSession: async () => ({ data: { session: { access_token: TOKEN } } }) } },
+        fetch: fetchStub,
+        console: { table: (rows) => logs.push(JSON.stringify(rows)), log: (m) => logs.push(String(m)), warn: (m) => logs.push(String(m)) },
+        JSON, Object, Array
+    };
+    vm.createContext(context);
+    vm.runInContext(source, context);
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    const output = logs.join('\n');
+    assert.doesNotMatch(output, /TOKEN-SECRET|PERSONAL-ID|personal@example/);
+    assert.match(output, /is_owner=true/);
+    assert.match(output, /OWNER reconnu, paiements bloqués/);
+    assert.ok(calls.length >= 9);
+    for (const call of calls) {
+        if (call.url.startsWith('/v1/payments')) assert.equal(call.auth, false, call.url);
+        else assert.equal(call.method, 'GET', call.url);
+        assert.ok(call.url.startsWith('/v1/'), 'même origine uniquement');
+    }
+    assert.ok(calls.filter((c) => c.method === 'POST').every((c) => c.url === '/v1/payments/create-milestone-intent' && !c.auth));
+    assert.doesNotMatch(source, /localStorage|sessionStorage|navigator\.clipboard|XMLHttpRequest|sendBeacon|https?:\/\//);
+});
+
+test('vérification navigateur OWNER: sans session, elle s\'arrête sans appel', async () => {
+    const vm = require('vm');
+    const source = fs.readFileSync(path.join(root, 'scripts', 'browser-owner-check.js'), 'utf8');
+    const calls = [];
+    const logs = [];
+    const context = {
+        window: { LYANN_API_CLIENT: { getSession: async () => ({ data: { session: null } }) } },
+        fetch: async (url) => { calls.push(url); return { status: 200, json: async () => ({}) }; },
+        console: { table: () => {}, log: (m) => logs.push(String(m)), warn: (m) => logs.push(String(m)) },
+        JSON, Object, Array
+    };
+    vm.createContext(context);
+    vm.runInContext(source, context);
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    assert.equal(calls.length, 0);
+    assert.match(logs.join('\n'), /Aucune session/);
+});
