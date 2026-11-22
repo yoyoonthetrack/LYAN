@@ -74,3 +74,65 @@ test('contrôle navigateur après connexion OWNER: états et statuts seulement, 
     assert.match(run({ entries: good, rows: 2, window: { adminAuxLoaded: false } }), /Section Utilisateurs chargée/);
     assert.doesNotMatch(source, /fetch\(|XMLHttpRequest|localStorage|sessionStorage|access_token|Authorization|\.click\(/);
 });
+
+test('audit_logs: plus aucune écriture depuis le navigateur ; le début de session passe par le serveur', () => {
+    const client = read('api-client.js');
+    assert.doesNotMatch(client, /from\('audit_logs'\)/, 'le navigateur n\'écrit pas dans audit_logs (RLS sans politique d\'insertion)');
+    const admin = read('admin-script.js');
+    assert.match(admin, /fetchWithAdminAuth\('\/v1\/admin\/session\/start', \{ method: 'POST' \}\)/);
+    assert.match(read('api/server.js'), /app\.post\('\/v1\/admin\/session\/start', require\('\.\/admin-session-audit'\)/);
+    const handler = read('api/admin-session-audit.js');
+    assert.match(handler, /from\('admin_audit_events'\)/);
+    assert.doesNotMatch(handler, /from\('audit_logs'\)/);
+});
+
+test('POST /v1/admin/session/start: refus sans administrateur, une seule ligne par fenêtre, échec du journal non bloquant', async () => {
+    const { createAdminSessionStartHandler, ACTION, WINDOW_MS } = require('../api/admin-session-audit');
+    const inserted = [];
+    let recent = [];
+    let insertError = null;
+    const supabaseAdmin = {
+        from: (table) => {
+            assert.equal(table, 'admin_audit_events');
+            const query = {
+                select: () => query, eq: () => query, gte: (col, since) => { query.since = since; return query; },
+                limit: async () => ({ data: recent, error: null }),
+                insert: async (row) => { inserted.push(row); return { error: insertError }; }
+            };
+            return query;
+        }
+    };
+    const clock = 1_800_000_000_000;
+    const make = (auth) => createAdminSessionStartHandler({ supabaseAdmin, verifyAdminPermission: async () => auth, now: () => clock });
+    const call = async (handler) => {
+        const out = {};
+        const res = { status(code) { out.status = code; return res; }, json(body) { out.body = body; return out; } };
+        await handler({ headers: { 'user-agent': 'UA-TEST' } }, res);
+        return out;
+    };
+    const refused = await call(make({ authorized: false, status: 401, error: 'Authentification administrative requise.' }));
+    assert.equal(refused.status, 401);
+    assert.equal(inserted.length, 0);
+
+    const admin = { authorized: true, userId: 'u1', role: 'OWNER' };
+    const first = await call(make(admin));
+    assert.deepEqual(first.body, { success: true, recorded: true });
+    assert.equal(inserted.length, 1);
+    assert.equal(inserted[0].action, ACTION);
+    assert.equal(inserted[0].actor_id, 'u1');
+    assert.equal(inserted[0].user_agent, 'UA-TEST');
+    assert.doesNotMatch(JSON.stringify(inserted[0]), /token|Bearer|@/i);
+
+    recent = [{ id: 'x' }];
+    const again = await call(make(admin));
+    assert.equal(again.body.recorded, false);
+    assert.equal(again.body.reason, 'ALREADY_RECORDED');
+    assert.equal(inserted.length, 1);
+    assert.equal(WINDOW_MS, 600000);
+
+    recent = [];
+    insertError = new Error('boom');
+    const failing = await call(make(admin));
+    assert.equal(failing.body.success, true);
+    assert.equal(failing.body.reason, 'AUDIT_UNAVAILABLE');
+});

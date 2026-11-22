@@ -5752,6 +5752,8 @@ document.addEventListener('DOMContentLoaded', async () => {
             }
             window.loadMikaControlRoom();
             recordAdminAuditLog('ADMIN_SESSION_START', 'Système Admin', 'Session', window.currentAdminUser ? window.currentAdminUser.username : 'Admin', 'Connexion Administrateur Habilité');
+            // Journal central : écrit par le serveur (une ligne par fenêtre de 10 minutes), jamais dans audit_logs depuis le navigateur.
+            window.fetchWithAdminAuth('/v1/admin/session/start', { method: 'POST' }).catch(() => {});
         }
     };
     if (window.AUTH_STATE === 'AUTHORIZED') window.adminOnAuthorized();

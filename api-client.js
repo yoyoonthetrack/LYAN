@@ -2991,14 +2991,9 @@ const LYANN_API_CLIENT = {
             created_at: new Date().toISOString()
         };
 
-        if (this.supabase) {
-            try {
-                await this.supabase.from('audit_logs').insert([logEntry]);
-            } catch (err) {
-                console.warn("Audit log insert warning:", err);
-            }
-        }
-
+        // Aucune écriture directe dans audit_logs depuis le navigateur : la table n'a pas de politique d'insertion
+        // (refus voulu, 403). Le journal central est écrit par le serveur dans admin_audit_events ; pour le début de
+        // session, voir POST /v1/admin/session/start. Seule la copie locale d'affichage reste ici.
         try {
             const raw = localStorage.getItem('lyann_admin_audit_logs');
             const list = raw ? JSON.parse(raw) : [];

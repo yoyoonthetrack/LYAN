@@ -2136,6 +2136,9 @@ app.get('/v1/admin/me', async (req, res) => {
     });
 });
 
+// Début de session du back-office : journal central côté serveur (admin_audit_events), jamais depuis le navigateur.
+app.post('/v1/admin/session/start', require('./admin-session-audit').createAdminSessionStartHandler({ supabaseAdmin, verifyAdminPermission }));
+
 const { registerAdminControlCenter } = require('./admin-control-center');
 registerAdminControlCenter(app, { supabaseAdmin, verifyAdminPermission });
 const { registerAdminModerationCenter } = require('./admin-moderation-center');
