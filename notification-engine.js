@@ -75,8 +75,10 @@
 
     const SOUND_URL = 'sounds/lyann-notif.mp3';
     const SOUND_COOLDOWN_MS = 2500;
+    const FRESH_CHIME_MS = 2 * 60 * 1000;
     let notificationAudio = null;
     let lastChimeAt = 0;
+    let chimeToken = 0;
     let knownNotificationIds = new Set();
     const hydratedUsers = new Set();
 
@@ -87,27 +89,37 @@
             notificationAudio.preload = 'auto';
             notificationAudio.setAttribute('playsinline', '');
             notificationAudio.volume = 0.85;
+            notificationAudio.muted = true;
         }
         return notificationAudio;
+    }
+
+    function stopNotificationAudio() {
+        const el = notificationAudio;
+        if (!el) return;
+        try {
+            el.pause();
+            el.currentTime = 0;
+        } catch (_) {}
+        el.muted = true;
     }
 
     function primeNotificationSound() {
         const el = ensureNotificationAudio();
         if (!el) return;
-        // Unlock autoplay after a user gesture without an audible blip.
+        // Unlock autoplay after a user gesture. The file stays muted and
+        // paused: a tab switch must not resume it.
         el.muted = true;
         const play = el.play();
-        if (play && typeof play.then === 'function') {
-            play.then(() => {
-                el.pause();
-                el.currentTime = 0;
-                el.muted = false;
-            }).catch(() => {
-                el.muted = false;
-            });
-        } else {
-            el.muted = false;
-        }
+        const done = () => stopNotificationAudio();
+        if (play && typeof play.then === 'function') play.then(done).catch(done);
+        else done();
+    }
+
+    function notificationIsFresh(notif) {
+        const created = Date.parse(notif && notif.created_at || '');
+        if (!Number.isFinite(created)) return false;
+        return Date.now() - created <= FRESH_CHIME_MS;
     }
 
     function shouldSkipChime(notif) {
@@ -138,27 +150,56 @@
 
     function playNotificationSound() {
         if (typeof window === 'undefined') return;
+        if (typeof document !== 'undefined' && document.hidden) return;
         const now = Date.now();
         if (now - lastChimeAt < SOUND_COOLDOWN_MS) return;
         const el = ensureNotificationAudio();
         if (!el) return;
         lastChimeAt = now;
+        const token = ++chimeToken;
         try {
+            el.muted = false;
             el.currentTime = 0;
             const play = el.play();
-            if (play && typeof play.catch === 'function') play.catch(() => {});
-        } catch (_) {}
+            const finish = () => {
+                if (token !== chimeToken) return;
+                stopNotificationAudio();
+            };
+            el.onended = finish;
+            if (play && typeof play.then === 'function') play.catch(finish);
+        } catch (_) {
+            stopNotificationAudio();
+        }
     }
 
     function rememberNotificationIds(notifs, { chime } = {}) {
         let shouldChime = false;
         (notifs || []).forEach((notif) => {
             if (!notif?.id) return;
-            if (knownNotificationIds.has(notif.id)) return;
-            knownNotificationIds.add(notif.id);
-            if (chime && !shouldSkipChime(notif)) shouldChime = true;
+            const id = String(notif.id);
+            if (knownNotificationIds.has(id)) return;
+            knownNotificationIds.add(id);
+            // A reconnect can replay an old row. Only a recent, unread event sounds.
+            if (chime && notificationIsFresh(notif) && !shouldSkipChime(notif)) shouldChime = true;
         });
         if (shouldChime) playNotificationSound();
+    }
+
+    if (typeof document !== 'undefined') {
+        document.addEventListener('visibilitychange', () => {
+            if (document.hidden) {
+                chimeToken += 1;
+                stopNotificationAudio();
+                return;
+            }
+            // Chrome and Safari resume the last played file when the tab is shown.
+            const tokenAtShow = chimeToken;
+            const silenceReplay = () => {
+                if (chimeToken === tokenAtShow) stopNotificationAudio();
+            };
+            if (typeof requestAnimationFrame === 'function') requestAnimationFrame(silenceReplay);
+            else setTimeout(silenceReplay, 0);
+        });
     }
 
     function ingestServerNotification(row, userId, { chime } = {}) {

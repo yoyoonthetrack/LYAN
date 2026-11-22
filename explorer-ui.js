@@ -735,6 +735,12 @@
             }
             setSurface(false);
             container.dataset.state = results.length ? 'SUCCESS' : 'EMPTY';
+            const paintKey = mode + ':' + results.map((record) => record && record.id).join(',');
+            if (options.quiet && results.length && container.dataset.paintKey === paintKey && container.querySelector('.explorer-card')) {
+                container.setAttribute('aria-busy', 'false');
+                return;
+            }
+            container.dataset.paintKey = paintKey;
             if (!results.length) {
                 const zoneRemove = filters.commune ? 'commune' : (filters.territory ? 'territory' : (filters.area ? 'area' : ''));
                 container.innerHTML = `<div class="explorer-state"><h2>${mode === 'annonces' ? "Pas encore d'annonce correspondant à votre recherche." : 'Aucun Lyanneur trouvé pour cette recherche.'}</h2><p>Essayez un autre service ou élargissez votre zone.</p><button class="btn btn-outline" data-action="reset">Modifier les filtres</button>${zoneRemove ? `<button class="btn btn-outline" data-remove="${zoneRemove}">Élargir la zone</button>` : ''}${mode === 'annonces' ? '<button class="btn btn-primary explorer-publish"><i class="ph ph-plus" aria-hidden="true"></i> Poster une annonce</button>' : ''}</div>`;
@@ -804,6 +810,8 @@
             if (!quiet) lastSearchArea = filters.area;
             syncControls();
             $('explorerResults').setAttribute('aria-busy', 'true');
+            const resultsBox = $('explorerResults');
+            if (!quiet && resultsBox && resultsBox.querySelector('.explorer-card')) quiet = true;
             if (!quiet && mapAvailable()) {
                 setSurface(true);
                 ensureNeedsMap().setLoading();
@@ -863,6 +871,12 @@
             if (profileCard && !event.target.closest('button, a, input, select, textarea')) {
                 const memberId = profileCard.dataset.memberId;
                 if (memberId) window.openPublicMemberProfile?.(memberId);
+                return;
+            }
+            const annonceCard = event.target.closest('.explorer-annonce-compact');
+            if (annonceCard && !event.target.closest('button, a, input, select, textarea')) {
+                const opened = records.find(r => r.id === annonceCard.dataset.requestId);
+                if (opened) window.openLyannDetailModal(opened.id, opened);
                 return;
             }
             const button = event.target.closest('button');

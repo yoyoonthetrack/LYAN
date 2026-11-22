@@ -510,6 +510,11 @@ window.openLyannHamburgerDrawer = function() {
     }
 
     const overlay = document.getElementById('mobileHamburgerDrawerOverlay');
+    if (typeof window.syncDrawerAuthState === 'function') {
+        const logged = document.body.classList.contains('user-is-logged-in')
+            || window.LYANN_AUTH_STATE?.isAuthenticated?.() === true;
+        window.syncDrawerAuthState(logged, logged ? (window.LYANN_CURRENT_USER_PROFILE || null) : null);
+    }
     if (overlay) {
         // Always re-parent to <body> so messaging (z 9000) cannot cover the drawer.
         if (overlay.parentElement !== document.body) document.body.appendChild(overlay);
@@ -1459,6 +1464,7 @@ safeDomReady(() => {
             ctaHTML = `
                 <div class="lyann-profile-cta-group">
                     <button type="button" class="btn btn-outline btn-sm" onclick="if(typeof window.openCompleteProfileModal==='function') window.openCompleteProfileModal();"><i class="ph ph-pencil-simple"></i> Modifier mon profil</button>
+                    <button type="button" class="btn btn-outline btn-sm btn-logout-trigger">Se déconnecter</button>
                     ${shareProfileBtnHtml}
                 </div>
             `;
@@ -9206,6 +9212,10 @@ safeDomReady(() => {
             if (drawerUserAvatar) {
                 drawerUserAvatar.src = window.resolveLyannAvatarSrc(profileData.avatar_url);
             }
+        } else if (isLoggedIn) {
+            if (drawerUserName && (!drawerUserName.textContent.trim() || drawerUserName.textContent === 'Connexion / Inscription')) {
+                drawerUserName.textContent = 'Mon compte';
+            }
         } else {
             if (drawerUserName) drawerUserName.textContent = 'Connexion / Inscription';
             if (drawerUserBadge) {
@@ -9219,8 +9229,11 @@ safeDomReady(() => {
     }
     window.syncDrawerAuthState = syncDrawerAuthState;
 
+    let headerAuthGeneration = 0;
     async function updateHeaderAuthState() {
+        const generation = ++headerAuthGeneration;
         const session = await getActiveSupabaseSession();
+        if (generation !== headerAuthGeneration) return;
         const isLoggedIn = !!session;
         const userId = session?.user?.id || null;
 
@@ -9264,6 +9277,7 @@ safeDomReady(() => {
             localStorage.setItem('lyan_user_id', userId);
 
             const profileData = await loadAndApplyUserProfile(userId, session);
+            if (generation !== headerAuthGeneration) return;
             if (typeof window.__lyannBoot === 'function') window.__lyannBoot('profile');
             syncDrawerAuthState(true, profileData);
 
@@ -9770,6 +9784,11 @@ safeDomReady(() => {
             if (userAccountModal) {
                 userAccountModal.classList.remove('active');
                 userAccountModal.style.display = 'none';
+            }
+            const ownProfile = document.getElementById('publicMemberProfileModal');
+            if (ownProfile) {
+                ownProfile.classList.remove('active');
+                ownProfile.style.display = 'none';
             }
 
             try {

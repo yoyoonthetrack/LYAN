@@ -260,6 +260,7 @@
       }
       const unreadConversations = new Set();
       const unreadCounts = new Map();
+      const searchSnippets = new Map();
       const annonceIds = new Set();
       const devisIds = new Set();
       for (const row of messageRows) {
@@ -269,6 +270,14 @@
         if (row.is_read === false && row.sender_id && row.sender_id !== userId) {
           unreadConversations.add(row.conversation_id);
           unreadCounts.set(row.conversation_id, (unreadCounts.get(row.conversation_id) || 0) + 1);
+        }
+        const snippet = String(row.content || '').replace(/\s+/g, ' ').trim().slice(0, 140);
+        if (snippet) {
+          const bag = searchSnippets.get(row.conversation_id) || [];
+          if (bag.length < 12) {
+            bag.push(snippet);
+            searchSnippets.set(row.conversation_id, bag);
+          }
         }
         const messageType = row.message_type || '';
         const entity = String(row.entity_type || '').toLowerCase();
@@ -286,7 +295,7 @@
       }
       if (contactIds.length) {
         try {
-          const detailed = await loadProfiles('id,first_name,last_name,avatar_url,is_pro_verified,is_verified');
+          const detailed = await loadProfiles('id,first_name,last_name,avatar_url,is_pro_verified,is_verified,bio,city,territory,professional_status');
           const profiles = detailed || await loadProfiles('id,first_name,last_name,avatar_url') || [];
           for (const profile of profiles) profilesById.set(profile.id, profile);
         } catch (_) {}
@@ -468,7 +477,20 @@
           attachmentType: latest?.attachment_type || '',
           attachmentName: latest?.attachment_name || '',
           isProVerified: profile?.is_pro_verified === true,
-          isVerified: profile?.is_verified === true
+          isVerified: profile?.is_verified === true,
+          searchText: [
+            name,
+            profile?.first_name,
+            profile?.last_name,
+            profile?.bio,
+            profile?.city,
+            profile?.territory,
+            profile?.professional_status,
+            preview,
+            annonceTitle,
+            ...dossiers.map((dossier) => dossier && dossier.title),
+            ...(searchSnippets.get(conversationId) || [])
+          ].filter(Boolean).join(' ')
         };
       }).filter(Boolean).sort((a, b) => {
         if (a.pinned && !b.pinned) return -1;

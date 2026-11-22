@@ -312,6 +312,9 @@ test('1d returning from background hydrates without chime', () => {
     const engine = fs.readFileSync(path.join(__dirname, '..', 'notification-engine.js'), 'utf8');
     const ui = fs.readFileSync(path.join(__dirname, '..', 'notifications-ui.js'), 'utf8');
     assert.match(engine, /rememberNotificationIds\(mapped, \{ chime: false \}\)/);
+    assert.match(engine, /function stopNotificationAudio/);
+    assert.match(engine, /visibilitychange/);
+    assert.match(engine, /notificationIsFresh/);
     assert.match(ui, /hydrate is silent/);
     assert.match(ui, /refreshDealContext\?\.\('notif-deal'\)/);
     const chat = fs.readFileSync(path.join(__dirname, '..', 'chat-logic.js'), 'utf8');

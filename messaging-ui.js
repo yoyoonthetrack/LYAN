@@ -168,14 +168,14 @@
 
     function hideAllChildSurfaces() {
         const manager = surfaces();
-        if (manager) {
-            CHILD_SURFACES.forEach(([name]) => manager.close(name));
-        } else {
-            CHILD_SURFACES.forEach(([, id]) => {
-                const el = document.getElementById(id);
-                if (el) el.style.setProperty('display', 'none', 'important');
-            });
-        }
+        CHILD_SURFACES.forEach(([name, id]) => {
+            if (manager) manager.close(name);
+            const el = document.getElementById(id);
+            if (!el) return;
+            el.classList.remove('is-open', 'active', 'lyann-surface-active');
+            el.style.setProperty('display', 'none', 'important');
+            el.setAttribute('aria-hidden', 'true');
+        });
         syncChildSurfaceState();
     }
 
@@ -392,7 +392,9 @@
             }
             info.appendChild(context);
         }
-        row.dataset.context = [conversation.annonceTitle || '', quoteLabel || ''].join(' ').toLowerCase();
+        const dossierTitles = (conversation.dossiers || []).map((dossier) => dossier && dossier.title).filter(Boolean).join(' ');
+        row.dataset.context = [conversation.annonceTitle || '', quoteLabel || '', dossierTitles].join(' ').toLowerCase();
+        row.dataset.search = [conversation.searchText || '', conversation.name || '', conversation.preview || '', dossierTitles].join(' ').toLowerCase();
         const dot = document.createElement('span');
         dot.className = 'chat-unread-dot lyann-inbox-unread';
         dot.setAttribute('aria-hidden', 'true');
@@ -620,6 +622,7 @@
             if (!node) {
                 node = document.createElement('p');
                 node.id = 'lyannInboxTrace';
+                node.setAttribute('aria-hidden', 'true');
                 node.style.cssText = 'position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0,0,0,0);';
                 document.body.appendChild(node);
             }
@@ -871,6 +874,11 @@
         if (main) main.setAttribute('aria-busy', 'true');
         window.__LYANN_THREAD_TIMING = { shellMs: Math.round(performance.now() - openedAt), warm: warmThread };
 
+        const revealShell = () => {
+            if (openToken !== window.__lyannOpenToken) return;
+            setShellVisible(true);
+        };
+        window.__lyannRevealChatShell = revealShell;
         try {
             console.log('[MESSAGING openConversation] calling legacyOpenConversation with:', name, contactId);
             if (!window.LYANN_SUPPORT_USER_ID && window.LYANN_API_CLIENT?.getSupportUserId && !warmThread) {
@@ -919,6 +927,7 @@
                 if (record) localStorage.setItem('lyann_last_active_contact', JSON.stringify(record));
             } catch (_) {}
         } finally {
+            if (window.__lyannRevealChatShell === revealShell) window.__lyannRevealChatShell = null;
             if (main) main.removeAttribute('aria-busy');
             document.body.classList.remove('lyann-messaging-transition');
             setShellVisible(true);
@@ -972,7 +981,8 @@
             const name = item.querySelector('.chat-contact-name')?.textContent.toLowerCase() || '';
             const preview = item.querySelector('.chat-contact-preview')?.textContent.toLowerCase() || '';
             const context = item.dataset.context || '';
-            const matchesQuery = !query || name.includes(query) || preview.includes(query) || context.includes(query);
+            const haystack = item.dataset.search || [name, preview, context].join(' ');
+            const matchesQuery = !query || haystack.includes(query) || name.includes(query) || preview.includes(query) || context.includes(query);
             const memberId = item.dataset.chatMemberId;
             let matchesFilter = true;
             if (inboxFilter === 'unread') matchesFilter = item.dataset.unread === '1';
@@ -1186,6 +1196,10 @@
         }
         bumpInboxRow(row);
         applyInboxView();
+    });
+
+    document.addEventListener('input', (event) => {
+        if (event.target && event.target.id === 'chatSearchInput') applyInboxView();
     });
 
     window.addEventListener('lyann:chat-read', (event) => {
