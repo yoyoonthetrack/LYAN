@@ -136,3 +136,74 @@ test('POST /v1/admin/session/start: refus sans administrateur, une seule ligne p
     assert.equal(failing.body.success, true);
     assert.equal(failing.body.reason, 'AUDIT_UNAVAILABLE');
 });
+
+test('session/start: identité et rôle viennent de l\'authentification vérifiée, jamais du corps', async () => {
+    const { createAdminSessionStartHandler } = require('../api/admin-session-audit');
+    assert.doesNotMatch(read('api/admin-session-audit.js'), /req\.body|req\.query|req\.params/);
+    const rows = [];
+    const supabaseAdmin = { from: () => { const q = { select: () => q, eq: () => q, gte: () => q, limit: async () => ({ data: [], error: null }), insert: async (row) => { rows.push(row); return { error: null }; } }; return q; } };
+    let seen = null;
+    const handler = createAdminSessionStartHandler({
+        supabaseAdmin,
+        verifyAdminPermission: async (req) => { seen = req; return { authorized: true, userId: 'verified-user', role: 'OWNER' }; }
+    });
+    const res = { status() { return res; }, json: (b) => b };
+    await handler({ headers: {}, body: { actor_id: 'forged', role: 'SUPER_ADMIN', actor_name: 'forged', action: 'FORGED', id: 'forged' }, query: { actor_id: 'forged' } }, res);
+    assert.ok(seen);
+    assert.equal(rows.length, 1);
+    assert.equal(rows[0].actor_id, 'verified-user');
+    assert.equal(rows[0].target_id, 'verified-user');
+    assert.equal(rows[0].actor_name, 'OWNER');
+    assert.equal(rows[0].metadata.role, 'OWNER');
+    assert.equal(rows[0].action, 'ADMIN_SESSION_START');
+    assert.notEqual(rows[0].id, 'forged');
+    assert.match(rows[0].id, /^[0-9a-f]{8}-[0-9a-f]{4}-5[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
+    assert.ok(!JSON.stringify(rows[0]).includes('forged'));
+});
+
+test('session/start: appels simultanés, une seule ligne par administrateur et par fenêtre (clé primaire déterministe)', async () => {
+    const { createAdminSessionStartHandler, deterministicId, WINDOW_MS } = require('../api/admin-session-audit');
+    const store = new Map();
+    // La lecture préalable ne voit rien : c'est le cas d'une course. Seule la clé primaire départage.
+    const supabaseAdmin = {
+        from: () => {
+            const q = {
+                select: () => q, eq: () => q, gte: () => q,
+                limit: async () => { await new Promise((r) => setImmediate(r)); return { data: [], error: null }; },
+                insert: async (row) => {
+                    await new Promise((r) => setImmediate(r));
+                    if (store.has(row.id)) return { error: { code: '23505', message: 'duplicate key value violates unique constraint' } };
+                    store.set(row.id, row);
+                    return { error: null };
+                }
+            };
+            return q;
+        }
+    };
+    let clock = 1_800_000_000_000;
+    const make = (userId) => createAdminSessionStartHandler({ supabaseAdmin, verifyAdminPermission: async () => ({ authorized: true, userId, role: 'OWNER' }), now: () => clock });
+    const call = async (handler) => { let out; await handler({ headers: {} }, { status() { return this; }, json: (b) => { out = b; return b; } }); return out; };
+    const results = await Promise.all(Array.from({ length: 12 }, () => call(make('admin-1'))));
+    assert.equal(results.filter((r) => r.recorded === true).length, 1, 'une seule ligne');
+    assert.equal(results.filter((r) => r.reason === 'ALREADY_RECORDED').length, 11);
+    assert.equal(store.size, 1);
+    // Un autre administrateur n'est pas affecté.
+    assert.equal((await call(make('admin-2'))).recorded, true);
+    assert.equal(store.size, 2);
+    // Fenêtre suivante : nouvelle ligne autorisée.
+    clock += WINDOW_MS;
+    assert.equal((await call(make('admin-1'))).recorded, true);
+    assert.equal(store.size, 3);
+    assert.notEqual(deterministicId('admin-1', 'ADMIN_SESSION_START', 1), deterministicId('admin-2', 'ADMIN_SESSION_START', 1));
+    assert.equal(deterministicId('admin-1', 'ADMIN_SESSION_START', 1), deterministicId('admin-1', 'ADMIN_SESSION_START', 1));
+});
+
+test('événements du kill-switch et de création d\'agent : aucune écriture navigateur, aucun doublon', () => {
+    const client = read('api-client.js');
+    const start = client.indexOf('async logAuditAction(');
+    const body = client.slice(start, client.indexOf('\n    },', start));
+    assert.doesNotMatch(body, /supabase|fetch\(|\.from\(/, 'logAuditAction n\'écrit plus à distance');
+    const server = read('api/server.js');
+    assert.equal((server.match(/'AGENT_CREATED'/g) || []).length, 1, 'création d\'agent : une seule écriture, côté serveur');
+    assert.doesNotMatch(read('admin-script.js'), /from\('audit_logs'\)|admin_audit_events/);
+});
