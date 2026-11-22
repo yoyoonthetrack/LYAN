@@ -1,6 +1,6 @@
 -- LYANN Migration 97 — stop exposing FUTURE functions created by postgres to anon / authenticated by default.
--- PREPARED, NOT APPLIED, NOT REHEARSED ON STAGING. Staging only (tdktfbtqceldlaeqjtow). Needs its own authorization and its own rolled-back rehearsal.
--- Never Production without a separate, explicit decision. Rollback: 97_default_function_privileges_lockdown_rollback.sql
+-- APPLIED ON STAGING tdktfbtqceldlaeqjtow on 2026-11-22, after a rolled-back rehearsal. Not applied on Production.
+-- Rollback: 97_default_function_privileges_lockdown_rollback.sql. Never Production without a separate, explicit decision.
 --
 -- Cause (Phase 3.2C-5 / 5.2, read-only catalog on Staging): a new function owned by postgres in schema public receives the UNION of
 --   1. the PostgreSQL built-in default for functions: EXECUTE to PUBLIC (and the owner), and

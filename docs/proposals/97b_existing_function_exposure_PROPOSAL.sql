@@ -1,5 +1,5 @@
--- LYANN 97b — PROPOSITION, NON APPLIQUÉE, NON RÉPÉTÉE. Staging uniquement (tdktfbtqceldlaeqjtow).
--- Rien ici n'a été exécuté. Ce fichier est volontairement hors de la racine : aucun script de migration ne le ramasse.
+-- LYANN 97b — APPLIQUÉE SUR STAGING tdktfbtqceldlaeqjtow le 2026-11-22, après répétition annulée.
+-- Non appliquée en Production. Ce fichier reste hors de la racine : aucun script de migration ne le ramasse.
 --
 -- Objet : retirer l'accès du rôle `anon` (visiteurs non connectés) à 24 fonctions de métier qui exigent une session
 -- (`auth.uid()`), tout en gardant `authenticated` et `service_role`. La migration 97 ne règle que les fonctions FUTURES ;
