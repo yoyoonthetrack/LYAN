@@ -106,11 +106,11 @@ Contrôlées par toi, à l'œil (aucun outil ne les lit) : crochet Before User C
 
    ```
    cd /Users/mac/Developer/lyann-prod-rebuild
-   LYANN_NEW_PROD_PUBLISHABLE_KEY=<clé publiable> node scripts/auth-local-receiver.js
+   LYANN_NEW_PROD_PUBLISHABLE_KEY=<clé publiable> node scripts/auth-local-receiver.js --timeout-minutes 10
    ```
 
-   L'adresse est demandée deux fois, sans écho. Ouvre l'adresse affichée, choisis le compte Google du propriétaire, accepte.
-3. Attendu : une page « Connexion vérifiée », puis des lignes PASS partout et `COMPTE|<adresse masquée>|<identifiant>`. Aucun jeton n'est affiché. Le récepteur se ferme seul après un rappel, ou après 5 minutes sans connexion.
+   L'adresse est demandée deux fois, sans écho. Le récepteur affiche l'heure limite ; sans option, l'attente est de 5 minutes (maximum 15). Ouvre l'adresse affichée, choisis le compte Google du propriétaire, accepte.
+3. Attendu : une page « Connexion vérifiée », puis des lignes PASS partout et `COMPTE|<adresse masquée>|<identifiant>`. Aucun jeton n'est affiché. Le récepteur se ferme seul après un rappel, ou à l'heure limite affichée.
 4. **Fermeture immédiate, sans attendre mon message** : désactive **Allow new users to sign up**, dès que le récepteur a fini (succès, échec ou délai).
 
 ### Fermeture immédiate et leviers de secours

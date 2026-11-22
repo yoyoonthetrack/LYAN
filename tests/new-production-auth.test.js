@@ -589,3 +589,52 @@ test('récepteur local : la saisie de l\'adresse est masquée, gère l\'effaceme
     const source = read('scripts', 'auth-local-receiver.js');
     assert.match(source, /askHidden\('Adresse Gmail attendue/);
 });
+
+test('récepteur local : la durée d\'attente se règle de 1 à 15 minutes et n\'accepte rien d\'autre', () => {
+    const script = path.join(ROOT, 'scripts', 'auth-local-receiver.js');
+    const env = { ...process.env, LYANN_NEW_PROD_PUBLISHABLE_KEY: 'sb_publishable_example' };
+    for (const bad of ['0', '16', '99', 'abc', '2.5', '-1']) {
+        const r = spawnSync(process.execPath, [script, '--expect-email', 'a@gmail.com', '--timeout-minutes', bad], { env, encoding: 'utf8' });
+        assert.equal(r.status, 2, bad);
+        assert.match(r.stderr, /1 à 15 minutes/);
+        assert.equal(/ECONNREFUSED|écoute/.test(r.stdout + r.stderr), false);
+    }
+    const source = read('scripts', 'auth-local-receiver.js');
+    assert.match(source, /timeoutMs: minutes \* 60000/);
+});
+
+test('contrôle du candidat OWNER : adresse saisie sans écho, lecture seule, arrêt au moindre FAIL, aucune attribution', () => {
+    const script = read('scripts', 'verify-owner-candidate.sh');
+    const code = script.split('\n').filter((l) => !/^\s*#/.test(l)).join('\n');
+    assert.match(code, /read -rs "addr\?/);
+    assert.match(code, /read -rs "again\?/);
+    assert.match(code, /! -t 0/);
+    assert.match(code, /\^\[a-z0-9\._\+-\]\+@gmail\\\.com\$/);
+    assert.match(code, /\^\[0-9a-f\]\{8\}-/, 'l\'identifiant du récepteur est un UUID');
+    assert.match(code, /print -r -- "SET lyann\.owner_email = '\$\{addr\}';"/);
+    assert.match(code, /print -r -- "SET lyann\.owner_user_id = '\$\{uid\}';"/);
+    assert.match(code, /production-verify-owner-candidate\.sql/);
+    assert.match(code, /new-production-psql\.sh" -X -q -At -F '\|' -f -/);
+    assert.match(code, /--phase locked/);
+    assert.match(code, /grep -q '\^FAIL\|'/);
+    assert.match(code, /unset addr again/);
+    // jamais l'adresse en argument, en écho ou dans un fichier ; jamais d'attribution ni d'ouverture
+    assert.doesNotMatch(code, /echo[^\n]*\$\{?addr|>\s*[^\n&|]*\baddr|\btee\b|\/tmp\/|\bexport\b[^\n]*addr/);
+    assert.doesNotMatch(code, /production-grant-owner|grant-owner|disable_signup|admin\/users|INSERT|UPDATE|DELETE/);
+    assert.doesNotMatch(script, new RegExp(OLD_PROD + '|' + STAGING + '|yoann|danier', 'i'));
+});
+
+test('contrôle du candidat OWNER : sans identifiant valide, sans clé ou sans terminal, rien n\'est lu', () => {
+    const script = path.join(ROOT, 'scripts', 'verify-owner-candidate.sh');
+    const env = { ...process.env, LYANN_NEW_PROD_PUBLISHABLE_KEY: 'sb_publishable_example' };
+    const bad = spawnSync('zsh', [script, 'pas-un-uuid'], { env, input: 'x\nx\n', encoding: 'utf8' });
+    assert.equal(bad.status, 2);
+    assert.match(bad.stderr, /usage/);
+    const noKey = spawnSync('zsh', [script, '661e60fd-869e-423f-969f-e0bec71773fc'], { env: { ...process.env, LYANN_NEW_PROD_PUBLISHABLE_KEY: '' }, input: 'x\nx\n', encoding: 'utf8' });
+    assert.equal(noKey.status, 2);
+    assert.match(noKey.stderr, /LYANN_NEW_PROD_PUBLISHABLE_KEY/);
+    const noTty = spawnSync('zsh', [script, '661e60fd-869e-423f-969f-e0bec71773fc'], { env, input: 'x@gmail.com\nx@gmail.com\n', encoding: 'utf8' });
+    assert.equal(noTty.status, 2);
+    assert.match(noTty.stderr, /terminal interactif/);
+    assert.equal(noTty.stdout, '');
+});

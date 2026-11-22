@@ -9,7 +9,7 @@
  * puis révoque la session. Aucun jeton n'est imprimé, écrit sur disque ni conservé.
  *
  * Usage :
- *   LYANN_NEW_PROD_PUBLISHABLE_KEY=... node scripts/auth-local-receiver.js [--expect-email adresse@gmail.com] [--port 53682]
+ *   LYANN_NEW_PROD_PUBLISHABLE_KEY=... node scripts/auth-local-receiver.js [--expect-email adresse@gmail.com] [--port 53682] [--timeout-minutes 5]
  * Sans --expect-email, l'adresse est demandée au clavier, deux fois, sans écho (recommandé : rien dans les arguments).
  * Ouvrir l'adresse affichée dans un navigateur, se connecter avec Google. Sortie : PASS|FAIL par contrôle, puis
  * l'identifiant du compte, à reporter dans lyann.owner_user_id pour l'attribution OWNER. Code 0 seulement si tout passe.
@@ -23,6 +23,8 @@ const crypto = require('crypto');
 const { assertTarget, NEW_PRODUCTION_REF } = require('./verify-new-production-auth');
 
 const DEFAULT_PORT = 53682;
+const DEFAULT_TIMEOUT_MINUTES = 5;
+const MAX_TIMEOUT_MINUTES = 15;
 const HOST = '127.0.0.1';
 
 function base64url(buffer) {
@@ -185,9 +187,12 @@ async function main(argv = process.argv.slice(2)) {
     const projectUrl = process.env.LYANN_NEW_PROD_URL || 'https://' + NEW_PRODUCTION_REF + '.supabase.co';
     let expectEmail = arg('--expect-email');
     const port = Number(arg('--port') || DEFAULT_PORT);
+    const minutes = Number(arg('--timeout-minutes') || DEFAULT_TIMEOUT_MINUTES);
     const interactive = Boolean(process.stdin.isTTY);
-    if (!key || (!expectEmail && !interactive) || !Number.isInteger(port) || port < 1024 || port > 65535) {
-        console.error('Usage : LYANN_NEW_PROD_PUBLISHABLE_KEY=... node scripts/auth-local-receiver.js [--expect-email adresse@gmail.com] [--port 53682]');
+    if (!key || (!expectEmail && !interactive) || !Number.isInteger(port) || port < 1024 || port > 65535
+        || !Number.isInteger(minutes) || minutes < 1 || minutes > MAX_TIMEOUT_MINUTES) {
+        console.error('Usage : LYANN_NEW_PROD_PUBLISHABLE_KEY=... node scripts/auth-local-receiver.js [--expect-email adresse@gmail.com] [--port 53682] [--timeout-minutes ' + DEFAULT_TIMEOUT_MINUTES + ']');
+        console.error('Durée d\'attente : 1 à ' + MAX_TIMEOUT_MINUTES + ' minutes.');
         console.error('Sans --expect-email, l\'adresse est demandée au clavier (saisie masquée, terminal interactif requis).');
         return 2;
     }
@@ -198,9 +203,10 @@ async function main(argv = process.argv.slice(2)) {
         if (!first || first !== second) { console.error('ERREUR : les deux saisies diffèrent ou sont vides.'); return 2; }
         expectEmail = first;
     }
-    const receiver = createReceiver({ projectUrl, key, expectEmail, port });
+    const receiver = createReceiver({ projectUrl, key, expectEmail, port, timeoutMs: minutes * 60000 });
     await receiver.start();
-    console.log('Récepteur en écoute sur ' + callbackUrl(port) + ' (une seule connexion, 5 minutes).');
+    const until = new Date(Date.now() + minutes * 60000);
+    console.log('Récepteur en écoute sur ' + callbackUrl(port) + ' (une seule connexion, ' + minutes + ' minutes, jusqu\'à ' + until.toLocaleTimeString('fr-FR') + ').');
     console.log('Ouvrez cette adresse dans le navigateur et connectez-vous avec Google :\n' + receiver.authorizeUrl());
     const result = await receiver.done;
     if (result.error) { console.error('ERREUR : ' + result.error); return 1; }
