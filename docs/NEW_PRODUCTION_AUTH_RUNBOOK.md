@@ -66,13 +66,16 @@ Autorisation distincte requise avant toute exécution.
 
 Fermé par défaut ; limité à l'adresse OWNER, connexion Google seulement. Autorisation distincte requise. La fonction doit exister avant de pouvoir être choisie dans le tableau de bord.
 
-1. Appliquer la fonction (moi, après autorisation) :
+1. Appliquer la fonction (après autorisation), depuis le terminal du propriétaire :
 
    ```
-   scripts/new-production-psql.sh -c "SET lyann.allow_signup_gate = 'on'" -c "SET lyann.owner_email = '<adresse OWNER>'" -f scripts/sql/production-owner-signup-gate.sql
+   cd /Users/mac/Developer/lyann-prod-rebuild
+   zsh scripts/install-owner-signup-gate.sh
    ```
 
-   L'adresse est fournie à l'exécution ; elle n'est écrite dans aucun fichier du dépôt.
+   L'adresse est demandée au clavier, sans écho et deux fois, puis transmise à psql par l'entrée standard : elle n'est ni dans un argument, ni dans l'historique du shell, ni dans un fichier du dépôt. Elle n'est écrite que dans `lyann_runtime_config.owner_signup_email`. Le script enchaîne avec `production-verify-owner-signup-gate.sql` (30 contrôles, 0 FAIL attendu, l'adresse n'est jamais affichée), rejouable seul : `scripts/new-production-psql.sh -X -At -F '|' -f scripts/sql/production-verify-owner-signup-gate.sql`.
+
+   Le drapeau `lyann.allow_signup_gate` n'existe que pour l'installation : le crochet ne le lit jamais. Le rôle `postgres` ne peut pas endosser `supabase_auth_admin` sur l'hébergement : le comportement est donc contrôlé en tant que propriétaire de la fonction (SECURITY DEFINER, équivalent), et les droits d'Auth par `has_function_privilege`. La preuve réelle de l'exécution par Auth vient de la fenêtre de connexion Google (journal `owner_signup_gate`).
 2. Tableau de bord, **Authentication, Auth Hooks** : ajouter **Before User Created**, type **Postgres**, schéma `public`, fonction `hook_before_user_created_owner_only`. Save.
 3. **Seulement alors**, rouvrir **Allow new users to sign up** (le crochet est l'unique barrière). Contrôle : `--phase prepare`.
 4. `LYANN_NEW_PROD_PUBLISHABLE_KEY=… node scripts/auth-local-receiver.js --expect-email <adresse OWNER>`, ouvrir l'adresse affichée, se connecter avec Google.
@@ -85,3 +88,39 @@ Si le récepteur n'affiche pas `PASS` partout, ou si Supabase répond « Les ins
 2. Ne rien attribuer, ne rien créer.
 3. Me prévenir. Je lis en lecture seule les journaux Auth et Postgres : le crochet journalise chaque refus (`owner_signup_gate: refus provider=… adresse_identique=… adresse_configuree=…`, sans adresse). `provider` autre que `google` signifie que le crochet n'identifie pas Google correctement : STOP définitif jusqu'à correction validée par toi.
 4. Contrôler qu'aucun compte parasite n'existe : `scripts/new-production-psql.sh -At -c "SELECT count(*) FROM auth.users"` (attendu : 1 avec le support, 0 sans).
+
+## E. Fenêtre de connexion Google du propriétaire : conditions, déroulé, fermeture
+
+Autorisation distincte requise pour l'ouverture. Durée visée : moins de 10 minutes. Seules voies d'inscription actives : e-mail et Google (anonyme, téléphone, Apple et SAML sont désactivés). Pendant la fenêtre, une inscription par e-mail atteint le crochet, qui la refuse (provider `email`).
+
+### Conditions, avant d'ouvrir
+
+Contrôlées par moi, en lecture seule : `--phase locked` à 4 PASS ; `production-verify-owner-signup-gate.sql` à 0 FAIL ; `auth.users` = 1 (le support) ; 0 identité Google ; 0 membre administrateur ; port 53682 libre.
+
+Contrôlées par toi, à l'œil (aucun outil ne les lit) : crochet Before User Created **ENABLED** (Postgres, `public`, `hook_before_user_created_owner_only`) ; **Site URL** = `http://127.0.0.1:53682` ; liste de redirections = exactement `http://127.0.0.1:53682/callback`, rien d'autre ; client Google dédié `Lyann Web - Production V2` actif. Un seul navigateur, une seule session Google : celle du propriétaire.
+
+### Déroulé
+
+1. Tu me dis « ouvre » ; je note l'heure de début (UTC). Tableau de bord, **Authentication, Sign In / Providers**, active **Allow new users to sign up**. Je lance `--phase prepare` (4 PASS) : si ce n'est pas le cas, fermeture immédiate.
+2. Dans un terminal, sans rien passer en argument :
+
+   ```
+   cd /Users/mac/Developer/lyann-prod-rebuild
+   LYANN_NEW_PROD_PUBLISHABLE_KEY=<clé publiable> node scripts/auth-local-receiver.js
+   ```
+
+   L'adresse est demandée deux fois, sans écho. Ouvre l'adresse affichée, choisis le compte Google du propriétaire, accepte.
+3. Attendu : une page « Connexion vérifiée », puis des lignes PASS partout et `COMPTE|<adresse masquée>|<identifiant>`. Aucun jeton n'est affiché. Le récepteur se ferme seul après un rappel, ou après 5 minutes sans connexion.
+4. **Fermeture immédiate, sans attendre mon message** : désactive **Allow new users to sign up**, dès que le récepteur a fini (succès, échec ou délai).
+
+### Fermeture immédiate et leviers de secours
+
+- Normal : réactiver `disable_signup` dans le tableau de bord, puis `--phase locked` (4 PASS).
+- Si le tableau de bord ne répond pas : `scripts/new-production-psql.sh -c "DELETE FROM public.lyann_runtime_config WHERE key = 'owner_signup_email'"` ferme le verrou à l'instant (le crochet refuse alors tout, y compris le propriétaire). Ne pas désactiver le crochet tant que les inscriptions sont ouvertes.
+- Retrait complet : `production-owner-signup-gate-rollback.sql`, seulement une fois les inscriptions refermées.
+
+### Après la fenêtre
+
+Je compare sans rien modifier : `auth.users` (attendu 2 : support et propriétaire), une identité Google, 0 membre administrateur, `--phase locked`, et les journaux Postgres depuis l'heure de début (`owner_signup_gate: refus …`, sans adresse). Un refus `provider=google` avec `adresse_identique=f` pendant ta propre connexion signifie que le crochet n'identifie pas ton compte : STOP. Les contrôles du verrou écrivent eux aussi des refus dans ces journaux : ne pas les relancer pendant la fenêtre.
+
+Ensuite seulement, et sous autorisation distincte : contrôle indépendant du candidat (`production-verify-owner-candidate.sql`), puis attribution OWNER. Rien n'est attribué à cette étape.

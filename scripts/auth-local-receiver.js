@@ -9,7 +9,8 @@
  * puis révoque la session. Aucun jeton n'est imprimé, écrit sur disque ni conservé.
  *
  * Usage :
- *   LYANN_NEW_PROD_PUBLISHABLE_KEY=... node scripts/auth-local-receiver.js --expect-email adresse@gmail.com [--port 53682]
+ *   LYANN_NEW_PROD_PUBLISHABLE_KEY=... node scripts/auth-local-receiver.js [--expect-email adresse@gmail.com] [--port 53682]
+ * Sans --expect-email, l'adresse est demandée au clavier, deux fois, sans écho (recommandé : rien dans les arguments).
  * Ouvrir l'adresse affichée dans un navigateur, se connecter avec Google. Sortie : PASS|FAIL par contrôle, puis
  * l'identifiant du compte, à reporter dans lyann.owner_user_id pour l'attribution OWNER. Code 0 seulement si tout passe.
  *
@@ -150,17 +151,53 @@ function createReceiver({ projectUrl, key, expectEmail, port = DEFAULT_PORT, fet
     };
 }
 
+// Saisie sans écho (mode brut) : rien n'est affiché, rien n'entre dans l'historique du shell ni dans la liste des processus.
+function askHidden(question, { input = process.stdin, output = process.stderr } = {}) {
+    return new Promise((resolve, reject) => {
+        if (!input.isTTY || typeof input.setRawMode !== 'function') return reject(new Error('terminal interactif requis'));
+        output.write(question);
+        let value = '';
+        const finish = (fn, arg) => {
+            input.removeListener('data', onData);
+            input.setRawMode(false);
+            input.pause();
+            output.write('\n');
+            fn(arg);
+        };
+        const onData = (chunk) => {
+            for (const ch of String(chunk)) {
+                if (ch === '\r' || ch === '\n' || ch === '\u0004') return finish(resolve, value);
+                if (ch === '\u0003') return finish(reject, new Error('saisie interrompue'));
+                if (ch === '\u007f' || ch === '\b') value = value.slice(0, -1);
+                else if (ch >= ' ') value += ch;
+            }
+        };
+        input.setRawMode(true);
+        input.resume();
+        input.setEncoding('utf8');
+        input.on('data', onData);
+    });
+}
+
 async function main(argv = process.argv.slice(2)) {
     const arg = (name) => { const at = argv.indexOf(name); return at >= 0 ? argv[at + 1] : ''; };
     const key = process.env.LYANN_NEW_PROD_PUBLISHABLE_KEY || '';
     const projectUrl = process.env.LYANN_NEW_PROD_URL || 'https://' + NEW_PRODUCTION_REF + '.supabase.co';
-    const expectEmail = arg('--expect-email');
+    let expectEmail = arg('--expect-email');
     const port = Number(arg('--port') || DEFAULT_PORT);
-    if (!key || !expectEmail || !Number.isInteger(port) || port < 1024 || port > 65535) {
-        console.error('Usage : LYANN_NEW_PROD_PUBLISHABLE_KEY=... node scripts/auth-local-receiver.js --expect-email adresse@gmail.com [--port 53682]');
+    const interactive = Boolean(process.stdin.isTTY);
+    if (!key || (!expectEmail && !interactive) || !Number.isInteger(port) || port < 1024 || port > 65535) {
+        console.error('Usage : LYANN_NEW_PROD_PUBLISHABLE_KEY=... node scripts/auth-local-receiver.js [--expect-email adresse@gmail.com] [--port 53682]');
+        console.error('Sans --expect-email, l\'adresse est demandée au clavier (saisie masquée, terminal interactif requis).');
         return 2;
     }
     try { assertTarget(projectUrl); } catch (error) { console.error('ERREUR : ' + error.message); return 2; }
+    if (!expectEmail) {
+        const first = (await askHidden('Adresse Gmail attendue (saisie masquée) : ')).trim().toLowerCase();
+        const second = (await askHidden('Saisissez-la une seconde fois : ')).trim().toLowerCase();
+        if (!first || first !== second) { console.error('ERREUR : les deux saisies diffèrent ou sont vides.'); return 2; }
+        expectEmail = first;
+    }
     const receiver = createReceiver({ projectUrl, key, expectEmail, port });
     await receiver.start();
     console.log('Récepteur en écoute sur ' + callbackUrl(port) + ' (une seule connexion, 5 minutes).');
@@ -172,5 +209,5 @@ async function main(argv = process.argv.slice(2)) {
     return result.ok ? 0 : 1;
 }
 
-module.exports = { pkcePair, authorizeUrl, callbackUrl, evaluateIdentity, exchangeAndVerify, createReceiver, maskEmail, DEFAULT_PORT };
+module.exports = { pkcePair, authorizeUrl, callbackUrl, evaluateIdentity, exchangeAndVerify, createReceiver, maskEmail, askHidden, DEFAULT_PORT };
 if (require.main === module) main().then((code) => { process.exitCode = code; });

@@ -490,3 +490,102 @@ test('support : une clé secrète opaque n\'est envoyée que dans apikey, une cl
     await support.createSupport({ projectUrl: url, key: legacyKey, execute: false, fetchImpl: legacy.impl });
     assert.equal(legacy.calls[0].headers.authorization, 'Bearer ' + legacyKey);
 });
+
+test('support : la lecture de la clé explique l\'échec sans jamais exposer la valeur', () => {
+    const fail = (status) => () => { const e = new Error('boom'); e.status = status; throw e; };
+    assert.equal(support.readServiceKeyDetailed({ LYANN_NEW_PROD_SERVICE_ROLE_KEY: ' sb_secret_x ' }).key, 'sb_secret_x');
+    assert.match(support.readServiceKeyDetailed({}, () => '\n').why, /vide/);
+    assert.match(support.readServiceKeyDetailed({}, fail(44)).why, /introuvable/);
+    assert.match(support.readServiceKeyDetailed({}, fail(36)).why, /refusé|verrouillé/);
+    assert.match(support.readServiceKeyDetailed({}, fail(7)).why, /code 7/);
+    assert.equal(support.readServiceKeyDetailed({}, () => 'sb_secret_kc\n').key, 'sb_secret_kc');
+});
+
+test('installation du verrou : adresse saisie sans écho, transmise par l\'entrée standard, jamais écrite ni passée en argument', () => {
+    const script = read('scripts', 'install-owner-signup-gate.sh');
+    assert.match(script, /read -rs "addr\?/);
+    assert.match(script, /read -rs "again\?/);
+    assert.match(script, /! -t 0/, 'un terminal interactif est exigé');
+    assert.match(script, /\^\[a-z0-9\._\+-\]\+@gmail\\\.com\$/, 'seule une adresse Gmail sûre passe');
+    assert.match(script, /print -r -- "SET lyann\.owner_email = '\$\{addr\}';"[\s\S]*\| "\$HERE\/new-production-psql\.sh" -X -q -f -/);
+    assert.match(script, /print -r -- "SET lyann\.allow_signup_gate = 'on';"/);
+    assert.match(script, /unset addr again/);
+    // l'adresse ne doit apparaître dans aucune commande, aucun écho, aucun fichier
+    const code = script.split('\n').filter((l) => !/^\s*#/.test(l)).join('\n');
+    assert.doesNotMatch(code, /\bexport\b.*addr|echo[^\n]*\$\{?addr|>\s*[^\n&|]*\baddr|tee |\/tmp\//);
+    assert.doesNotMatch(code, /@gmail\.com['"]?\s*$/m);
+    assert.doesNotMatch(script, new RegExp(OLD_PROD + '|' + STAGING));
+    assert.doesNotMatch(script, /yoann|danier/i);
+    // aucune ouverture des inscriptions, aucun compte, aucun rôle
+    assert.doesNotMatch(code, /disable_signup|admin\/users|grant-owner|production-grant-owner/);
+});
+
+test('installation du verrou : sans terminal interactif, rien n\'est exécuté', () => {
+    const r = spawnSync('zsh', [path.join(ROOT, 'scripts', 'install-owner-signup-gate.sh')], { input: 'x@gmail.com\nx@gmail.com\n', encoding: 'utf8' });
+    assert.equal(r.status, 2);
+    assert.match(r.stderr, /terminal interactif/);
+    assert.equal(r.stdout, '');
+});
+
+test('contrôle du verrou : couvre droits, refus, fermeture par défaut et n\'affiche jamais l\'adresse', () => {
+    const raw = read('scripts', 'sql', 'production-verify-owner-signup-gate.sql');
+    const sql = strip(raw);
+    assert.match(sql, /to_regprocedure\('public\.hook_before_user_created_owner_only\(jsonb\)'\) IS NULL[\s\S]*crochet absent/);
+    for (const needle of ["'EXECUTE : anon'", "'EXECUTE : authenticated'", "'EXECUTE : PUBLIC'", "'EXECUTE : supabase_auth_admin'",
+        "allow_signup_gate", "'configuration vide : propriétaire refusé'", "'configuration absente : propriétaire refusé'",
+        "'valeur configurée après les essais annulés'", "'propriétaire + e-mail/mot de passe'", "'autre Gmail + google'", "'support aide@lyann.app + google'"]) {
+        assert.ok(sql.includes(needle), needle);
+    }
+    // les essais d'écriture sont des sous-transactions annulées, et aucun résultat ne contient d'adresse
+    assert.equal((sql.match(/RAISE EXCEPTION 'annulation volontaire'/g) || []).length, 2);
+    assert.doesNotMatch(sql, /\bCOMMIT\b|\bDROP\b|\bTRUNCATE\b|\bGRANT\b|\bALTER\b|auth\.users/i);
+    // le SELECT final n'affiche que le nom, l'attendu et le constaté (jamais la valeur configurée ni l'adresse d'essai)
+    const finalSelect = sql.slice(sql.lastIndexOf('SELECT line FROM'));
+    assert.doesNotMatch(finalSelect, /owner_signup_email|v_owner|\bcfg\b|\bev\b/);
+    // le constaté des essais de comportement est un mot fixe, pas une adresse
+    assert.match(sql, /CASE WHEN verdict = '\{\}'::jsonb THEN 'allowed' ELSE 'refused' END/);
+    assert.doesNotMatch(raw, /yoann|danier/i);
+    // les valeurs écrites par les essais sont relues : PASS exige « intacte »
+    assert.match(sql, /'intacte'/);
+});
+
+test('contrôle du verrou : le crochet ne dépend d\'aucun drapeau de session au moment de l\'exécution par Auth', () => {
+    const gate = strip(read('scripts', 'sql', 'production-owner-signup-gate.sql'));
+    const fn = gate.slice(gate.indexOf('CREATE OR REPLACE FUNCTION'));
+    assert.doesNotMatch(fn, /allow_signup_gate|current_setting/);
+    assert.match(fn, /SECURITY DEFINER[\s\S]*SET search_path = public, pg_temp/);
+    assert.match(fn, /GRANT EXECUTE ON FUNCTION public\.hook_before_user_created_owner_only\(jsonb\) TO supabase_auth_admin/);
+    // le drapeau n'existe que dans le bloc d'installation, qui précède la fonction
+    assert.ok(gate.indexOf('allow_signup_gate') < gate.indexOf('CREATE OR REPLACE FUNCTION'));
+});
+
+test('récepteur local : la saisie de l\'adresse est masquée, gère l\'effacement et l\'interruption, et exige un terminal', async () => {
+    const { EventEmitter } = require('events');
+    const fake = () => {
+        const input = new EventEmitter();
+        Object.assign(input, { isTTY: true, raw: false, setRawMode(v) { input.raw = v; }, resume() {}, pause() {}, setEncoding() {} });
+        const written = [];
+        return { input, written, output: { write: (s) => written.push(s) } };
+    };
+    const ok = fake();
+    const pending = receiver.askHidden('Adresse : ', ok);
+    assert.equal(ok.input.raw, true);
+    ok.input.emit('data', 'abcx');
+    ok.input.emit('data', '\u007f');
+    ok.input.emit('data', 'd@gmail.com\r');
+    assert.equal(await pending, 'abcd@gmail.com');
+    assert.equal(ok.input.raw, false);
+    assert.equal(ok.input.listenerCount('data'), 0);
+    assert.equal(ok.written.join('').includes('abcd'), false, 'la saisie ne doit jamais être répétée à l\'écran');
+
+    const ctrlC = fake();
+    const aborted = receiver.askHidden('Adresse : ', ctrlC);
+    ctrlC.input.emit('data', 'abc\u0003');
+    await assert.rejects(aborted, /interrompue/);
+    assert.equal(ctrlC.input.raw, false);
+
+    await assert.rejects(receiver.askHidden('Adresse : ', { input: { isTTY: false }, output: { write() {} } }), /terminal interactif/);
+
+    const source = read('scripts', 'auth-local-receiver.js');
+    assert.match(source, /askHidden\('Adresse Gmail attendue/);
+});

@@ -354,6 +354,15 @@ VALUES (gen_random_uuid(), '${SUPPORT_ID}', jsonb_build_object('sub', '${SUPPORT
         const gateApplied = gateRun({ 'lyann.allow_signup_gate': 'on', 'lyann.owner_email': 'real.owner@gmail.com' });
         const gateCases = lines(must(psql('run_gate', 'supabase_admin', path.join(SQL_DIR, 'tests', 'owner-signup-gate-behavior.sql'), { file: true }), 'comportement du verrou'));
         const gateFails = gateCases.filter((l) => l.startsWith('FAIL'));
+        // Contrôle hébergé (14b) : même fichier que celui exécuté sur la nouvelle Production, en tant que postgres, sans afficher l'adresse.
+        const verifyGateFile = path.join(SQL_DIR, 'production-verify-owner-signup-gate.sql');
+        const hostedGateRun = psql('run_gate', 'postgres', verifyGateFile, { file: true });
+        const hostedGateLines = hostedGateRun.status === 0 ? lines(hostedGateRun.stdout) : [];
+        const hostedGateFails = hostedGateLines.filter((l) => l.startsWith('FAIL'));
+        step('14b. contrôle hébergé du verrou : droits, refus, fermé par défaut, configuration intacte, adresse jamais affichée',
+            hostedGateRun.status === 0 && hostedGateLines.some((l) => l.includes('|RÉSUMÉ|')) && hostedGateFails.length === 0
+                && !hostedGateLines.join('\n').includes('real.owner'),
+            (hostedGateLines.find((l) => l.includes('|RÉSUMÉ|')) || hostedGateRun.stderr || '').replace(/^\w+\|RÉSUMÉ\|/, '') + (hostedGateFails.length ? ' ; ' + hostedGateFails.join(' / ') : ''));
         const gateConformity = verify('run_gate');
         // Le contrôle des 54 points compte les fonctions et les lignes de configuration : le verrou y ajoute des écarts connus,
         // et rien d'autre. Après retrait, il doit redevenir 54 sur 54.
