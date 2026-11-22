@@ -160,3 +160,96 @@ test('le test de comportement de 107 est annulé à la fin et réservé aux base
     assert.doesNotMatch(sql.replace(/--[^\n]*/g, ''), /\bCOMMIT\b/);
     assert.match(sql, /Ne jamais lancer ce fichier sur un projet Supabase hébergé/);
 });
+
+// ---- Authentification, compte support et OWNER ----
+
+const stripComments = (sql) => sql.replace(/--[^\n]*/g, '');
+const readSql = (...parts) => fs.readFileSync(path.join(sqlDir, ...parts), 'utf8');
+
+test('les contrôles de compte support et d\'exclusivité OWNER sont en lecture seule', () => {
+    for (const name of ['production-verify-support-account.sql', 'production-verify-owner-exclusivity.sql']) {
+        const sql = stripComments(readSql(name));
+        assert.doesNotMatch(sql, /^\s*(INSERT\s+INTO|UPDATE\s+\w|DELETE\s+FROM|TRUNCATE|DROP|ALTER|CREATE|GRANT|REVOKE|COMMIT|SET\s+ROLE)\b/im, name);
+    }
+});
+
+test('le test de comportement d\'exclusivité OWNER est annulé et réservé aux bases locales', () => {
+    const sql = readSql('tests', 'owner-exclusivity-behavior.sql');
+    assert.match(sql, /^BEGIN;$/m);
+    assert.match(sql.trim(), /ROLLBACK;$/);
+    assert.doesNotMatch(stripComments(sql), /\bCOMMIT\b/);
+    assert.match(sql, /ON_ERROR_STOP/);
+});
+
+test('le seed du support ne pose pas de bio, exige l\'identité e-mail et n\'en fait jamais un administrateur', () => {
+    const sql = readSql('production-recreate-admin-accounts.sql');
+    const code = stripComments(sql);
+    assert.match(sql, /lyann\.allow_support_seed/);
+    assert.match(code, /l''identité e-mail du support n''a pas pu être créée/);
+    assert.match(code, /search_path', 'public, extensions, pg_temp'/);
+    assert.doesNotMatch(code, /INSERT INTO public\.profiles \([^)]*\bbio\b/);
+    assert.doesNotMatch(code, /INSERT INTO public\.admin_members/);
+});
+
+test('l\'attribution OWNER exige un compte Google seul, confirmé, sans mot de passe, et un seul OWNER', () => {
+    const code = stripComments(readSql('production-grant-owner.sql'));
+    for (const fragment of [
+        /lyann\.allow_owner_grant/,
+        /raw_app_meta_data ->> 'provider'.*'google'/,
+        /provider <> 'google'/,
+        /encrypted_password/,
+        /email_confirmed_at IS NOT NULL/
+    ]) assert.match(code, fragment);
+    assert.doesNotMatch(code, /UPDATE public\.profiles/i, 'ne doit pas poser profiles.role');
+    assert.doesNotMatch(code, /\bCOMMIT\b.*\bROLLBACK\b/s);
+});
+
+const auth = require('../scripts/verify-new-production-auth');
+const settings = (over = {}) => ({ external: { email: true, google: true, apple: false, phone: false }, disable_signup: false, mailer_autoconfirm: false, saml_enabled: false, ...over });
+
+test('le vérificateur Auth accepte l\'état de chaque phase et refuse les autres', () => {
+    const ok = (s, phase) => auth.evaluate(s, phase).every((r) => r.ok);
+    assert.equal(ok(settings(), 'prepare'), true);
+    assert.equal(ok(settings({ disable_signup: true }), 'locked'), true);
+    assert.equal(ok(settings({ external: { email: true, google: true, apple: true } }), 'public'), true);
+    assert.equal(ok(settings({ external: { email: true, google: false } }), 'prepare'), false, 'Google inactif');
+    assert.equal(ok(settings({ disable_signup: false }), 'locked'), false, 'inscriptions ouvertes en phase fermée');
+    assert.equal(ok(settings({ external: { email: true, google: true, apple: true } }), 'prepare'), false, 'Apple trop tôt');
+    assert.equal(ok(settings({ mailer_autoconfirm: true }), 'prepare'), false, 'confirmation désactivée');
+    assert.equal(ok(settings({ external: { email: true, google: true, github: true } }), 'prepare'), false, 'fournisseur inattendu');
+    assert.throws(() => auth.evaluate(settings(), 'autre'), /phase inconnue/);
+});
+
+test('le vérificateur Auth refuse l\'ancienne Production et Staging, et ne cible que la nouvelle', () => {
+    assert.equal(auth.assertTarget('https://bmbmdnytctdxktwjmmqn.supabase.co'), 'bmbmdnytctdxktwjmmqn');
+    assert.throws(() => auth.assertTarget('https://gzispjfoywklpqatjyop.supabase.co'), /ancienne Production/);
+    assert.throws(() => auth.assertTarget('https://tdktfbtqceldlaeqjtow.supabase.co'), /Staging/);
+    assert.throws(() => auth.assertTarget('https://autre.supabase.co'), /seul bmbmdnytctdxktwjmmqn/);
+    assert.throws(() => auth.assertTarget('https://bmbmdnytctdxktwjmmqn.evil.example'), /invalide/);
+});
+
+test('le vérificateur Auth n\'imprime jamais la clé, même en cas d\'erreur', async () => {
+    const key = 'sb_publishable_SECRET_DO_NOT_PRINT';
+    const seen = [];
+    const result = spawnSync(process.execPath, [path.join(__dirname, '..', 'scripts', 'verify-new-production-auth.js'), '--phase', 'prepare'], {
+        env: { ...process.env, LYANN_NEW_PROD_PUBLISHABLE_KEY: key, LYANN_NEW_PROD_URL: 'https://gzispjfoywklpqatjyop.supabase.co' },
+        encoding: 'utf8'
+    });
+    seen.push(result.stdout, result.stderr);
+    assert.notEqual(result.status, 0);
+    assert.match(result.stderr, /ancienne Production/);
+    for (const text of seen) assert.equal(text.includes(key), false);
+});
+
+test('le modèle de réglages Auth ne contient aucun secret ni adresse de l\'ancienne Production dans les phases fermées', () => {
+    const file = fs.readFileSync(path.join(__dirname, '..', 'config', 'new-production-auth.settings.json'), 'utf8');
+    const config = JSON.parse(file);
+    assert.equal(config.project_ref, 'bmbmdnytctdxktwjmmqn');
+    assert.doesNotMatch(file, /eyJ[A-Za-z0-9_-]{20,}|sb_secret_|sb_publishable_|-----BEGIN/);
+    for (const phase of ['prepare', 'locked']) {
+        assert.doesNotMatch(JSON.stringify([config.phases[phase].site_url, config.phases[phase].uri_allow_list]), /lyann\.app|gzisp|tdkt/, phase);
+    }
+    assert.equal(config.phases.prepare.disable_signup, false);
+    assert.equal(config.phases.locked.disable_signup, true);
+    assert.equal(config.constant.mailer_autoconfirm, false);
+});

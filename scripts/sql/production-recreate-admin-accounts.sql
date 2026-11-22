@@ -13,6 +13,8 @@ BEGIN
     IF current_setting('lyann.allow_support_seed', true) IS DISTINCT FROM 'on' THEN
         RAISE EXCEPTION 'création du support refusée sans lyann.allow_support_seed=on';
     END IF;
+    -- pgcrypto est dans le schéma extensions sur un projet Supabase : ne pas dépendre du search_path de la session.
+    PERFORM set_config('search_path', 'public, extensions, pg_temp', true);
 
     SELECT id INTO v_instance FROM auth.instances LIMIT 1;
     IF v_instance IS NULL THEN
@@ -62,10 +64,20 @@ BEGIN
         NULL;
     END;
 
-    INSERT INTO public.profiles (id, email, first_name, last_name, role, account_type, is_verified, bio, created_at)
-    VALUES (v_id, 'aide@lyann.app', 'Aide', 'LYANN', 'USER', 'real', true,
-            'Équipe LYANN — écrivez-nous ici si vous avez besoin d''aide.', now())
-    ON CONFLICT (id) DO UPDATE SET email = 'aide@lyann.app', role = 'USER', account_type = 'real';
+    -- Le bloc ci-dessus ignore volontairement les variantes de schéma, mais l'identité e-mail doit exister.
+    IF NOT EXISTS (SELECT 1 FROM auth.identities WHERE user_id = v_id AND provider = 'email') THEN
+        RAISE EXCEPTION 'l''identité e-mail du support n''a pas pu être créée';
+    END IF;
+
+    -- Le déclencheur on_auth_user_created a déjà créé un profil minimal (is_verified faux) :
+    -- le ON CONFLICT doit donc compléter ces champs, pas seulement le rôle.
+    -- Aucune bio ici : le déclencheur de modération du profil met toute bio en attente (texte déplacé vers bio_pending,
+    -- bio vide) et peut refuser l'écriture quand l'admission publique est fermée. La bio du support se renseigne
+    -- ensuite par le circuit de modération normal.
+    INSERT INTO public.profiles (id, email, first_name, last_name, role, account_type, is_verified, created_at)
+    VALUES (v_id, 'aide@lyann.app', 'Aide', 'LYANN', 'USER', 'real', true, now())
+    ON CONFLICT (id) DO UPDATE SET email = 'aide@lyann.app', first_name = 'Aide', last_name = 'LYANN',
+        role = 'USER', account_type = 'real', is_verified = true;
 
     INSERT INTO public.lyann_runtime_config (key, value)
     VALUES ('support_user_id', v_id::text)

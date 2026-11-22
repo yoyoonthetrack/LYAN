@@ -1,0 +1,76 @@
+{
+  "_lisez-moi": "Réglages Auth voulus pour la nouvelle Production. AUCUN secret ici. Rien n'est appliqué par ce fichier : il sert de référence pour le tableau de bord ou, plus tard et avec autorisation, pour l'API de gestion (PATCH /v1/projects/{ref}/config/auth). Les champs portent les noms de cette API.",
+  "project_ref": "bmbmdnytctdxktwjmmqn",
+  "ne_jamais_utiliser": ["gzispjfoywklpqatjyop", "tdktfbtqceldlaeqjtow"],
+
+  "constant": {
+    "external_email_enabled": true,
+    "mailer_autoconfirm": false,
+    "password_min_length": 8,
+    "external_phone_enabled": false,
+    "saml_enabled": false,
+    "_pourquoi": {
+      "mailer_autoconfirm": "confirm-signup.html attend une adresse confirmée par lien ; l'ancienne Production l'exige aussi.",
+      "password_min_length": "api-client.js refuse déjà moins de 8 caractères ; le projet doit au moins égaler cette règle.",
+      "external_phone_enabled": "aucun code ne s'en sert."
+    }
+  },
+
+  "phases": {
+    "prepare": {
+      "_quand": "avant la connexion Google du propriétaire",
+      "disable_signup": false,
+      "external_google_enabled": true,
+      "external_apple_enabled": false,
+      "site_url": "http://localhost:3000",
+      "uri_allow_list": ["http://localhost:3000/**"],
+      "_pourquoi": "La première connexion Google crée le compte du propriétaire : les inscriptions doivent être ouvertes. Aucune adresse lyann.app dans la liste : un lien de confirmation ne doit jamais renvoyer vers l'ancienne Production."
+    },
+    "locked": {
+      "_quand": "OWNER attribué, LYANN pas encore ouvert au public",
+      "disable_signup": true,
+      "external_google_enabled": true,
+      "external_apple_enabled": false,
+      "site_url": "http://localhost:3000",
+      "uri_allow_list": ["http://localhost:3000/**", "https://<projet-preview-isolee>-*-<equipe-vercel>.vercel.app/**"]
+    },
+    "public": {
+      "_quand": "ouverture, après bascule du domaine et des applications",
+      "disable_signup": false,
+      "external_google_enabled": true,
+      "external_apple_enabled": true,
+      "site_url": "https://lyann.app",
+      "uri_allow_list": [
+        "https://lyann.app/**",
+        "https://www.lyann.app/**",
+        "https://admin.lyann.app/**",
+        "app.lyann.dom://confirm-signup",
+        "app.lyann.dom://google-auth"
+      ],
+      "_pourquoi": "Chemins construits par le code : /confirm-signup.html, /index.html?action=reset_password, /auth/callback (Apple web), origine + '/' (Google web), app.lyann.dom://confirm-signup et app.lyann.dom://google-auth (natif). Supabase compare la redirection exactement, requête comprise : le joker /** est nécessaire pour ?action=reset_password."
+    }
+  },
+
+  "secrets": {
+    "_regle": "Les valeurs vivent dans le Trousseau macOS (security add-generic-password -s <service> -a lyann -w), jamais dans le dépôt, jamais dans un journal.",
+    "external_google_client_id": "public : à noter ici une fois le client créé",
+    "external_google_secret": "Trousseau : lyann-google-oauth-secret-v2",
+    "external_apple_client_id": "public : identifiant de service Apple, plus l'identifiant de bundle app.lyann.mobile pour la connexion native",
+    "external_apple_secret": "Trousseau : lyann-apple-signin-key-v2 (clé .p8 ; le secret JWT dérivé expire sous 6 mois)",
+    "smtp_pass": "Trousseau : lyann-smtp-password-v2",
+    "service_role_key": "Trousseau : lyann-supabase-service-role-newprod (tableau de bord, Project Settings, API ; jamais le jeton personnel)"
+  },
+
+  "smtp": {
+    "_obligatoire": "Le serveur d'envoi par défaut de Supabase est limité en volume et réservé aux membres de l'équipe : aucune confirmation d'inscription ni récupération de mot de passe ne partirait vers de vrais membres.",
+    "smtp_host": "à reprendre de l'ancienne Production (tableau de bord, Authentication, Emails, SMTP)",
+    "smtp_port": "idem",
+    "smtp_user": "idem",
+    "smtp_admin_email": "idem, adresse d'un domaine lyann.app avec SPF, DKIM et DMARC",
+    "smtp_sender_name": "LYANN"
+  },
+
+  "modeles_email": {
+    "_a_faire": "Copier les modèles (confirmation, récupération, changement d'adresse, invitation, lien magique) depuis l'ancienne Production. Le client accepte le lien Supabase par défaut ({{ .ConfirmationURL }}) comme le format token_hash et type : confirm-signup.html lit token_hash, token, type et confirmation_url."
+  }
+}

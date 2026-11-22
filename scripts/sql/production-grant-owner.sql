@@ -36,6 +36,21 @@ BEGIN
         RAISE EXCEPTION 'OWNER refusé : profil absent';
     END IF;
 
+    -- Le compte doit être né de la connexion Google, et de rien d'autre. Sinon quelqu'un a pu enregistrer
+    -- l'adresse du propriétaire par e-mail et mot de passe avant lui, et garder un accès après l'attribution.
+    IF NOT EXISTS (
+        SELECT 1 FROM auth.users
+         WHERE id = v_user AND email_confirmed_at IS NOT NULL
+           AND coalesce(raw_app_meta_data ->> 'provider', '') = 'google'
+    ) THEN
+        RAISE EXCEPTION 'OWNER refusé : le compte n''a pas été créé par Google ou son adresse n''est pas confirmée';
+    END IF;
+    IF EXISTS (SELECT 1 FROM auth.identities WHERE user_id = v_user AND provider <> 'google') THEN
+        RAISE EXCEPTION 'OWNER refusé : une identité autre que Google est rattachée au compte';
+    END IF;
+    IF EXISTS (SELECT 1 FROM auth.users WHERE id = v_user AND coalesce(encrypted_password, '') <> '') THEN
+        RAISE EXCEPTION 'OWNER refusé : un mot de passe existe déjà sur le compte';
+    END IF;
     SELECT id INTO v_role FROM public.admin_roles WHERE code = 'OWNER';
     IF v_role IS NULL THEN
         RAISE EXCEPTION 'rôle OWNER absent du schéma';

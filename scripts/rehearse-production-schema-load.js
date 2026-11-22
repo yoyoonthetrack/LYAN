@@ -67,6 +67,13 @@ GRANT USAGE ON SCHEMA vault TO postgres, service_role;
 GRANT USAGE ON SCHEMA public TO postgres, anon, authenticated, service_role;
 `;
 
+// Sur le projet hébergé, postgres peut écrire dans auth.users et auth.identities (mesuré : INSERT = true).
+const BASELINE_AUTH_ACCESS_SQL = `
+GRANT USAGE ON SCHEMA auth TO postgres;
+GRANT ALL ON TABLE auth.users, auth.identities TO postgres;
+GRANT SELECT ON TABLE auth.instances TO postgres;
+`;
+
 // Droits par défaut mesurés sur le projet neuf (postgres et supabase_admin dans public, postgres dans storage).
 const BASELINE_AFTER_RESTORE_SQL = `
 ALTER DEFAULT PRIVILEGES FOR ROLE postgres IN SCHEMA public GRANT ALL ON TABLES TO postgres, anon, authenticated, service_role;
@@ -154,7 +161,7 @@ function main(argv = process.argv.slice(2)) {
         fs.writeFileSync(tocFile, baseToc);
         const baseRestore = run(bin('pg_restore'), ['-U', 'supabase_admin', '-h', work, '-p', PORT, '-d', 'fresh', '-L', tocFile, dump]);
         const baseErrors = lines(baseRestore.stderr).filter((l) => /^pg_restore: error:/.test(l) && !KNOWN_BASE_RESTORE_ERROR.test(l));
-        must(psql('fresh', 'supabase_admin', BASELINE_AFTER_RESTORE_SQL, { tuples: false }), 'socle après restauration');
+        must(psql('fresh', 'supabase_admin', BASELINE_AFTER_RESTORE_SQL + BASELINE_AUTH_ACCESS_SQL, { tuples: false }), 'socle après restauration');
         const baseline = lines(must(psql('fresh', 'supabase_admin', "SELECT (SELECT count(*) FROM pg_proc WHERE pronamespace='auth'::regnamespace) || '/' || (SELECT count(*) FROM pg_proc WHERE pronamespace='storage'::regnamespace) || '/' || (SELECT count(*) FROM pg_proc WHERE pronamespace='realtime'::regnamespace) || '/' || (SELECT count(*) FROM pg_class WHERE relnamespace='public'::regnamespace)"), 'mesure du socle'))[0];
         step('1. socle projet neuf (fonctions auth/storage/realtime, objets public)', baseErrors.length === 0 && baseline === '4/24/19/0', baseline + (baseErrors.length ? ' ; erreurs : ' + baseErrors.join(' | ') : ''));
 
@@ -218,6 +225,92 @@ function main(argv = process.argv.slice(2)) {
         const onTarget = lines(must(psql('run_full', 'supabase_admin', behavior, { file: true }), 'comportement sur le résultat'));
         step('9. comportement des 4 fonctions identique avant et après 107, et sur le résultat', before.length >= 20 && JSON.stringify(before) === JSON.stringify(after) && JSON.stringify(after) === JSON.stringify(onTarget), before.length + ' cas comparés');
         fs.writeFileSync(path.join(outDir, 'behavior-107.txt'), after.join('\n') + '\n', { mode: 0o600 });
+
+        // 10. exclusivité d'OWNER : contrôle de structure, tentatives réelles, et preuve que le test détecte une faille
+        const exclusivity = path.join(SQL_DIR, 'production-verify-owner-exclusivity.sql');
+        const structural = lines(must(psql('run_full', 'supabase_admin', exclusivity, { file: true }), 'exclusivité (structure)'));
+        const structuralFails = structural.filter((l) => l.startsWith('FAIL'));
+        createDbFrom('run_excl', 'run_full');
+        const attempts = lines(must(psql('run_excl', 'supabase_admin', path.join(SQL_DIR, 'tests', 'owner-exclusivity-behavior.sql'), { file: true }), 'exclusivité (tentatives)'));
+        const attemptFails = attempts.filter((l) => l.startsWith('FAIL'));
+        const attemptSummary = attempts.find((l) => l.includes('|RÉSUMÉ|')) || '';
+        step('10. exclusivité d\'OWNER : structure, puis tentatives d\'un membre et d\'un anonyme', structuralFails.length === 0 && attemptFails.length === 0 && attemptSummary.startsWith('PASS'),
+            (structural.find((l) => l.includes('|RÉSUMÉ|')) || '').replace(/^\w+\|RÉSUMÉ\|/, 'structure : ') + ' ; ' + attemptSummary.replace(/^\w+\|RÉSUMÉ\|/, 'tentatives : ') + (attemptFails.length ? ' ; ' + attemptFails.join(' / ') : ''));
+
+        // 11. le test doit échouer si une faille existe : une politique d'écriture ouverte sur admin_members
+        createDbFrom('run_hole', 'run_full');
+        must(psql('run_hole', 'supabase_admin', 'CREATE POLICY rogue_insert ON public.admin_members FOR INSERT TO authenticated WITH CHECK (true);', { tuples: false }), 'faille volontaire');
+        const holeAttempts = lines(must(psql('run_hole', 'supabase_admin', path.join(SQL_DIR, 'tests', 'owner-exclusivity-behavior.sql'), { file: true }), 'tentatives sur la faille'));
+        const holeStructural = lines(must(psql('run_hole', 'supabase_admin', exclusivity, { file: true }), 'structure sur la faille'));
+        step('11. une faille volontaire est détectée par les deux contrôles', holeAttempts.some((l) => l.startsWith('FAIL|membre : s\'ajoute à admin_members comme OWNER'))
+            && holeStructural.some((l) => l.startsWith('FAIL|politiques d\'écriture')), 'tentatives et structure en échec comme attendu');
+
+        // 12. compte support, puis attribution OWNER, sur une copie jetable
+        createDbFrom('run_admin', 'run_full');
+        const SUPPORT_ID = 'a1e00000-1ea1-4000-8000-000000000001';
+        const seedFile = path.join(SQL_DIR, 'production-recreate-admin-accounts.sql');
+        const ownerFile = path.join(SQL_DIR, 'production-grant-owner.sql');
+        const runWith = (settings, file, user = 'postgres') => psql('run_admin', user, Object.entries(settings).map(([k, v]) => `SET ${k} = '${v}';`).join('\n') + '\n\\i ' + file + '\n', { tuples: false });
+        const supportRefused = runWith({}, seedFile);
+        const supportCreated = runWith({ 'lyann.allow_support_seed': 'on' }, seedFile);
+        const supportAgain = runWith({ 'lyann.allow_support_seed': 'on' }, seedFile);
+        const supportState = lines(must(psql('run_admin', 'supabase_admin', `SELECT (SELECT count(*) FROM auth.users WHERE email = 'aide@lyann.app') || '|' || (SELECT count(*) FROM auth.identities WHERE user_id = '${SUPPORT_ID}' AND provider = 'email') || '|' || (SELECT is_verified::text FROM public.profiles WHERE id = '${SUPPORT_ID}') || '|' || (SELECT value FROM public.lyann_runtime_config WHERE key = 'support_user_id') || '|' || (SELECT count(*) FROM public.admin_members) || '|' || (SELECT (coalesce(encrypted_password, '') <> '')::text FROM auth.users WHERE id = '${SUPPORT_ID}') || '|' || (SELECT count(*) FROM public.conversations) || '|' || (SELECT count(*) FROM public.messages) || '|' || (SELECT count(*) FROM public.notifications)`), 'état du support'))[0];
+        const supportChecks = lines(must(psql('run_admin', 'supabase_admin', path.join(SQL_DIR, 'production-verify-support-account.sql'), { file: true }), 'contrôle du support'));
+        const supportFails = supportChecks.filter((l) => l.startsWith('FAIL'));
+        step('12a. compte support : refusé sans drapeau, créé, idempotent, hors administration, mot de passe inconnu, aucune conversation ni message',
+            supportRefused.status !== 0 && /sans lyann\.allow_support_seed/.test(supportRefused.stderr) && supportCreated.status === 0 && supportAgain.status === 0
+                && supportState === `1|1|true|${SUPPORT_ID}|0|true|0|0|0` && supportFails.length === 0,
+            (supportChecks.find((l) => l.includes('|RÉSUMÉ|')) || '').replace(/^\w+\|RÉSUMÉ\|/, 'contrôle support : ') + ' ; ' + (supportState || (supportCreated.stderr || '').slice(0, 300)) + (supportFails.length ? ' ; ' + supportFails.join(' / ') : ''));
+
+        const mkUser = (n, email, { provider = 'google', password = false, extraEmailIdentity = false, confirmed = true } = {}) => {
+            const id = `00000000-0000-4000-8000-00000000d0${String(n).padStart(2, '0')}`;
+            return `INSERT INTO auth.users (instance_id, id, aud, role, email, encrypted_password, email_confirmed_at, raw_app_meta_data, raw_user_meta_data, created_at, updated_at)
+VALUES ('00000000-0000-0000-0000-000000000000', '${id}', 'authenticated', 'authenticated', '${email}', ${password ? "'$2a$10$abcdefghijklmnopqrstuuABCDEFGHIJKLMNOPQRSTUVWXYZ012'" : "''"}, ${confirmed ? 'now()' : 'NULL'},
+        '{"provider":"${provider}","providers":["${provider}"]}', '{"first_name":"Test"}', now(), now());
+INSERT INTO auth.identities (id, user_id, identity_data, provider, provider_id, last_sign_in_at, created_at, updated_at)
+VALUES (gen_random_uuid(), '${id}', jsonb_build_object('sub', '${id}', 'email', '${email}'), '${provider}', '${id}', now(), now(), now());
+${extraEmailIdentity ? `INSERT INTO auth.identities (id, user_id, identity_data, provider, provider_id, last_sign_in_at, created_at, updated_at)
+VALUES (gen_random_uuid(), '${id}', jsonb_build_object('sub', '${id}', 'email', '${email}'), 'email', '${id}', now(), now(), now());` : ''}`;
+        };
+        must(psql('run_admin', 'supabase_admin', [
+            mkUser(1, 'pre.hijack@gmail.com', { provider: 'email', password: true }),
+            mkUser(2, 'pw.google@gmail.com', { password: true }),
+            mkUser(3, 'dual@gmail.com', { extraEmailIdentity: true }),
+            mkUser(4, 'unconfirmed@gmail.com', { confirmed: false }),
+            mkUser(5, 'real.owner@gmail.com'),
+            mkUser(6, 'second.owner@gmail.com')
+        ].join('\n'), { tuples: false }), 'comptes de test OWNER');
+        // Effet d'une inscription réelle sur les données métier : message de bienvenue du support (6 comptes créés ci-dessus).
+        const welcome = lines(must(psql('run_admin', 'supabase_admin', "SELECT (SELECT count(*) FROM public.conversations) || '/' || (SELECT count(*) FROM public.messages) || '/' || (SELECT count(*) FROM public.notifications) || '/' || (SELECT count(*) FROM public.profiles)"), 'effet des inscriptions'))[0];
+
+        const refusals = [
+            ['sans drapeau', { 'lyann.owner_email': 'real.owner@gmail.com' }, /sans lyann\.allow_owner_grant/],
+            ['adresse non Gmail', { 'lyann.allow_owner_grant': 'on', 'lyann.owner_email': 'someone@example.com' }, /Gmail explicite/],
+            ['compte support', { 'lyann.allow_owner_grant': 'on', 'lyann.owner_email': 'aide@lyann.app' }, /Gmail explicite|support/],
+            ['compte QA', { 'lyann.allow_owner_grant': 'on', 'lyann.owner_email': 'qa.test@gmail.com' }, /support ou compte QA/],
+            ['aucun compte', { 'lyann.allow_owner_grant': 'on', 'lyann.owner_email': 'nobody@gmail.com' }, /exactement un compte/],
+            ['adresse pré-enregistrée par e-mail et mot de passe', { 'lyann.allow_owner_grant': 'on', 'lyann.owner_email': 'pre.hijack@gmail.com' }, /identité Google absente/],
+            ['compte Google avec mot de passe', { 'lyann.allow_owner_grant': 'on', 'lyann.owner_email': 'pw.google@gmail.com' }, /mot de passe/],
+            ['compte Google avec une identité e-mail en plus', { 'lyann.allow_owner_grant': 'on', 'lyann.owner_email': 'dual@gmail.com' }, /autre que Google/],
+            ['compte Google non confirmé', { 'lyann.allow_owner_grant': 'on', 'lyann.owner_email': 'unconfirmed@gmail.com' }, /confirmée|Google/]
+        ];
+        const refusalResults = refusals.map(([label, settings, pattern]) => {
+            const r = runWith(settings, ownerFile);
+            return { label, ok: r.status !== 0 && pattern.test(r.stderr) };
+        });
+        const stillNone = lines(must(psql('run_admin', 'supabase_admin', 'SELECT count(*) FROM public.admin_members'), 'membres après refus'))[0];
+        step('12b. attribution OWNER : 9 refus attendus, aucun membre créé', refusalResults.every((r) => r.ok) && stillNone === '0',
+            refusalResults.map((r) => (r.ok ? 'ok' : 'ÉCHEC : ' + r.label)).join(', ') + ' ; membres = ' + stillNone + ' ; après 6 inscriptions, conversations/messages/notifications/profils = ' + welcome);
+
+        const granted = runWith({ 'lyann.allow_owner_grant': 'on', 'lyann.owner_email': 'real.owner@gmail.com' }, ownerFile);
+        const secondOwner = runWith({ 'lyann.allow_owner_grant': 'on', 'lyann.owner_email': 'second.owner@gmail.com' }, ownerFile);
+        const adminVerify = psql('run_admin', 'supabase_admin', path.join(SQL_DIR, 'production-verify-admin-accounts.sql'), { file: true, tuples: false });
+        const afterGrant = lines(must(psql('run_admin', 'supabase_admin', "SET lyann.expect_owner = 'one';\n\\i " + exclusivity + '\n'), 'exclusivité après attribution'));
+        const afterFails = afterGrant.filter((l) => l.startsWith('FAIL'));
+        const ownerCount = lines(must(psql('run_admin', 'supabase_admin', "SELECT count(*) FROM public.admin_members am JOIN public.admin_roles ar ON ar.id = am.role_id WHERE ar.code = 'OWNER' AND am.status = 'ACTIVE'"), 'comptage OWNER'))[0];
+        step('12c. OWNER attribué une seule fois, un second est refusé, contrôles de compte et d\'exclusivité PASS',
+            granted.status === 0 && secondOwner.status !== 0 && /vérification OWNER échouée/.test(secondOwner.stderr) && adminVerify.status === 0 && afterFails.length === 0 && ownerCount === '1',
+            `OWNER = ${ownerCount} ; second refusé = ${secondOwner.status !== 0} ; ` + (afterFails.length ? afterFails.join(' / ') : (afterGrant.find((l) => l.includes('|RÉSUMÉ|')) || '').replace(/^\w+\|RÉSUMÉ\|/, '')));
 
         results.push({ step: 'fichier à importer', status: 'INFO', detail: built.file + '  sha256=' + built.sha256 + '  octets=' + built.bytes });
     } catch (error) {
