@@ -79,7 +79,7 @@ async function startHarness({ engine = 'webkit', fixtures = require('./ui-offlin
     const external = [];
     const log = [];
 
-    async function open({ width = 390, height = 844, native = false, member = false, path: pagePath = 'discover.html', colorScheme = 'light', waitFor = null, settle = 1500 } = {}) {
+    async function open({ width = 390, height = 844, native = false, member = false, path: pagePath = 'discover.html', colorScheme = 'light', waitFor = null, settle = 1500, fakeNow = null } = {}) {
         const mobile = width < 700;
         const device = mobile && engine === 'webkit' ? { userAgent: devices['iPhone 13'].userAgent } : {};
         const context = await browser.newContext({ viewport: { width, height }, deviceScaleFactor: 2, hasTouch: mobile, isMobile: mobile && engine === 'chromium', colorScheme, ...device });
@@ -87,6 +87,14 @@ async function startHarness({ engine = 'webkit', fixtures = require('./ui-offlin
             access_token: fakeJwt({ sub: fixtures.users.me.id, role: 'authenticated', aud: 'authenticated', exp: 4102444800, email: fixtures.users.me.email, ref: REBUILD_REF }),
             refresh_token: 'ui-offline', token_type: 'bearer', expires_in: 3600, expires_at: 4102444800, user: { id: fixtures.users.me.id, email: fixtures.users.me.email, aud: 'authenticated', role: 'authenticated', app_metadata: {}, user_metadata: {} }
         } : null;
+        if (fakeNow) {
+            // Date figée (ex. après la fin d'une campagne saisonnière) : seul Date change, les minuteries restent réelles.
+            await context.addInitScript((iso) => {
+                const RealDate = Date; const fixed = new RealDate(iso).getTime();
+                class FakeDate extends RealDate { constructor(...a) { if (a.length) super(...a); else super(fixed); } static now() { return fixed; } }
+                window.Date = FakeDate;
+            }, fakeNow);
+        }
         await context.addInitScript(({ ref, native: isNative, session: sess }) => {
             try { sessionStorage.setItem('lyann_boot_splash_seen', '1'); } catch (_) {}
             window.LYANN_SUPABASE_URL = `https://${ref}.supabase.co`;

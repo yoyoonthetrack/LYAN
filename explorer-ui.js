@@ -645,7 +645,7 @@
             if (scope) {
                 const trades = scope.groups.reduce((n, g) => n + g.trades.length, 0);
                 const totalCount = Object.keys(counts).length ? scope.groups.reduce((n, g) => n + g.trades.reduce((m, t) => m + (counts[t.code] || 0), 0), 0) : 0;
-                const limited = filters.groups && groupsLabel() ? `<p class="sheet-note">Limité à « ${escape(groupsLabel())} ». <button type="button" class="sheet-link" data-sheet-action="all-groups" data-sheet-key="all-groups">Voir toute la catégorie</button></p>` : '';
+                const limited = filters.groups && groupsLabel() ? `<p class="sheet-note">Limité à « ${escape(groupsLabel())} ». <button type="button" class="sheet-link" data-sheet-action="all-groups" data-sheet-key="all-groups">Afficher la catégorie entière</button></p>` : '';
                 parts.push(`<section class="sheet-level" aria-labelledby="sheetLevel2"><h3 class="sheet-level-title" id="sheetLevel2"><span class="sheet-level-num" aria-hidden="true">2</span>Sous-catégorie <small>facultatif</small></h3>${limited}`
                     + (trades > 8 ? `<label class="sr-only" for="sheetTradeSearch">Chercher une sous-catégorie</label><input id="sheetTradeSearch" class="sheet-search" type="search" placeholder="Chercher une sous-catégorie" autocomplete="off" value="${escape(sheetTradeQuery)}">` : '')
                     + `<div class="sheet-trades" role="radiogroup" aria-labelledby="sheetLevel2">`

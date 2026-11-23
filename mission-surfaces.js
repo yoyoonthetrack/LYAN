@@ -184,7 +184,20 @@
             ? api.filterDossiers(all, pickerState)
             : all;
         overlay.querySelectorAll('[data-bucket]').forEach((node) => {
-            node.classList.toggle('is-active', node.getAttribute('data-bucket') === pickerState.bucket);
+            const bucket = node.getAttribute('data-bucket');
+            const active = bucket === pickerState.bucket;
+            node.classList.toggle('is-active', active);
+            node.setAttribute('aria-pressed', active ? 'true' : 'false');
+            // Nombre de missions par filtre (sans la recherche) : on voit où sont les missions avant de cliquer.
+            if (api && typeof api.filterDossiers === 'function') {
+                let badge = node.querySelector('.chat-mission-filter-count');
+                if (!badge) {
+                    badge = document.createElement('span');
+                    badge.className = 'chat-mission-filter-count';
+                    node.appendChild(badge);
+                }
+                badge.textContent = String(api.filterDossiers(all, { bucket, query: '' }).length);
+            }
         });
         const countEl = overlay.querySelector('[data-picker-count]');
         if (countEl) countEl.textContent = all.length ? (filtered.length + ' sur ' + all.length) : 'Aucune mission';

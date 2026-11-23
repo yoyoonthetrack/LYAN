@@ -6483,6 +6483,65 @@ function dossierHistoryLines(quote) {
     return lines;
 }
 
+function liveMilestoneById(quote, id) {
+    return (quote && quote.milestones || []).find((milestone) => milestone && String(milestone.id) === String(id)) || null;
+}
+
+function dossierEuros(cents) {
+    return (Number(cents) / 100).toLocaleString('fr-FR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + ' €';
+}
+
+/** Récapitulatif d'un dossier : trois montants distincts (prestation, frais de protection, total à payer) puis ce qui est déjà
+ *  sécurisé, libéré et restant à financer (montants de prestation, par état de jalon). Aucun calcul de règle : lecture des fonctions existantes. */
+function buildDossierMoney(quote, liveMilestones, policy) {
+    const forecast = policy && typeof policy.forecastQuoteCharges === 'function' ? policy.forecastQuoteCharges(liveMilestones) : null;
+    if (!forecast || !forecast.customerTotalCents) return null;
+    const section = document.createElement('section');
+    section.className = 'chat-dossier-money';
+    section.setAttribute('aria-label', 'Récapitulatif financier');
+    const rows = document.createElement('dl');
+    rows.className = 'chat-dossier-money-rows';
+    const addRow = (target, label, value, className) => {
+        const row = document.createElement('div');
+        row.className = 'chat-dossier-money-row' + (className ? ' ' + className : '');
+        const dt = document.createElement('dt');
+        dt.textContent = label;
+        const dd = document.createElement('dd');
+        dd.textContent = value;
+        row.append(dt, dd);
+        target.appendChild(row);
+    };
+    addRow(rows, 'Prestation', dossierEuros(forecast.serviceCents));
+    addRow(rows, 'Frais de protection', dossierEuros(forecast.customerFeeCents));
+    addRow(rows, 'Total à payer', dossierEuros(forecast.customerTotalCents), 'is-total');
+    section.appendChild(rows);
+    if (liveMilestones.length > 1) {
+        const note = document.createElement('p');
+        note.className = 'chat-dossier-money-note';
+        note.textContent = 'Le total est réglé jalon par jalon : chaque paiement ne couvre que son jalon.';
+        section.appendChild(note);
+    }
+    const sums = { secured: 0, released: 0, remaining: 0 };
+    liveMilestones.forEach((milestone) => {
+        const cents = Math.round(Number(milestone.amount) * 100);
+        if (!Number.isFinite(cents) || cents <= 0) return;
+        const status = String(milestone.status || '').toUpperCase();
+        const paid = (quote.payments || []).some((row) => row && String(row.milestone_id) === String(milestone.id) && String(row.payment_status || '').toUpperCase() === 'SUCCEEDED');
+        if (status === 'RELEASED' || status === 'PAID') sums.released += cents;
+        else if (['FUNDED', 'IN_PROGRESS', 'COMPLETED', 'VALIDATED', 'DISPUTED'].includes(status) || paid) sums.secured += cents;
+        else sums.remaining += cents;
+    });
+    if (sums.secured || sums.released) {
+        const progress = document.createElement('dl');
+        progress.className = 'chat-dossier-money-rows chat-dossier-money-progress';
+        if (sums.secured) addRow(progress, 'Déjà sécurisé (prestation)', dossierEuros(sums.secured));
+        if (sums.released) addRow(progress, 'Déjà libéré au Lyanneur (prestation)', dossierEuros(sums.released));
+        addRow(progress, 'Reste à financer (prestation)', dossierEuros(sums.remaining));
+        section.appendChild(progress);
+    }
+    return section;
+}
+
 function paintActiveDossierCard() {
     const thread = document.getElementById('chatMessagesContainer');
     if (!thread) return;
@@ -6518,20 +6577,16 @@ function paintActiveDossierCard() {
     card.appendChild(title);
     const body = document.createElement('div');
     body.className = 'chat-timeline-body';
-    const amount = document.createElement('div');
-    amount.className = 'chat-timeline-amount';
-    amount.textContent = quote.total_amount != null ? (Number(quote.total_amount) + ' €') : '';
-    if (amount.textContent) body.appendChild(amount);
+    // Récapitulatif financier (affichage seulement) : prestation, frais, total à payer, puis avancement par état de jalon.
     const policy = window.LYANN_FINANCE_POLICY_UI;
-    const forecast = policy && typeof policy.forecastQuoteCharges === 'function'
-        ? policy.forecastQuoteCharges(quote.milestones)
-        : null;
-    if (forecast && forecast.customerTotalCents) {
-        const fees = document.createElement('p');
-        fees.className = 'chat-timeline-meta';
-        const eurosLabel = (cents) => (Number(cents) / 100).toLocaleString('fr-FR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + ' €';
-        fees.textContent = 'Prestation ' + eurosLabel(forecast.serviceCents) + ' · Protection ' + eurosLabel(forecast.customerFeeCents) + ' · À payer ' + eurosLabel(forecast.customerTotalCents);
-        body.appendChild(fees);
+    const liveMilestones = (quote.milestones || []).filter((milestone) => milestone && milestone.status !== 'CANCELLED');
+    const money = buildDossierMoney(quote, liveMilestones, policy);
+    if (money) body.appendChild(money);
+    else if (quote.total_amount != null) {
+        const amount = document.createElement('div');
+        amount.className = 'chat-timeline-amount';
+        amount.textContent = Number(quote.total_amount) + ' €';
+        body.appendChild(amount);
     }
     (quote.milestones || []).forEach((milestone) => {
         if (!milestone || milestone.status === 'CANCELLED') return;
@@ -6554,6 +6609,14 @@ function paintActiveDossierCard() {
         lineState.className = 'chat-dossier-milestone-state';
         lineState.textContent = payState;
         line.append(lineTitle, lineAmount, lineState);
+        const pending = String(milestone.status || '').toUpperCase() === 'PENDING' && !(paymentRow && String(paymentRow.payment_status).toUpperCase() === 'SUCCEEDED');
+        const charge = pending && policy && typeof policy.forecastMilestoneCharge === 'function' ? policy.forecastMilestoneCharge(milestone.amount) : null;
+        if (charge) {
+            const note = document.createElement('span');
+            note.className = 'chat-dossier-milestone-fee';
+            note.textContent = 'À régler pour ce jalon : ' + dossierEuros(charge.serviceCents) + ' + ' + dossierEuros(charge.customerFeeCents) + ' de frais de protection = ' + dossierEuros(charge.customerTotalCents);
+            line.appendChild(note);
+        }
         body.appendChild(line);
     });
     if (view && view.context) {
@@ -6572,6 +6635,16 @@ function paintActiveDossierCard() {
         button.type = 'button';
         button.className = action.tone === 'secondary' ? 'btn btn-outline chat-todo-action' : 'btn btn-primary chat-todo-action';
         button.textContent = action.label;
+        // Paiement d'un jalon : sous le libellé, le montant réellement réglé pour CE jalon (prestation + frais de protection), jamais le total du dossier.
+        const payMilestone = action.id === 'pay' ? liveMilestoneById(quote, action.milestoneId) : null;
+        const payCharge = payMilestone && policy && typeof policy.forecastMilestoneCharge === 'function' ? policy.forecastMilestoneCharge(payMilestone.amount) : null;
+        if (payCharge) {
+            const hint = document.createElement('span');
+            hint.className = 'chat-todo-action-hint';
+            hint.textContent = 'Montant de ce jalon, frais inclus : ' + dossierEuros(payCharge.customerTotalCents);
+            button.classList.add('chat-todo-action-has-hint');
+            button.appendChild(hint);
+        }
         button.addEventListener('click', (event) => {
             event.preventDefault();
             runBannerDealAction(button, { dossier, quote }, {
@@ -6604,7 +6677,7 @@ function paintActiveDossierCard() {
     if (card.parentNode !== thread) thread.insertBefore(card, thread.firstChild);
     if (preserveScroll) thread.scrollTop = previousScroll;
     noteThreadTiming('card');
-    if (card.querySelector('.chat-timeline-meta') && /À payer/.test(card.textContent || '')) noteThreadTiming('amount');
+    if (card.querySelector('.chat-timeline-meta') && /à payer/i.test(card.textContent || '')) noteThreadTiming('amount');
     paintChatPairButtons();
     paintPendingActionBanner();
     const bar = document.getElementById('chatPendingActionsBanner');
