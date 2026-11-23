@@ -11958,7 +11958,7 @@ html:has(body.is-native-app.has-member-nav) {
     flex-direction: column !important;
     align-items: center !important;
     justify-content: center !important;
-    color: #718096;
+    color: var(--lyann-text-secondary-aa, #56695E);
     text-decoration: none;
     background: none;
     border: none;
@@ -11983,8 +11983,13 @@ html:has(body.is-native-app.has-member-nav) {
     line-height: 1.1;
 }
 
+/* Onglet actif : pastille vert pastel arrondie contenue dans la barre (identique sur Découvrir, Lyanneurs, Annonces, Messages, Profil). */
 .nav-tab.active {
-    color: var(--primary);
+    align-self: center !important;
+    height: 52px;
+    border-radius: 18px;
+    color: var(--lyann-text-primary, var(--primary));
+    background: var(--lyann-green-pastel, #E5F0E6);
     font-weight: 700;
 }
 

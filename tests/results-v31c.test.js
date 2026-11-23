@@ -78,9 +78,10 @@ test('"Voir l\'annonce" is pale green, without a border', () => {
     assert.doesNotMatch(button, /gradient|glow|brightness/i);
 });
 
-test('Annonces tab in the native bar: very light honey, scoped to the annonces mode', () => {
-    assert.match(css, /body\[data-explorer-mode\] \.mobile-bottom-nav \.nav-tab\.active \{[^}]*border-radius: 18px;[^}]*background: var\(--lyann-green-pastel\);/);
-    assert.match(css, /body\[data-explorer-mode="annonces"\] \.mobile-bottom-nav \.nav-tab\.active \{ background: var\(--lyann-honey-pastel\); \}/);
+test('Native bar: the active tab is one pastel-green pill, identical on every tab (no per-mode honey override)', () => {
+    const shell = fs.readFileSync('style.css', 'utf8');
+    assert.match(shell, /\.nav-tab\.active \{[^}]*border-radius: 18px;[^}]*background: var\(--lyann-green-pastel, #E5F0E6\);/);
+    assert.doesNotMatch(css, /mobile-bottom-nav \.nav-tab\.active/, 'results-v3 no longer restyles the tab');
     assert.ok(!/mobile-bottom-nav/.test(fs.readFileSync('discover-v3.css', 'utf8')), 'Découvrir untouched');
 });
 

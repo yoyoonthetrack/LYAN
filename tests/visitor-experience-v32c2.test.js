@@ -210,16 +210,19 @@ test('headers: supplied artwork, full width, 2.4:1, no HTML title over the image
 
 // ── 3. Publish button ────────────────────────────────────────────────────────────────────────────────────────────
 
-test('publish button: same green-to-gold gradient as Lyanner, white text, + circle, arrow, light hover', () => {
-    const cta = discoverCss.slice(discoverCss.indexOf('.discover-v3 .discover-post-cta {'), discoverCss.indexOf('.discover-v3 .discover-post-icon {'));
-    assert.match(cta, /linear-gradient\(110deg, var\(--lyann-cta-green\) 0%, var\(--lyann-cta-mid\) 42%, var\(--lyann-cta-gold\) 100%\)/);
+test('two actions side by side: green « Poster une annonce » (+ circle, arrow) and pastel-yellow « Proposer mes talents »', () => {
+    const post = discoverCss.slice(discoverCss.indexOf('.discover-v3 .discover-action-post {'), discoverCss.indexOf('.discover-v3 .discover-action-offer {'));
+    assert.match(post, /linear-gradient\(135deg, var\(--lyann-green-cta-start\) 0%, var\(--lyann-green-cta-end\) 100%\)/);
+    assert.match(post, /color: var\(--lyann-white\)/);
     const discoverHtml = read('discover.html');
-    assert.match(discoverHtml, /<strong>Poster une annonce<\/strong><span>Décrivez votre besoin, les Lyanneurs vous répondent<\/span>/);
-    assert.match(discoverHtml, /discover-post-icon[\s\S]*ph-plus[\s\S]*ph-arrow-right discover-post-go/);
-    assert.match(discoverCss, /\.discover-post-text strong \{[^}]*color: var\(--lyann-white\)/);
-    assert.match(discoverCss, /\.discover-post-cta:hover \{ transform: translateY\(-2px\)/);
-    assert.match(discoverCss, /prefers-reduced-motion[\s\S]*\.discover-post-cta:hover/);
+    assert.match(discoverHtml, /discover-action-post[\s\S]*discover-action-icon[\s\S]*ph-plus[\s\S]*<span>Poster<\/span> <span>une annonce<\/span>[\s\S]*ph-arrow-right discover-action-go/);
+    assert.match(discoverHtml, /discover-action-offer[\s\S]*ph-users-three[\s\S]*<span>Proposer<\/span> <span>mes talents<\/span>[\s\S]*ph-arrow-right discover-action-go/);
+    assert.match(discoverCss, /\.discover-action:hover \{ transform: translateY\(-2px\)/);
+    assert.match(discoverCss, /prefers-reduced-motion[\s\S]*\.discover-action:hover/);
     assert.doesNotMatch(discoverCss, /#[0-9A-Fa-f]{6}\b/);
+    assert.match(palette, /--lyann-green-cta-start: #1F6B49;/);
+    assert.match(palette, /--lyann-yellow-cta-start: #FAE6A8;/);
+    // Le dégradé « Lyanner » (vert, olive, miel) reste celui du bouton Lyanner des annonces.
     assert.match(palette, /--lyann-cta-green: #4A7C59;/);
     assert.match(palette, /--lyann-cta-mid: #80A86E;/);
     assert.match(palette, /--lyann-cta-gold: #E5B345;/);

@@ -53,3 +53,20 @@
     --lyann-honey-pastel: #F9E9BC;
     --lyann-honey-icon: #A87B00;
 }
+
+/* Refonte UI/UX finale — boutons de Découvrir d'après la maquette de référence.
+ *   « Poster une annonce » : vert sobre (blanc dessus : 6,45:1 au plus clair, 9,38:1 au plus foncé).
+ *   « Proposer mes talents » : jaune pastel chaud (vert profond dessus : 8,58:1 au plus foncé, 9,74:1 au plus clair).
+ *   --lyann-sand / --lyann-warm-grey / --lyann-green-tint : fonds teintés des filtres et de la messagerie (jamais du blanc sur du blanc) :
+ *   vert profond / sable 9,89:1 · texte secondaire AA / sable 4,81:1 · / gris chaud 4,84:1 · / teinte verte 5,29:1. */
+:root {
+    --lyann-green-cta-start: #1F6B49;
+    --lyann-green-cta-end: #14503A;
+    --lyann-yellow-cta-start: #FAE6A8;
+    --lyann-yellow-cta-end: #F6D77C;
+    --lyann-sand: #EFE8D8;
+    --lyann-sand-deep: #E4DAC4;
+    --lyann-warm-grey: #ECE9E2;
+    --lyann-green-tint: #EEF5EE;
+    --lyann-border-soft: #D4DDD2;
+}

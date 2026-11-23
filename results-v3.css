@@ -271,11 +271,6 @@ main#explorer[data-mode="annonces"] .explorer-annonce-actions .explorer-btn-lyan
     color: #fff !important; border: 0 !important; border-radius: 999px !important; box-shadow: none !important; font-weight: 800;
 }
 main#explorer .explorer-annonce-actions .btn { white-space: nowrap; padding-left: 12px; padding-right: 12px; font-size: 0.92rem; }
-/* Navigation native : l'onglet actif est une pastille arrondie contenue dans la barre (verte pour Lyanneurs, miel très clair pour Annonces),
- * jamais un bloc qui déborde ni un point isolé. Mêmes onglets, même structure. */
-body[data-explorer-mode] .mobile-bottom-nav .nav-tab.active { align-self: center !important; height: 52px !important; margin: 0 3px; border-radius: 18px; color: var(--lyann-text-primary); background: var(--lyann-green-pastel); }
-body[data-explorer-mode="annonces"] .mobile-bottom-nav .nav-tab.active { background: var(--lyann-honey-pastel); }
-
 /* ≤ 370 px (Android 360) : le placeholder Annonces reste entier. */
 @media (max-width: 370px) {
     main#explorer .explorer-search { padding-left: 30px; }

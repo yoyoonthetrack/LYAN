@@ -195,44 +195,54 @@
     </div>
 
     <main id="discover" class="discover-main discover-v3 discover-v32c">
-        <header class="discover-welcome">
-            <p id="discoverHello" class="discover-hello">Bienvenue sur LYANN</p>
-            <h1 class="discover-heading">De quoi avez-vous besoin&nbsp;?</h1>
+        <!-- Bandeau photographique : titre, accroche et recherche. Photo : assets/discover/photos/hero-antilles.jpg -->
+        <header class="discover-hero">
+            <img class="discover-hero-photo" src="assets/discover/photos/hero-antilles.jpg" alt="" width="1400" height="800" decoding="async" fetchpriority="high">
+            <div class="discover-hero-body">
+                <p id="discoverHello" class="discover-hello">Bienvenue sur LYANN</p>
+                <h1 class="discover-heading" id="discoverHeading">Trouvez le bon talent, <span>près de chez vous</span></h1>
+                <p class="discover-lede">Des talents et des pros de confiance autour de vous, <strong id="discoverTerritories">en Guadeloupe, en Martinique et dans les Outre-mer.</strong></p>
+            </div>
+            <section class="discover-search" aria-label="Rechercher">
+                <form id="discoverSearchForm" role="search">
+                    <label class="sr-only" for="discoverQuery">Rechercher un service</label>
+                    <div class="discover-search-bar">
+                        <i class="ph ph-magnifying-glass" aria-hidden="true"></i>
+                        <input id="discoverQuery" type="search" name="query" placeholder="Quel service recherchez-vous ?" autocomplete="off" enterkeyhint="search">
+                        <button type="submit" class="discover-search-submit" data-mode="lyanneurs" aria-label="Rechercher un talent"><i class="ph ph-arrow-right" aria-hidden="true"></i></button>
+                    </div>
+                </form>
+            </section>
         </header>
 
-        <section class="discover-search" aria-label="Rechercher">
-            <form id="discoverSearchForm" role="search">
-                <label class="sr-only" for="discoverQuery">Rechercher un service</label>
-                <div class="discover-search-bar">
-                    <i class="ph ph-magnifying-glass" aria-hidden="true"></i>
-                    <input id="discoverQuery" type="search" name="query" placeholder="Quel service recherchez-vous ?" autocomplete="off" enterkeyhint="search">
-                    <button type="submit" class="discover-search-submit" data-mode="lyanneurs" aria-label="Rechercher un talent"><i class="ph ph-arrow-right" aria-hidden="true"></i></button>
-                </div>
-            </form>
-        </section>
-
-        <section class="discover-post" aria-label="Poster une annonce">
-            <button type="button" class="discover-post-cta" data-lyann-publish>
-                <span class="discover-post-icon" aria-hidden="true"><i class="ph ph-plus"></i></span>
-                <span class="discover-post-text"><strong>Poster une annonce</strong><span>Décrivez votre besoin, les Lyanneurs vous répondent</span></span>
-                <i class="ph ph-arrow-right discover-post-go" aria-hidden="true"></i>
+        <!-- Deux parcours existants : publier une annonce, proposer ses talents (règles de publication et de compétences inchangées). -->
+        <section class="discover-actions" aria-label="Actions principales">
+            <button type="button" class="discover-action discover-action-post" data-lyann-publish>
+                <span class="discover-action-icon" aria-hidden="true"><i class="ph ph-plus"></i></span>
+                <span class="discover-action-text"><span>Poster</span> <span>une annonce</span></span>
+                <i class="ph ph-arrow-right discover-action-go" aria-hidden="true"></i>
             </button>
-            <a class="discover-offer-link" href="results.html?mode=annonces" id="discoverOfferTalents">Vous proposez un service ? <strong>Proposer mes talents</strong><i class="ph ph-caret-right" aria-hidden="true"></i></a>
-        </section>
-
-        <section id="discoverHighlights" class="discover-block discover-highlights" aria-labelledby="discoverHighlightsTitle" hidden>
-            <div class="discover-block-head">
-                <h2 id="discoverHighlightsTitle" class="discover-section-title">À la une près de chez vous</h2>
-            </div>
-            <div id="discoverHighlightsRail" class="lyann-highlight-rail"></div>
+            <a class="discover-action discover-action-offer" href="results.html?mode=annonces" id="discoverOfferTalents">
+                <span class="discover-action-icon" aria-hidden="true"><i class="ph ph-users-three"></i></span>
+                <span class="discover-action-text"><span>Proposer</span> <span>mes talents</span></span>
+                <i class="ph ph-arrow-right discover-action-go" aria-hidden="true"></i>
+            </a>
         </section>
 
         <section class="discover-block discover-categories" aria-labelledby="discoverCategoriesTitle">
             <div class="discover-block-head">
                 <h2 id="discoverCategoriesTitle" class="discover-section-title">Explorer les services</h2>
-                <a href="results.html?mode=lyanneurs">Tous les Lyanneurs</a>
+                <button type="button" class="discover-more" id="discoverMoreDomains" aria-expanded="false" aria-controls="discoverAllDomains">Voir plus <i class="ph ph-caret-right" aria-hidden="true"></i></button>
             </div>
-            <nav class="discover-domains" aria-label="Domaines de services">
+            <!-- Quatre entrées illustrées, rattachées aux familles et groupes officiels (docs/taxonomy/data/families.js) : aucune catégorie inventée. -->
+            <nav class="discover-services" aria-label="Services populaires">
+                <a class="discover-service" data-tile="tile_travaux" href="results.html?mode=lyanneurs&amp;family=maison&amp;groups=travaux,petits"><img src="assets/discover/photos/service-travaux.jpg" alt="" width="640" height="340" loading="lazy" decoding="async"><span class="discover-service-label">Travaux &amp; rénovation</span></a>
+                <a class="discover-service" data-tile="tile_jardin" href="results.html?mode=lyanneurs&amp;family=jardin"><img src="assets/discover/photos/service-jardin.jpg" alt="" width="640" height="340" loading="lazy" decoding="async"><span class="discover-service-label">Jardin &amp; extérieur</span></a>
+                <a class="discover-service" data-tile="tile_fetes" href="results.html?mode=lyanneurs&amp;family=evenement&amp;groups=cuisine"><img src="assets/discover/photos/service-gastronomie.jpg" alt="" width="640" height="340" loading="lazy" decoding="async"><span class="discover-service-label">Gastronomie</span></a>
+                <a class="discover-service" data-tile="tile_fetes" href="results.html?mode=lyanneurs&amp;family=evenement&amp;groups=organisation,spectacle"><img src="assets/discover/photos/service-evenementiel.jpg" alt="" width="640" height="340" loading="lazy" decoding="async"><span class="discover-service-label">Événementiel &amp; animations</span></a>
+            </nav>
+            <!-- Les dix domaines officiels restent accessibles : « Voir plus » les déplie. -->
+            <nav class="discover-domains" id="discoverAllDomains" aria-label="Tous les domaines de services" hidden>
                 <a class="discover-domain" data-tile="tile_depannage" href="results.html?mode=lyanneurs&amp;family=maison&amp;groups=depannage,equipement"><span class="discover-domain-disc"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M14.7 6.3a4 4 0 0 0-5.1 5.2L3.8 17.3a1.9 1.9 0 0 0 2.7 2.7l5.8-5.8a4 4 0 0 0 5.2-5.1l-2.6 2.6-2.4-.6-.6-2.4z"/></svg></span><span class="discover-domain-label">Dépannage maison</span></a>
                 <a class="discover-domain" data-tile="tile_travaux" href="results.html?mode=lyanneurs&amp;family=maison&amp;groups=travaux,petits"><span class="discover-domain-disc"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12.5 6.5 16 3l5 5-3.5 3.5"/><path d="m11 8 5 5"/><path d="M13.5 10.5 4.7 19.3a1.4 1.4 0 0 1-2-2l8.8-8.8"/></svg></span><span class="discover-domain-label">Travaux &amp; rénovation</span></a>
                 <a class="discover-domain" data-tile="tile_jardin" href="results.html?mode=lyanneurs&amp;family=jardin"><span class="discover-domain-disc"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M5 19c0-8 5-13 14-14 0 9-5 14-13 14"/><path d="M5 19c3-5 6-8 10-10"/></svg></span><span class="discover-domain-label">Jardin &amp; extérieur</span></a>
@@ -246,10 +256,18 @@
             </nav>
         </section>
 
+        <section id="discoverHighlights" class="discover-block discover-highlights" aria-labelledby="discoverHighlightsTitle" hidden>
+            <div class="discover-block-head">
+                <h2 id="discoverHighlightsTitle" class="discover-section-title">À la une près de chez vous</h2>
+                <a class="discover-more" href="results.html?mode=annonces">Voir plus <i class="ph ph-caret-right" aria-hidden="true"></i></a>
+            </div>
+            <div id="discoverHighlightsRail" class="lyann-highlight-rail"></div>
+        </section>
+
         <section class="discover-block" aria-labelledby="discoverNeedsTitle">
             <div class="discover-block-head">
                 <h2 id="discoverNeedsTitle" class="discover-section-title">Les annonces du moment</h2>
-                <a href="results.html?mode=annonces">Toutes les annonces</a>
+                <a class="discover-more" href="results.html?mode=annonces">Toutes les annonces <i class="ph ph-caret-right" aria-hidden="true"></i></a>
             </div>
             <div id="discoverNeeds" class="discover-grid discover-grid-needs" aria-live="polite" aria-busy="true"></div>
         </section>
@@ -1299,8 +1317,9 @@
     <script src="commune-distance.js?v=20261019-drom5"></script>
     <script src="explorer-repository.js?v=20260922e"></script>
     <script src="lyann-skeleton.js?v=20261025skel"></script>
-    <script src="editorial-highlights-view.js?v=20261110a"></script>
-    <script src="discover-page.js?v=20261112a" defer></script>
+    <script src="editorial-highlights-view.js?v=20261123a"></script>
+    <script src="discover-seasonal.js?v=20261123a"></script>
+    <script src="discover-page.js?v=20261123a" defer></script>
     <script src="script.js?v=20261019-drom5"></script>
 
     <!-- ========== BOUTON FLOTTANT SPEED-DIAL (BAS À GAUCHE) ========== -->

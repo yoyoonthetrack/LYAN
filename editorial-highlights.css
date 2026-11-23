@@ -1,4 +1,5 @@
-/* LYANN — « À la une près de chez vous » : capsules compactes (Découvrir) et aperçu admin. */
+/* LYANN — « À la une près de chez vous » : cartes photo (Découvrir) et aperçu admin. Photo en fond, badge discret en haut,
+ * titre blanc et courte description en bas sur un dégradé local, bouton rond fléché. Sans image : carte vert pastel, texte foncé. */
 .lyann-highlight-rail {
     display: flex;
     gap: 10px;
@@ -13,49 +14,59 @@
 .lyann-highlight-rail::-webkit-scrollbar { display: none; }
 .lyann-highlight-card {
     position: relative;
+    isolation: isolate;
     display: flex;
     flex-direction: column;
-    flex: 0 0 calc((100% - 10px) / 2.35);
-    min-width: 132px;
-    max-width: 190px;
+    justify-content: flex-end;
+    flex: 0 0 calc((100% - 10px) / 2);
+    min-width: 150px;
+    aspect-ratio: 5 / 4.4;
     overflow: hidden;
     scroll-snap-align: start;
-    color: var(--lyann-text-primary, #163D2D);
+    color: var(--lyann-white, #FFFFFF);
     text-decoration: none;
-    background: var(--lyann-white, #FFFFFF);
-    border: 1px solid var(--lyann-border, #C6D6CA);
-    border-radius: 16px;
+    background: var(--lyann-green-deep, #163D2D);
+    border-radius: 22px;
     box-shadow: var(--lyann-shadow-card, 0 4px 14px rgba(22, 61, 45, 0.07));
     -webkit-tap-highlight-color: transparent;
 }
-.lyann-highlight-rail.is-few .lyann-highlight-card { flex: 1 1 0; max-width: none; }
-.lyann-highlight-media { position: relative; display: block; aspect-ratio: 2 / 1; background: var(--lyann-green-pastel, #E5F0E6); overflow: hidden; }
+.lyann-highlight-rail.is-few .lyann-highlight-card { flex: 1 1 0; }
+.lyann-highlight-media { position: absolute; inset: 0; z-index: -1; display: block; background: var(--lyann-green-pastel, #E5F0E6); overflow: hidden; }
 .lyann-highlight-media img { display: block; width: 100%; height: 100%; object-fit: cover; }
-.lyann-highlight-body { display: flex; flex-direction: column; gap: 1px; padding: 6px 24px 8px 10px; min-width: 0; }
+.lyann-highlight-media:not(.is-empty)::after { content: ''; position: absolute; inset: 0; background: linear-gradient(0deg, rgba(10, 38, 27, 0.86) 0%, rgba(10, 38, 27, 0.5) 34%, rgba(10, 38, 27, 0) 64%); }
+.lyann-highlight-body { display: flex; flex-direction: column; gap: 3px; padding: 0 12px 11px 12px; min-width: 0; }
 .lyann-highlight-label {
     position: absolute;
-    top: 6px;
-    left: 6px;
-    padding: 2px 7px;
+    top: 10px;
+    left: 10px;
+    z-index: 1;
+    padding: 3px 9px;
     border-radius: 999px;
-    background: var(--lyann-cream, #F7F3EB);
-    font-size: 0.6rem;
+    background: rgba(247, 243, 235, 0.94);
+    font-size: 0.62rem;
     font-weight: 800;
-    letter-spacing: 0.04em;
+    letter-spacing: 0.05em;
     text-transform: uppercase;
     color: var(--lyann-text-primary, #163D2D);
 }
-.lyann-highlight-title { font-size: 0.84rem; line-height: 1.15; font-weight: 800; overflow-wrap: anywhere; }
+.lyann-highlight-title { font-size: 0.98rem; line-height: 1.12; font-weight: 800; overflow-wrap: anywhere; color: var(--lyann-white, #FFFFFF); text-shadow: 0 1px 6px rgba(10, 38, 27, 0.4); }
 .lyann-highlight-teaser {
     display: -webkit-box;
     -webkit-line-clamp: 2;
     -webkit-box-orient: vertical;
     overflow: hidden;
-    font-size: 0.68rem;
-    line-height: 1.22;
-    color: var(--lyann-text-secondary-aa, #56695E);
+    padding-right: 34px;
+    font-size: 0.72rem;
+    line-height: 1.25;
+    color: rgba(255, 255, 255, 0.94);
 }
-.lyann-highlight-chevron { position: absolute; right: 8px; bottom: 10px; font-size: 0.95rem; color: var(--lyann-green-primary, #246B49); }
+.lyann-highlight-chevron {
+    position: absolute; right: 10px; bottom: 10px; display: grid; place-items: center; width: 30px; height: 30px; border-radius: 50%;
+    background: var(--lyann-white, #FFFFFF); color: var(--lyann-green-action, #176640); font-size: 0.95rem; box-shadow: 0 3px 8px rgba(10, 38, 27, 0.28);
+}
+.lyann-highlight-card.is-plain { color: var(--lyann-text-primary, #163D2D); background: var(--lyann-green-pastel, #E5F0E6); border: 1px solid var(--lyann-border, #C6D6CA); }
+.lyann-highlight-card.is-plain .lyann-highlight-title { color: var(--lyann-text-primary, #163D2D); text-shadow: none; }
+.lyann-highlight-card.is-plain .lyann-highlight-teaser { color: var(--lyann-text-secondary-aa, #56695E); }
 
 /* Back-office : formulaire de carte, en groupes alignés (l'attribut hidden doit rester prioritaire). */
 #hlForm:not([hidden]) { display: flex; flex-direction: column; gap: 14px; padding: 20px; margin-bottom: 16px; }

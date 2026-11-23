@@ -19,7 +19,12 @@
     const escapeText = (value) => String(value == null ? '' : value)
         .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
 
+    // Les cartes saisonnières du dépôt (discover-seasonal.js) portent une destination interne déjà construite sur le référentiel officiel.
+    // Elle n'est acceptée que sous la forme « results.html?… » : jamais une URL libre. Les lignes de la table n'ont pas ce champ (colonnes listées).
+    const INTERNAL_HREF = /^results\.html\?[A-Za-z0-9=&,_.%-]+$/;
+
     function hrefFor(row) {
+        if (row && typeof row.href === 'string' && INTERNAL_HREF.test(row.href)) return row.href;
         const build = row && TARGETS[row.cta_target];
         return build ? build(row.cta_value) : null;
     }
@@ -50,10 +55,10 @@
         const attrs = tag === 'a' ? ` href="${escapeText(href)}" data-highlight-id="${escapeText(row.id || '')}"` : '';
         const label = row.label ? `<span class="lyann-highlight-label">${escapeText(row.label)}</span>` : '';
         const image = row.image_url
-            ? `<img src="${escapeText(row.image_url)}" alt="${escapeText(row.image_alt || '')}" width="240" height="150" loading="lazy" decoding="async">`
+            ? `<img src="${escapeText(row.image_url)}" alt="${escapeText(row.image_alt || '')}" width="720" height="480" loading="lazy" decoding="async">`
             : '';
         const media = `<span class="lyann-highlight-media${row.image_url ? '' : ' is-empty'}">${image}${label}</span>`;
-        return `<${tag} class="lyann-highlight-card"${attrs}>${media}<span class="lyann-highlight-body"><strong class="lyann-highlight-title">${escapeText(row.title)}</strong><span class="lyann-highlight-teaser">${escapeText(row.teaser)}</span></span><i class="ph ph-caret-right lyann-highlight-chevron" aria-hidden="true"></i></${tag}>`;
+        return `<${tag} class="lyann-highlight-card${row.image_url ? '' : ' is-plain'}"${attrs}>${media}<span class="lyann-highlight-body"><strong class="lyann-highlight-title">${escapeText(row.title)}</strong><span class="lyann-highlight-teaser">${escapeText(row.teaser)}</span></span><i class="ph ph-arrow-right lyann-highlight-chevron" aria-hidden="true"></i></${tag}>`;
     }
 
     return Object.freeze({ TARGETS, TERRITORY_LABEL, hrefFor, isLive, select, renderCard, escapeText });

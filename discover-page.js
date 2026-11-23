@@ -97,7 +97,16 @@
         const target = document.getElementById('discoverHello');
         if (!target) return;
         const snapshot = window.LYANN_AUTH_STATE?.getSnapshot?.();
-        target.textContent = greetingFor(snapshot?.profile || snapshot?.user || null);
+        const text = greetingFor(snapshot?.profile || snapshot?.user || null);
+        target.textContent = text;
+        // Sur la photo, la salutation n'apparaît que personnalisée : « Bienvenue sur LYANN » reste lisible pour les lecteurs d'écran.
+        target.classList.toggle('is-personal', /^Bonjour /.test(text));
+    }
+
+    // Accroche du bandeau : territoire connu du lecteur, sinon formulation commune à tous les territoires LYANN.
+    const TERRITORY_LEDE = Object.freeze({ guadeloupe: 'en Guadeloupe', martinique: 'en Martinique', guyane: 'en Guyane', reunion: 'à La Réunion', 'saint-martin': 'à Saint-Martin' });
+    function ledeFor(territoryKey) {
+        return TERRITORY_LEDE[territoryKey] ? `${TERRITORY_LEDE[territoryKey]}.` : '';
     }
 
     function state(title, text, action) {
@@ -172,22 +181,31 @@
     // « À la une près de chez vous » : cartes publiées par la rédaction (RLS : publiées et dans leurs dates uniquement).
     // Aucune carte de démonstration : sans carte réelle, ou si la table est indisponible, la section reste masquée.
     const HIGHLIGHT_COLUMNS = 'id,title,teaser,label,image_url,image_alt,territory,theme,cta_target,cta_value,starts_at,ends_at,priority,published_at';
+    function showHighlights(section, rail, view, cards) {
+        if (!cards.length) { section.hidden = true; return; }
+        rail.classList.toggle('is-few', cards.length < 3);
+        rail.innerHTML = cards.map((card) => view.renderCard(card)).join('');
+        section.hidden = false;
+    }
+    // Repli saisonnier du dépôt : uniquement quand la table n'a aucune carte publiée, et seulement dans la fenêtre de dates de chaque carte.
+    function seasonalCards(view, territoryKey) {
+        const rows = window.LYANN_SEASONAL?.SEASONAL_HIGHLIGHTS;
+        return Array.isArray(rows) ? view.select(rows, territoryKey, 3) : [];
+    }
     async function loadHighlights(territoryKey) {
         const section = document.getElementById('discoverHighlights');
         const rail = document.getElementById('discoverHighlightsRail');
         const view = window.LYANN_HIGHLIGHTS;
         const supabase = (window.LYANN_API_CLIENT || window.apiClient)?.supabase;
-        if (!section || !rail || !view || !supabase) return;
+        if (!section || !rail || !view) return;
         try {
+            if (!supabase) throw new Error('highlights unavailable');
             const { data, error } = await supabase.from('editorial_highlights').select(HIGHLIGHT_COLUMNS).order('priority', { ascending: true }).limit(12);
             if (error) throw error;
             const cards = view.select(data || [], territoryKey, 3);
-            if (!cards.length) { section.hidden = true; return; }
-            rail.classList.toggle('is-few', cards.length < 3);
-            rail.innerHTML = cards.map((card) => view.renderCard(card)).join('');
-            section.hidden = false;
+            showHighlights(section, rail, view, cards.length ? cards : seasonalCards(view, territoryKey));
         } catch (_) {
-            section.hidden = true;
+            showHighlights(section, rail, view, seasonalCards(view, territoryKey));
         }
     }
 
@@ -224,6 +242,16 @@
         });
 
         document.getElementById('discoverOfferTalents')?.addEventListener('click', goOfferTalents);
+
+        // « Voir plus » déplie les dix domaines officiels sous les quatre services illustrés.
+        const more = document.getElementById('discoverMoreDomains');
+        const allDomains = document.getElementById('discoverAllDomains');
+        more?.addEventListener('click', () => {
+            const open = more.getAttribute('aria-expanded') !== 'true';
+            more.setAttribute('aria-expanded', open ? 'true' : 'false');
+            if (allDomains) allDomains.hidden = !open;
+            more.firstChild.textContent = open ? 'Voir moins ' : 'Voir plus ';
+        });
         window.addEventListener('lyann:auth-state', applyGreeting);
 
         window.addEventListener('lyann:auth-state', (event) => {
@@ -270,6 +298,9 @@
             needs.setAttribute('aria-busy', 'true');
             needs.innerHTML = state('Chargement des annonces', 'Les besoins publics arrivent.');
             const territoryKey = await resolveDiscoverTerritoryKey();
+            const territoryLede = ledeFor(territoryKey);
+            const ledeTarget = document.getElementById('discoverTerritories');
+            if (territoryLede && ledeTarget) ledeTarget.textContent = territoryLede;
             loadHighlights(territoryKey);
             const [requestResult] = await Promise.allSettled([repo.loadRequests()]);
             if (requestResult.status === 'fulfilled') {
@@ -302,6 +333,6 @@
         else init();
     }
     if (typeof module !== 'undefined' && module.exports) {
-        module.exports = { eligibleRequest, territoryName, prioritizeTerritory, requestTerritoryKey, greetingFor };
+        module.exports = { eligibleRequest, territoryName, prioritizeTerritory, requestTerritoryKey, greetingFor, ledeFor };
     }
 })();

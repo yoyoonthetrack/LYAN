@@ -58,7 +58,8 @@ test('Headers, cards and back-office layout keep the validated direction', () =>
     assert.match(css, /\.explorer-annonce\.explorer-card \{ background: var\(--lyann-white\);/);
     assert.doesNotMatch(css, /\.results-v3-overlay/);
     const highlight = fs.readFileSync('editorial-highlights.css', 'utf8');
-    assert.match(highlight, /aspect-ratio: 2 \/ 1/);
+    assert.match(highlight, /aspect-ratio: 5 \/ 4\.4/, 'photo cards');
+    assert.match(highlight, /\.lyann-highlight-media \{ position: absolute; inset: 0;/, 'the photo fills the card; title and description sit on a local gradient');
     const admin = fs.readFileSync('admin.html', 'utf8');
     for (const id of ['hlTitle', 'hlTeaser', 'hlLabel', 'hlFile', 'hlImageInfo', 'hlAlt', 'hlTerritory', 'hlTheme', 'hlTarget', 'hlCategoryRow', 'hlCategory', 'hlStart', 'hlEnd', 'hlPriority', 'hlStatus', 'hlPreview', 'hlSave', 'hlCancel']) {
         assert.equal((admin.match(new RegExp(`id="${id}"`, 'g')) || []).length, 1, `${id} is kept exactly once`);

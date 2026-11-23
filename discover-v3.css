@@ -1,5 +1,6 @@
-/* Découvrir (3.1A, recomposé en 3.2C) — en-tête d'accueil, recherche, « Poster une annonce », À la une, dix domaines (2 × 5), annonces du moment, carte.
- * Chargé après discover.css : seules les règles sous .discover-v3 changent. Palette: crème, vert profond, jaune doux. */
+/* Découvrir (refonte UI/UX finale, d'après la maquette de référence) — bandeau photographique avec recherche, deux parcours côte à côte,
+ * « Explorer les services » (quatre entrées illustrées + dix domaines), « À la une près de chez vous », annonces du moment, carte.
+ * Chargé après discover.css : seules les règles sous .discover-v3 changent. Palette : jetons de lyann-palette-v31b.css. */
 .discover-v3 {
     /* Couleurs : jetons de lyann-palette-v31b.css uniquement. */
     --d3-green: var(--lyann-green-deep);
@@ -25,72 +26,128 @@ body.is-native-app .discover-main.discover-v3,
 body.has-member-nav .discover-main.discover-v3 {
     padding-bottom: calc(var(--m-bottom-nav-height, 72px) + 28px + env(safe-area-inset-bottom, 0px));
 }
-.discover-v3 .discover-search,
-.discover-v3 .discover-post,
 .discover-v3 .discover-block,
-.discover-v3 .discover-map-banner { margin-bottom: 18px; }
+.discover-v3 .discover-map-banner { margin-bottom: 22px; }
 
-/* En-tête d'accueil */
-.discover-v3 .discover-welcome { margin: 4px 2px 14px; }
-.discover-v3 .discover-hello { margin: 0 0 2px; font-size: 0.9rem; line-height: 1.2; font-weight: 700; color: var(--lyann-green-primary); }
-.discover-v3 .discover-heading { margin: 0; font-family: Outfit, sans-serif; font-size: clamp(1.55rem, 7vw, 1.9rem); line-height: 1.1; font-weight: 800; letter-spacing: -0.015em; color: var(--d3-green); }
+/* Bandeau photographique : pleine largeur sur mobile, bord inférieur arrondi ; le dégradé sombre reste derrière le texte (côté gauche), pas sur toute la photo. */
+.discover-v3 .discover-hero {
+    position: relative;
+    isolation: isolate;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    gap: 18px;
+    min-height: 292px;
+    margin: 0 calc(-1 * var(--lyann-page-gutter, 16px)) 14px;
+    padding: 20px var(--lyann-page-gutter, 16px) 18px;
+    overflow: hidden;
+    color: var(--lyann-white);
+    background: var(--d3-green);
+    border-radius: 0 0 26px 26px;
+}
+.discover-v3 .discover-hero-photo { position: absolute; inset: 0; z-index: -2; width: 100%; height: 100%; object-fit: cover; object-position: 38% 62%; }
+.discover-v3 .discover-hero::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    background:
+        linear-gradient(98deg, rgba(10, 38, 27, 0.78) 0%, rgba(10, 38, 27, 0.55) 40%, rgba(10, 38, 27, 0) 74%),
+        linear-gradient(0deg, rgba(10, 38, 27, 0.34) 0%, rgba(10, 38, 27, 0) 34%);
+}
+.discover-v3 .discover-hero-body { max-width: 22rem; }
+/* Salutation : visible seulement personnalisée (« Bonjour Prénom »), sinon réservée aux lecteurs d'écran. */
+.discover-v3 .discover-hello { margin: 0 0 4px; font-size: 0.82rem; line-height: 1.2; font-weight: 700; color: rgba(255, 255, 255, 0.92); }
+.discover-v3 .discover-hello:not(.is-personal) { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.discover-v3 .discover-heading { margin: 0; font-family: Outfit, sans-serif; font-size: clamp(1.45rem, 6.6vw, 2rem); line-height: 1.1; font-weight: 800; letter-spacing: -0.015em; color: var(--lyann-white); text-shadow: 0 1px 12px rgba(10, 38, 27, 0.35); }
+.discover-v3 .discover-heading span { position: relative; display: inline-block; padding-bottom: 10px; }
+.discover-v3 .discover-heading span::after { content: ''; position: absolute; left: 0; bottom: 0; width: 56px; height: 4px; border-radius: 3px; background: var(--lyann-yellow); }
+.discover-v3 .discover-lede { margin: 10px 0 0; max-width: 19rem; font-size: 0.88rem; line-height: 1.38; font-weight: 500; color: var(--lyann-white); text-shadow: 0 1px 8px rgba(10, 38, 27, 0.4); }
+.discover-v3 .discover-lede strong { font-weight: 800; }
 
-/* Recherche */
+/* Recherche : pastille claire dans le bas de la photo (même formulaire, mêmes champs, même comportement). */
+.discover-v3 .discover-hero .discover-search { margin: 0; }
 .discover-v3 .discover-search-bar {
     display: flex;
     align-items: center;
-    gap: 8px;
-    min-height: 46px;
-    padding: 0 6px 0 14px;
+    gap: 10px;
+    min-height: 56px;
+    padding: 0 6px 0 18px;
     background: var(--lyann-white);
-    border: 1px solid var(--lyann-border-control);
-    border-radius: 16px;
-    box-shadow: var(--lyann-shadow-card);
+    border: 0;
+    border-radius: 999px;
+    box-shadow: 0 10px 26px rgba(10, 38, 27, 0.3);
 }
-.discover-v3 .discover-search-bar > i { font-size: 1.15rem; color: var(--d3-green-2); }
-.discover-v3 .discover-search-bar input { flex: 1; min-width: 0; border: 0; background: transparent; font-size: 0.95rem; padding: 12px 0; outline: none; color: var(--d3-ink); }
+.discover-v3 .discover-search-bar > i { flex: 0 0 auto; font-size: 1.2rem; color: var(--d3-green-2); }
+.discover-v3 .discover-search-bar input { flex: 1; min-width: 0; border: 0; background: transparent; -webkit-appearance: none; appearance: none; box-shadow: none; border-radius: 0; font-size: 0.95rem; padding: 14px 0; outline: none; color: var(--d3-ink); }
 .discover-v3 .discover-search-submit {
-    display: grid; place-items: center; flex: 0 0 34px; width: 34px; height: 34px; padding: 0;
-    border: 0; border-radius: 50%; background: var(--d3-green-2); color: #fff; cursor: pointer;
+    display: grid; place-items: center; flex: 0 0 44px; width: 44px; height: 44px; padding: 0;
+    border: 0; border-radius: 50%; background: var(--lyann-green-action); color: var(--lyann-white); cursor: pointer;
+    box-shadow: 0 4px 10px rgba(23, 102, 64, 0.35);
 }
-.discover-v3 .discover-search-submit i { font-size: 1rem; color: #fff; }
+.discover-v3 .discover-search-submit i { font-size: 1.15rem; color: var(--lyann-white); }
 
-/* « Poster une annonce » : même dégradé que le bouton « Lyanner » (vert à gauche, miel à droite). */
-.discover-v3 .discover-post-cta {
-    --cta-gap: 26px;
-    position: relative; display: flex; align-items: center; gap: var(--cta-gap); width: 100%; min-height: 76px; padding: 11px 16px 11px 16px; text-align: left; cursor: pointer; overflow: hidden;
-    border: 0; border-radius: 999px; color: var(--lyann-white); font-family: Outfit, sans-serif;
-    background: linear-gradient(110deg, var(--lyann-cta-green) 0%, var(--lyann-cta-mid) 42%, var(--lyann-cta-gold) 100%);
-    box-shadow: 0 10px 24px rgba(74, 124, 89, 0.28);
+/* Deux parcours côte à côte : « Poster une annonce » (vert) et « Proposer mes talents » (jaune pastel). */
+.discover-v3 .discover-actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin-bottom: 22px; }
+.discover-v3 .discover-action {
+    display: flex; align-items: center; gap: 6px; min-width: 0; min-height: 68px; padding: 10px 9px 10px 9px; box-sizing: border-box;
+    text-align: left; text-decoration: none; cursor: pointer; border: 0; border-radius: 20px; font-family: Outfit, sans-serif;
     transition: transform 0.18s ease, box-shadow 0.18s ease;
 }
-.discover-v3 .discover-post-icon { flex: 0 0 54px; display: grid; place-items: center; width: 54px; height: 54px; border-radius: 50%; background: var(--lyann-white); color: var(--d3-green); font-size: 1.6rem; box-shadow: 0 3px 10px rgba(22, 61, 45, 0.22); }
-.discover-v3 .discover-post-icon .ph { font-weight: 700; }
-.discover-v3 .discover-post-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
-.discover-v3 .discover-post-text strong { font-size: 1.14rem; line-height: 1.15; font-weight: 800; color: var(--lyann-white); }
-.discover-v3 .discover-post-text span { font-size: 0.8rem; line-height: 1.25; font-weight: 600; color: var(--lyann-white); }
-.discover-v3 .discover-post-go { flex: 0 0 auto; display: grid; place-items: center; width: 36px; height: 36px; border-radius: 50%; background: rgba(255, 255, 255, 0.2); font-size: 1.1rem; color: var(--lyann-white); transition: transform 0.18s ease; }
+.discover-v3 .discover-action-icon { flex: 0 0 32px; display: grid; place-items: center; width: 32px; height: 32px; border-radius: 50%; font-size: 1.15rem; }
+.discover-v3 .discover-action-icon .ph { font-weight: 700; }
+.discover-v3 .discover-action-text { flex: 1; min-width: 0; display: flex; flex-direction: column; padding-left: 7px; font-size: clamp(0.72rem, 3.3vw, 0.88rem); line-height: 1.15; font-weight: 800; }
+.discover-v3 .discover-action-text span { color: inherit; font-size: inherit; font-weight: inherit; }
+.discover-v3 .discover-action-go { flex: 0 0 auto; font-size: 0.95rem; }
+.discover-v3 .discover-action-post {
+    color: var(--lyann-white);
+    background: linear-gradient(135deg, var(--lyann-green-cta-start) 0%, var(--lyann-green-cta-end) 100%);
+    box-shadow: 0 8px 18px rgba(20, 80, 58, 0.28);
+}
+.discover-v3 .discover-action-post .discover-action-icon { background: rgba(255, 255, 255, 0.94); color: var(--d3-green); }
+.discover-v3 .discover-action-post .discover-action-text { border-left: 1px solid rgba(255, 255, 255, 0.32); }
+.discover-v3 .discover-action-offer {
+    color: var(--d3-green);
+    background: linear-gradient(135deg, var(--lyann-yellow-cta-start) 0%, var(--lyann-yellow-cta-end) 100%);
+    box-shadow: 0 8px 18px rgba(168, 123, 0, 0.16);
+}
+.discover-v3 .discover-action-offer .discover-action-icon { background: rgba(255, 255, 255, 0.62); color: var(--d3-green); }
+.discover-v3 .discover-action-offer .discover-action-text { border-left: 1px solid rgba(22, 61, 45, 0.18); }
 @media (hover: hover) and (min-width: 900px) {
-    .discover-v3 .discover-post-cta:hover { transform: translateY(-2px); box-shadow: 0 14px 30px rgba(22, 61, 45, 0.3); }
-    .discover-v3 .discover-post-cta:hover .discover-post-go { transform: translateX(4px); }
+    .discover-v3 .discover-action:hover { transform: translateY(-2px); }
+    .discover-v3 .discover-action:hover .discover-action-go { transform: translateX(3px); }
 }
+.discover-v3 .discover-action-go { transition: transform 0.18s ease; }
 @media (prefers-reduced-motion: reduce) {
-    .discover-v3 .discover-post-cta, .discover-v3 .discover-post-go { transition: none; }
-    .discover-v3 .discover-post-cta:hover, .discover-v3 .discover-post-cta:hover .discover-post-go { transform: none; }
+    .discover-v3 .discover-action, .discover-v3 .discover-action-go { transition: none; }
+    .discover-v3 .discover-action:hover, .discover-v3 .discover-action:hover .discover-action-go { transform: none; }
 }
-.discover-v3 .discover-offer-link { display: flex; align-items: center; justify-content: center; gap: 4px; min-height: 40px; margin-top: 4px; font-size: 0.84rem; color: var(--lyann-text-secondary-aa); text-decoration: none; }
-.discover-v3 .discover-offer-link strong { color: var(--lyann-green-action); font-weight: 800; }
-.discover-v3 .discover-offer-link .ph { font-size: 0.85rem; color: var(--lyann-green-action); }
 
-/* Titres de section */
-.discover-v3 .discover-block-head { display: flex; flex-direction: row; flex-wrap: nowrap; align-items: baseline; justify-content: space-between; gap: 8px; margin: 0 0 8px; }
+/* Titres de section : titre vert profond, petit soulignement jaune, lien « Voir plus » à droite. */
+.discover-v3 .discover-block-head { display: flex; flex-direction: row; flex-wrap: nowrap; align-items: baseline; justify-content: space-between; gap: 8px; margin: 0 0 10px; }
 .discover-v3 .discover-section-title {
-    position: relative; margin: 0; padding-bottom: 6px; font-size: 1.35rem; line-height: 1.15; font-weight: 800; color: var(--d3-ink);
+    position: relative; margin: 0; padding-bottom: 7px; font-size: 1.32rem; line-height: 1.15; font-weight: 800; color: var(--d3-green);
 }
-.discover-v3 .discover-section-title::after { content: ''; position: absolute; left: 0; bottom: 0; width: 28px; height: 3px; border-radius: 2px; background: var(--lyann-yellow); }
-.discover-v3 .discover-block-head a { flex: 0 0 auto; font-size: 0.78rem; font-weight: 700; color: var(--d3-green-2); text-decoration: none; }
+.discover-v3 .discover-section-title::after { content: ''; position: absolute; left: 0; bottom: 0; width: 32px; height: 3px; border-radius: 2px; background: var(--lyann-yellow); }
+.discover-v3 .discover-more {
+    flex: 0 0 auto; display: inline-flex; align-items: center; gap: 2px; min-height: 32px; padding: 0; border: 0; background: none; cursor: pointer;
+    font: inherit; font-size: 0.82rem; font-weight: 800; white-space: nowrap; color: var(--lyann-green-action); text-decoration: none;
+}
+.discover-v3 .discover-more i { font-size: 0.8rem; }
 
-/* À la une : le module n'occupe de place que s'il a de vraies cartes */
+/* Quatre services illustrés : photo arrondie, texte blanc en bas sur un léger dégradé. */
+.discover-v3 .discover-services { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.discover-v3 .discover-service {
+    position: relative; isolation: isolate; display: block; aspect-ratio: 2.1 / 1; overflow: hidden; border-radius: 18px;
+    background: var(--d3-green); box-shadow: var(--lyann-shadow-card); text-decoration: none; -webkit-tap-highlight-color: transparent;
+}
+.discover-v3 .discover-service img { position: absolute; inset: 0; z-index: -2; display: block; width: 100%; height: 100%; object-fit: cover; }
+.discover-v3 .discover-service::after { content: ''; position: absolute; inset: 0; z-index: -1; background: linear-gradient(0deg, rgba(10, 38, 27, 0.78) 0%, rgba(10, 38, 27, 0.3) 42%, rgba(10, 38, 27, 0) 72%); }
+.discover-v3 .discover-service-label { position: absolute; left: 11px; right: 10px; bottom: 8px; font-size: 0.9rem; line-height: 1.12; font-weight: 800; color: var(--lyann-white); text-shadow: 0 1px 6px rgba(10, 38, 27, 0.45); }
+.discover-v3 .discover-categories .discover-domains { margin-top: 16px; padding-top: 16px; border-top: 1px solid var(--lyann-border); }
+.discover-v3 .discover-categories .discover-domains[hidden] { display: none; }
+
+/* À la une : le module n'occupe de place que s'il a de vraies cartes (voir editorial-highlights.css pour les cartes). */
 .discover-v3 .discover-highlights[hidden] { display: none; }
 
 /* Dix domaines : deux rangées de cinq disques verts, pictogrammes blancs ; « Autres » (découverte) en miel. */
@@ -131,6 +188,7 @@ body.has-member-nav .discover-main.discover-v3 {
 
 @media (min-width: 720px) {
     .discover-v3 { padding-top: 96px; }
+    .discover-v3 .discover-hero { margin: 0 0 20px; padding: 32px 36px 28px; border-radius: 26px; }
     .discover-v3 .lyann-highlight-rail { margin: 0; padding-left: 0; padding-right: 0; }
     .discover-v3 .discover-domains { gap: 16px 10px; }
     .discover-v3 .discover-domain-label { font-size: 0.8rem; }
@@ -140,17 +198,21 @@ body.has-member-nav .discover-main.discover-v3 {
 @media (min-width: 900px) {
     .discover-v3 { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); column-gap: 24px; align-items: start; }
     .discover-v3 > * { grid-column: 1 / -1; min-width: 0; }
-    .discover-v3 .discover-welcome { grid-column: 1 / span 5; align-self: center; margin-bottom: 18px; }
-    .discover-v3 .discover-search { grid-column: 6 / -1; align-self: center; }
-    .discover-v3 .discover-heading { font-size: clamp(1.9rem, 2.6vw, 2.5rem); }
-    .discover-v3 .discover-search-bar { min-height: 54px; border-radius: 18px; }
+    .discover-v3 .discover-hero { min-height: 360px; margin: 0 0 22px; padding: 40px 48px 36px; border-radius: 28px; }
+    .discover-v3 .discover-hero-body { max-width: 34rem; }
+    .discover-v3 .discover-heading { font-size: clamp(2.2rem, 3.2vw, 3rem); }
+    .discover-v3 .discover-lede { max-width: 28rem; font-size: 1.05rem; }
+    .discover-v3 .discover-hero .discover-search { max-width: 36rem; }
+    .discover-v3 .discover-search-bar { min-height: 60px; }
     .discover-v3 .discover-search-bar input { font-size: 1.02rem; }
-    .discover-v3 .discover-post-cta { min-height: 88px; padding: 14px 22px 14px 20px; --cta-gap: 34px; border-radius: 999px; }
-    .discover-v3 .discover-post-icon { flex-basis: 60px; width: 60px; height: 60px; }
-    .discover-v3 .discover-post-text strong { font-size: 1.35rem; }
-    .discover-v3 .discover-post-text span { font-size: 0.95rem; }
-    .discover-v3 .discover-post-go { width: 44px; height: 44px; font-size: 1.3rem; }
-    .discover-v3 .discover-offer-link { justify-content: flex-start; }
+    .discover-v3 .discover-actions { grid-template-columns: repeat(2, minmax(0, 24rem)); gap: 16px; }
+    .discover-v3 .discover-action { min-height: 80px; padding: 12px 16px 12px 14px; gap: 12px; border-radius: 22px; }
+    .discover-v3 .discover-action-icon { flex-basis: 44px; width: 44px; height: 44px; font-size: 1.4rem; }
+    .discover-v3 .discover-action-text { padding-left: 12px; font-size: 1.05rem; }
+    .discover-v3 .discover-action-go { font-size: 1.2rem; }
+    .discover-v3 .discover-services { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px; }
+    .discover-v3 .discover-service { aspect-ratio: 1.7 / 1; border-radius: 20px; }
+    .discover-v3 .discover-service-label { left: 16px; bottom: 12px; font-size: 1.05rem; }
     .discover-v3 .lyann-highlight-rail { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); overflow: visible; gap: 16px; }
     .discover-v3 .lyann-highlight-card, .discover-v3 .lyann-highlight-rail.is-few .lyann-highlight-card { flex: none; min-width: 0; max-width: none; }
     .discover-v3 .discover-domains { grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 20px 12px; }
@@ -178,4 +240,6 @@ body.has-member-nav .discover-main.discover-v3 {
 
 .discover-v3 .discover-search-bar input::placeholder { color: var(--lyann-text-secondary-aa); opacity: 1; }
 .discover-v3 a:focus-visible, .discover-v3 button:focus-visible { outline: 3px solid var(--lyann-focus); outline-offset: 2px; }
-.discover-v3 .discover-post-cta:focus-visible { outline-color: var(--lyann-text-primary); }
+.discover-v3 .discover-action:focus-visible { outline-color: var(--lyann-text-primary); }
+.discover-v3 .discover-search-bar input:focus-visible { outline: none; }
+.discover-v3 .discover-search-bar:focus-within { box-shadow: 0 10px 26px rgba(10, 38, 27, 0.3), 0 0 0 3px var(--lyann-yellow); }

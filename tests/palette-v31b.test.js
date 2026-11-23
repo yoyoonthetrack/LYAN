@@ -39,8 +39,8 @@ test('application rules', () => {
     const r = fs.readFileSync('results-v3.css', 'utf8');
     assert.match(d, /body\.discover-page \{ background: var\(--lyann-cream\); \}/);
     assert.match(r, /body\.results-page\[data-explorer-mode="annonces"\][\s\S]*\{ background: var\(--lyann-cream\); \}/, 'one cream for every results mode');
-    assert.match(d, /\.discover-v3 \.discover-post-cta \{[^}]*var\(--lyann-cta-green\)[^}]*var\(--lyann-cta-mid\)[^}]*var\(--lyann-cta-gold\)/, 'publish button: CTA green into gold, tokens only');
-    assert.match(d, /\.discover-v3 \.discover-post-text strong \{[^}]*color: var\(--lyann-white\)/, 'publish button text is white');
+    assert.match(d, /\.discover-v3 \.discover-action-post \{[^}]*color: var\(--lyann-white\)[^}]*var\(--lyann-green-cta-start\)[^}]*var\(--lyann-green-cta-end\)/, 'publish button: sober green gradient, white text, tokens only');
+    assert.match(d, /\.discover-v3 \.discover-action-offer \{[^}]*color: var\(--d3-green\)[^}]*var\(--lyann-yellow-cta-start\)[^}]*var\(--lyann-yellow-cta-end\)/, 'offer button: pastel yellow, deep green text, tokens only');
     assert.match(r, /--r3-green: var\(--lyann-green-primary\)/, 'active filters and primary actions');
     assert.match(r, /--r3-pastel: var\(--lyann-green-pastel\)/, 'inactive filters');
     assert.match(r, /\.explorer-annonce\.explorer-card \{ background: var\(--lyann-white\); border: 1px solid var\(--lyann-border\)/);
@@ -60,7 +60,11 @@ test('every text/background pair of the palette is WCAG AA', () => {
         ['lyann-text-secondary-aa', 'lyann-white', 4.5], ['lyann-text-secondary-aa', 'lyann-cream', 4.5],
         ['lyann-text-secondary-aa', 'lyann-green-pastel', 4.5], ['lyann-text-secondary-aa', 'lyann-green-soft', 4.5],
         ['lyann-border-control', 'lyann-white', 3], ['lyann-border-control', 'lyann-cream', 3],
-        ['lyann-star', 'lyann-white', 3], ['lyann-star', 'lyann-cream', 3]
+        ['lyann-star', 'lyann-white', 3], ['lyann-star', 'lyann-cream', 3],
+        ['lyann-white', 'lyann-green-cta-start', 4.5], ['lyann-white', 'lyann-green-cta-end', 4.5],
+        ['lyann-text-primary', 'lyann-yellow-cta-start', 4.5], ['lyann-text-primary', 'lyann-yellow-cta-end', 4.5],
+        ['lyann-text-primary', 'lyann-sand', 4.5], ['lyann-text-secondary-aa', 'lyann-sand', 4.5],
+        ['lyann-text-secondary-aa', 'lyann-warm-grey', 4.5], ['lyann-text-secondary-aa', 'lyann-green-tint', 4.5]
     ];
     for (const [fg, bg, need] of pairs) assert.ok(ratio(t[fg], t[bg]) >= need, `${fg} on ${bg}: ${ratio(t[fg], t[bg]).toFixed(2)} < ${need}`);
 });
@@ -76,7 +80,8 @@ test('the decorative border stays decorative; fields and controls use the 3:1 bo
     const r = fs.readFileSync('results-v3.css', 'utf8');
     const d = fs.readFileSync('discover-v3.css', 'utf8');
     assert.match(r, /\.explorer-search \{[^}]*border: 1(\.5)?px solid var\(--lyann-border-control\)/);
-    assert.match(d, /\.discover-search-bar \{[^}]*border: 1px solid var\(--lyann-border-control\)/);
+    // Dans le bandeau, la pastille de recherche est blanche sur la photo (dégradé sombre en bas) : le contraste vient de la photo et de l'ombre, pas d'un contour.
+    assert.match(d, /\.discover-search-bar \{[^}]*background: var\(--lyann-white\)[^}]*box-shadow: 0 10px 26px/);
     assert.ok(ratio(tokens['lyann-border'], tokens['lyann-white']) < 3, 'documented: #C6D6CA is below 3:1, so it never outlines a control');
 });
 
