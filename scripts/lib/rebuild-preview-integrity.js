@@ -92,8 +92,18 @@ function rebuildPreviewEnvProblems(env) {
         else if (!PREVIEW_HOST.test(originHost)) problems.push('origine publique rebuild : ni une Preview rebuild ni vide');
     }
     // Aucun paiement : pas une clé de test, pas de webhook, et jamais Live. Les routes financières sont fermées par la passerelle.
-    for (const name of STRIPE_NAMES) if (String(env[name] || '').trim()) problems.push(`${name} ne doit pas être défini sur la cible rebuild`);
+    // Exception unique et explicite : LYANN_REBUILD_STRIPE_TEST=enabled ouvre un essai Stripe TEST (clés de test, secret de webhook, Live éteint).
+    const stripeTestOptIn = String(env.LYANN_REBUILD_STRIPE_TEST || '') === 'enabled';
     for (const name of STRIPE_NAMES) if (/^(sk|pk|rk)_live_/.test(String(env[name] || ''))) problems.push(`${name} : clé Stripe Live refusée`);
+    if (!stripeTestOptIn) {
+        for (const name of STRIPE_NAMES) if (String(env[name] || '').trim()) problems.push(`${name} ne doit pas être défini sur la cible rebuild`);
+    } else {
+        const shape = { STRIPE_SECRET_KEY: /^sk_test_[A-Za-z0-9]{8,}$/, STRIPE_PUBLISHABLE_KEY: /^pk_test_[A-Za-z0-9]{8,}$/, STRIPE_WEBHOOK_SECRET: /^whsec_[A-Za-z0-9]{8,}$/ };
+        for (const [name, pattern] of Object.entries(shape)) {
+            if (!pattern.test(String(env[name] || '').trim())) problems.push(`${name} : un essai Stripe Test exige une valeur de test valide`);
+        }
+        if (String(env.STRIPE_LIVE_ENABLED || '').trim() && String(env.STRIPE_LIVE_ENABLED).trim() !== 'false') problems.push('STRIPE_LIVE_ENABLED ne doit pas être activé sur la cible rebuild');
+    }
     if (!/^[0-9a-f]{40}$/.test(String(env.LYANN_RELEASE_SHA || ''))) problems.push('LYANN_RELEASE_SHA absent ou invalide');
     return problems;
 }

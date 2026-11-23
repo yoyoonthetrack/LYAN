@@ -37,6 +37,20 @@ function hostedKind(env) {
     return '';
 }
 
+// Les paiements restent coupés sur la cible rebuild. Un essai Stripe Test ne s'ouvre que par un choix explicite, et seulement si TOUT est en mode test :
+// drapeau LYANN_REBUILD_STRIPE_TEST=enabled, clés secrète ET publiable de test, secret de webhook présent, drapeau Live éteint.
+// Sans ce drapeau (valeur par défaut), le comportement est inchangé : 403 REBUILD_PAYMENTS_DISABLED.
+function rebuildStripeTestAllowed(env) {
+    const e = env || {};
+    if (String(e.LYANN_REBUILD_STRIPE_TEST || '') !== 'enabled') return { allowed: false, code: 'REBUILD_PAYMENTS_DISABLED' };
+    if (String(e.STRIPE_LIVE_ENABLED || '') === 'true') return { allowed: false, code: 'REBUILD_PAYMENTS_DISABLED' };
+    const stripe = inspectStripeEnv(e);
+    if (stripe.mode !== 'test' || stripe.secretKind !== 'test' || stripe.publishableKind !== 'test' || !stripe.webhookPresent) {
+        return { allowed: false, code: 'REBUILD_PAYMENTS_DISABLED' };
+    }
+    return { allowed: true, code: 'REBUILD_STRIPE_TEST' };
+}
+
 function assertHostedIsolation(env) {
     const kind = hostedKind(env || {});
     if (!kind) return { ok: true, code: 'LOCAL_UNSCOPED' };
@@ -175,6 +189,7 @@ module.exports = {
     rebuildBrowserOriginAllowed,
     hostedKind,
     assertHostedIsolation,
+    rebuildStripeTestAllowed,
     runtimeIdentity,
     jwtPayload,
     browserOriginAllowed,

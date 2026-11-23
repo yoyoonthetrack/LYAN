@@ -44,7 +44,7 @@ NO-GO public maintenu. Rien ci-dessous n'a été exécuté : ni projet Vercel, n
 
 Fournies par le script au déploiement : `LYANN_VERCEL_CLI_DEPLOY=1`, `VERCEL_PROJECT_NAME`, `LYANN_RELEASE_SHA`.
 
-À NE PAS définir : `STRIPE_*` (le build refuse toute variable Stripe), `PUSH_*`, `*_CRON_SECRET`, `MODERATION_WORKER_SECRET`, `OPENAI_API_KEY`, `LYANN_AI_API_KEY`, `LYANN_REBUILD_PUBLIC_ORIGIN` (l'URL de Preview change à chaque déploiement). Ne pas réutiliser `support_bootstrap`.
+À NE PAS définir : `STRIPE_*` (le build refuse toute variable Stripe, sauf l'essai Stripe Test explicite `LYANN_REBUILD_STRIPE_TEST=enabled` décrit dans `docs/INTEGRATION_EXECUTION_PLAN.md`), `PUSH_*`, `*_CRON_SECRET`, `MODERATION_WORKER_SECRET`, `OPENAI_API_KEY`, `LYANN_AI_API_KEY`, `LYANN_REBUILD_PUBLIC_ORIGIN` (l'URL de Preview change à chaque déploiement). Ne pas réutiliser `support_bootstrap`.
 
 ## Étapes restantes (chacune demande votre accord distinct)
 

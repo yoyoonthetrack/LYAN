@@ -11,7 +11,7 @@
  */
 const { createClient } = require('@supabase/supabase-js');
 const { inspectStripeEnv, stagingBrowserOriginAllowed } = require('./stripe-policy');
-const { assertHostedIsolation, browserOriginAllowed, runtimeIdentity, hostedKind, rebuildBrowserOriginAllowed } = require('./runtime-isolation');
+const { assertHostedIsolation, browserOriginAllowed, runtimeIdentity, hostedKind, rebuildBrowserOriginAllowed, rebuildStripeTestAllowed } = require('./runtime-isolation');
 let expressApp = null;
 function getExpressApp() {
     if (!expressApp) {
@@ -228,7 +228,7 @@ module.exports = async function lyannApiGateway(req, res) {
     }
 
     // Aucun paiement sur la cible rebuild, même avec des clés de test : Stripe reste hors périmètre.
-    if (IS_REBUILD && hasFinancialRoute) {
+    if (IS_REBUILD && hasFinancialRoute && !rebuildStripeTestAllowed(process.env).allowed) {
         return jsonError(res, 403, 'REBUILD_PAYMENTS_DISABLED', 'Les paiements sont désactivés sur la cible rebuild.');
     }
 
@@ -267,7 +267,7 @@ module.exports = async function lyannApiGateway(req, res) {
 
     // Webhooks are authoritative financial inputs. In production, accepting an
     // unsigned body because a secret is missing is forbidden: fail closed.
-    if ((IS_PRODUCTION || isStagingSupabaseConfigured()) && hasStripeWebhook) {
+    if ((IS_PRODUCTION || IS_REBUILD || isStagingSupabaseConfigured()) && hasStripeWebhook) {
         if (!process.env.STRIPE_WEBHOOK_SECRET) {
             return jsonError(res, 503, 'STRIPE_WEBHOOK_CONFIG_MISSING', 'Configuration webhook Stripe incomplète.');
         }

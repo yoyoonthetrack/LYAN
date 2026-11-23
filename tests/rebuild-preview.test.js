@@ -116,6 +116,20 @@ test('environnement de build: aucun Stripe, jamais Live, jamais lyann.app', () =
     assert.deepEqual(problemsFor({ LYANN_REBUILD_PUBLIC_ORIGIN: 'https://lyann-rebuild-preview-zz-yoyo-d85d.vercel.app' }), []);
 });
 
+test('essai Stripe Test : exception explicite, clés de test complètes seulement, Live toujours refusé', () => {
+    const test3 = { LYANN_REBUILD_STRIPE_TEST: 'enabled', STRIPE_SECRET_KEY: `sk_test_${'a'.repeat(24)}`, STRIPE_PUBLISHABLE_KEY: `pk_test_${'b'.repeat(24)}`, STRIPE_WEBHOOK_SECRET: `whsec_${'c'.repeat(24)}` };
+    assert.deepEqual(problemsFor(test3), []);
+    // Sans le drapeau, la règle historique s'applique : aucune variable Stripe.
+    const { LYANN_REBUILD_STRIPE_TEST, ...withoutFlag } = test3;
+    assert.match(problemsFor(withoutFlag).join('\n'), /STRIPE_SECRET_KEY ne doit pas/);
+    // Avec le drapeau : valeurs incomplètes, mal formées ou Live refusées.
+    assert.match(problemsFor({ ...test3, STRIPE_WEBHOOK_SECRET: '' }).join('\n'), /STRIPE_WEBHOOK_SECRET/);
+    assert.match(problemsFor({ ...test3, STRIPE_PUBLISHABLE_KEY: 'x' }).join('\n'), /STRIPE_PUBLISHABLE_KEY/);
+    assert.match(problemsFor({ ...test3, STRIPE_SECRET_KEY: `sk_live_${'a'.repeat(24)}` }).join('\n'), /Live/);
+    assert.match(problemsFor({ ...test3, STRIPE_LIVE_ENABLED: 'true' }).join('\n'), /STRIPE_LIVE_ENABLED/);
+    assert.doesNotMatch(problemsFor({ ...test3, STRIPE_SECRET_KEY: `sk_live_${'a'.repeat(24)}` }).join('\n'), new RegExp('a'.repeat(24)));
+});
+
 test('les messages de refus n\'impriment jamais de valeur secrète', () => {
     const secret = 'sb_secret_SECRETVALUE0123456789';
     const out = problemsFor({ LYANN_SUPABASE_ANON_KEY: secret, STRIPE_SECRET_KEY: 'sk_live_SECRETLIVE0123456789' }).join('\n');
