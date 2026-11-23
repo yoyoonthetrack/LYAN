@@ -114,7 +114,6 @@ function ready(op) {
 }
 
 before(async () => {
-    if (!process.env.LYANN_610W_PG_PORT) process.env.LYANN_610W_START_PORT = '55449';
     pg = await startIsolatedPg610w({ extraSqlFiles: [SQL071] });
     if (pg) {
         adapter = createPostTransferSupabaseAdapter({

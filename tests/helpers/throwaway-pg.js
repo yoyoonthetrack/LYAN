@@ -28,6 +28,7 @@ function startThrowawayPgSync() {
     if (init.status !== 0) throw new Error(`initdb : ${String(init.stderr).slice(0, 300)}`);
     const port = freePortSync();
     const server = spawn(path.join(bin, 'postgres'), ['-D', path.join(dir, 'data'), '-p', String(port), '-c', 'listen_addresses=127.0.0.1', '-c', `unix_socket_directories=${dir}`], { stdio: 'ignore' });
+    server.unref(); // ne retient pas la boucle d'événements : le processus de test peut se terminer, le cluster est arrêté à la sortie
     for (let i = 0; i < 80; i += 1) {
         if (spawnSync(path.join(bin, 'pg_isready'), ['-h', '127.0.0.1', '-p', String(port)]).status === 0) break;
         sleepSync(250);
