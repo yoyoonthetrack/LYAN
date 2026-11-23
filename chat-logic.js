@@ -811,15 +811,37 @@ const dealMutationGuard = dealContextSyncApi && typeof dealContextSyncApi.create
     ? dealContextSyncApi.createDealMutationGuard()
     : null;
 
+function missionRequestIdOf(mission) {
+    if (!mission) return '';
+    return String(mission.related_request_id || mission.request_id || '');
+}
+
+// Une mission n'est rattachée au contexte que si elle concerne la même annonce : un fil qui porte plusieurs dossiers ne doit pas
+// appliquer la mission d'un dossier à un devis ou à un paiement d'un autre.
+function missionIdForRequest(contact, requestId) {
+    const c = contact || {};
+    const mission = c.threadMission || null;
+    const dossier = c.activeDossier || null;
+    if (mission && mission.id && (!requestId || !missionRequestIdOf(mission) || missionRequestIdOf(mission) === String(requestId))) {
+        return mission.id;
+    }
+    if (dossier && dossier.missionId && (!requestId || String(dossier.requestId || '') === String(requestId))) {
+        return dossier.missionId;
+    }
+    if (!requestId && c.missionId) return c.missionId;
+    return null;
+}
+
 function dealContextScopeFromContact(contact) {
     const c = contact || currentChatContact || window.LYANN_ACTIVE_CHAT_CONTACT || {};
     const threadRequest = c.threadRequest || null;
     const dossier = c.activeDossier || null;
+    const requestId = c.requestId || (dossier && dossier.requestId) || (threadRequest && threadRequest.requestId) || null;
     return {
         contactId: c.id || null,
-        requestId: c.requestId || (dossier && dossier.requestId) || (threadRequest && threadRequest.requestId) || null,
+        requestId,
         invitationId: c.invitationId || (dossier && dossier.invitationId) || (threadRequest && threadRequest.invitationId) || null,
-        missionId: (c.threadMission && c.threadMission.id) || c.missionId || (dossier && dossier.missionId) || null,
+        missionId: missionIdForRequest(c, requestId),
         conversationId: c.conversationId || (dossier && dossier.conversationId) || null
     };
 }
@@ -2777,6 +2799,9 @@ async function createProductionQuoteForContact(contactId, description, amount, m
         percentage: 100
     }];
     const created = await window.LYANN_API_CLIENT.createRequestQuote(activeInv.id, description, null, milestonePayload);
+    if (!created || created.success !== true || !created.quote_id) {
+        throw new Error('Le devis n’a pas été enregistré. Aucune confirmation du serveur.');
+    }
     invalidateActiveQuoteContext();
     return created;
 }
@@ -2797,7 +2822,7 @@ function threadQuoteContextOptions(extra = {}) {
         invitationId: contact.invitationId
             || (threadRequest && threadRequest.invitationId)
             || null,
-        missionId: (contact.threadMission && contact.threadMission.id) || contact.missionId || null,
+        missionId: missionIdForRequest(contact, contact.requestId || (threadRequest && threadRequest.requestId) || null),
         conversationId: contact.conversationId || null
     });
 }
@@ -2830,7 +2855,7 @@ function quoteLooksFunded(quotes) {
             const st = m && m.status;
             return st === 'FUNDED' || st === 'IN_PROGRESS' || st === 'COMPLETED' || st === 'VALIDATED' || st === 'RELEASED' || st === 'DISPUTED';
         });
-        const paymentSucceeded = (quote.payments || []).some((p) => p && p.payment_status === 'SUCCEEDED');
+        const paymentSucceeded = (quote.payments || []).some((p) => p && (p.payment_status === 'SUCCEEDED' || p.payment_status === 'DISPUTED'));
         return milestoneFunded || paymentSucceeded;
     });
 }
@@ -3261,6 +3286,12 @@ async function handleChatAction(actionId, missionOrExtra = null, extraDataInput 
         const payEntity = hintedMilestoneId || (mission && mission.id) || 'pay';
         if (dealMutationGuard && dealMutationGuard.isBusy('pay', payEntity)) return;
         if (payingQuote && payoutBlocksPayment(payingQuote)) {
+            const providerId = payingQuote.provider_id || payingQuote.helper_id;
+            if (providerId && !payoutReadinessByUser.has(String(providerId))) {
+                await ensurePayoutReadiness(providerId);
+            }
+        }
+        if (payingQuote && payoutBlocksPayment(payingQuote)) {
             const prompt = payoutPromptForQuote(payingQuote);
             chatToast(prompt && prompt.title ? prompt.title : 'Le compte de versement n’est pas encore prêt.');
             return;
@@ -3566,16 +3597,25 @@ async function handleChatAction(actionId, missionOrExtra = null, extraDataInput 
                     return window.LYANN_API_CLIENT.releaseMilestonePayment(milestoneId);
                 },
                 apply: async (result) => {
+                    // Le serveur répond « validée, versement en attente » quand le compte de versement du Lyanneur n'est pas prêt :
+                    // la validation est enregistrée, ce n'est pas un échec, et la Partie n'est pas encore versée.
+                    const waiting = result && result.success !== false && result.status === 'VERSEMENT_LYANNEUR_EN_ATTENTE';
                     const released = result && result.success !== false && result.status === 'RELEASED';
-                    if (!released) {
+                    if (!released && !waiting) {
                         throw new Error((result && (result.message || result.error)) || 'Le versement n’a pas abouti. Les fonds restent en sécurité.');
                     }
                     closeAllOverlays();
-                    patchOpenMilestoneStatus(resolvedMilestoneId || preferred, 'RELEASED');
+                    if (released) patchOpenMilestoneStatus(resolvedMilestoneId || preferred, 'RELEASED');
                     paintPendingActionBanner();
                     hideChatWait();
                     invalidateActiveQuoteContext();
                     await refreshOpenBusinessCards();
+                    if (waiting) {
+                        if (typeof window.showToast === 'function') {
+                            window.showToast('Validation enregistrée. Le versement sera effectué dès que le compte de versement du Lyanneur sera prêt.', 'success');
+                        }
+                        return;
+                    }
                     if (!dealFundsReleased()) {
                         if (typeof window.showToast === 'function') window.showToast('Versement effectué.', 'success');
                         return;

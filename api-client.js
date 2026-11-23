@@ -3445,6 +3445,11 @@ const LYANN_API_CLIENT = {
             })
         }, { retryAuth: true, retryTransport: false });
         const resData = outcome.data;
+        // Validation enregistrée, versement en attente du compte de versement du Lyanneur : réponse de succès, pas une erreur.
+        if (!outcome.error && resData && resData.success !== false && resData.status === 'VERSEMENT_LYANNEUR_EN_ATTENTE') {
+            emitLyannClientEvent('lyann:deal-mutated', { rpc: 'releaseMilestonePayment', milestoneId, pending: true });
+            return resData;
+        }
         if (outcome.error || !resData || resData.success === false || resData.status !== 'RELEASED') {
             throw new Error((resData && (resData.error || resData.message)) || "Le versement n’a pas abouti. Les fonds restent en sécurité.");
         }
