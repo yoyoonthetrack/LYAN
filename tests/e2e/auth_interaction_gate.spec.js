@@ -105,7 +105,7 @@ const isBusinessWrite = r => r.url().includes('/rest/v1/') && r.method() !== 'GE
 for (const [label,mode,selector] of [
   ['Favorite','annonces','.btn-fav-toggle'],['Lyanneur profile','lyanneurs','.explorer-person-overlay'],
   ['Lyanner','annonces','[data-action="help"]'],['Publish Request','discover','[data-lyann-publish]'],
-  ['Annonce author','annonces','.explorer-annonce-avatar']
+  ['Annonce author','annonces','.explorer-annonce-author .explorer-person-overlay']
 ]) test(`Anonymous ${label} invokes the shared auth gate without a business write`, async ({page}) => {
   const writes=[];
   page.on('request',r=>{if(isBusinessWrite(r))writes.push(r.url());});

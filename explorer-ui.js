@@ -113,17 +113,25 @@
             const distanceKnown = Boolean(window.LYANN_GEO?.referencePoint?.());
             const title = String(r.title || '').replace(/\s+/g, ' ').trim();
             const description = String(r.description || '').replace(/\s+/g, ' ').trim();
+            // Première ligne pleine largeur : petite photo, identité (nom, réputation, ancienneté) et catégorie en pastille compacte
+            // (largeur plafonnée, « … » si elle est longue : elle n'élargit jamais la carte). Titre, description et infos pratiques
+            // occupent ensuite toute la largeur de la carte, sans retrait dû à la photo.
             return `<article class="explorer-card explorer-annonce explorer-annonce-compact" data-request-id="${escape(r.id)}">
-                <div class="explorer-annonce-media">${annonceMedia(r)}</div>
-                <div class="explorer-annonce-main">
-                    <div class="explorer-card-top explorer-annonce-head">
-                        <div class="explorer-annonce-labels">
-                            ${showType ? typePill('annonce') : ''}
-                            ${taxonomy ? `<span class="explorer-annonce-taxonomy" title="${escape(taxonomy)}">${escape(taxonomy)}</span>` : ''}
-                            ${age ? `<span class="explorer-annonce-age">${escape(age)}</span>` : ''}
-                        </div>
-                        ${favorite('REQUEST', r.id)}
+                <div class="explorer-annonce-top">
+                    <div class="explorer-person explorer-person-zone explorer-annonce-author">${profileZoneTrigger(r.requester_id || r.profiles?.id, authorName)}
+                        <span class="explorer-annonce-media">${annonceMedia(r)}</span>
+                        <span class="explorer-annonce-identity">
+                            <span class="explorer-person-name">${escape(authorName)}${own ? ' · Votre annonce' : ''}</span>
+                            <span class="explorer-annonce-byline">${age ? `<span class="explorer-annonce-age">${escape(age)}</span>` : ''}${badge ? `<span class="explorer-person-badge"><i class="ph-fill ph-seal-check" aria-hidden="true"></i>${escape(badge)}</span>` : ''}${rating ? `<span class="explorer-person-rating"><i class="ph-fill ph-star" aria-hidden="true"></i><span class="sr-only">Note : </span>${escape(rating)}</span>` : ''}</span>
+                        </span>
                     </div>
+                    <div class="explorer-annonce-labels">
+                        ${showType ? typePill('annonce') : ''}
+                        ${taxonomy ? `<span class="explorer-annonce-taxonomy" title="${escape(taxonomy)}">${escape(taxonomy)}</span>` : ''}
+                    </div>
+                    ${favorite('REQUEST', r.id)}
+                </div>
+                <div class="explorer-annonce-main">
                     <h2 class="explorer-annonce-title">${escape(title)}</h2>
                     ${description ? `<p class="explorer-annonce-excerpt">${escape(description)}</p>` : ''}
                     <ul class="explorer-annonce-facts">
@@ -132,7 +140,6 @@
                         ${annonceFact('ph-calendar-blank', 'Date', format()?.dateLabel(r), '', 'explorer-fact-date')}
                     </ul>
                 </div>
-                <div class="explorer-person explorer-person-zone explorer-annonce-author">${profileZoneTrigger(r.requester_id || r.profiles?.id, authorName)}<span class="explorer-person-name">${escape(authorName)}${own ? ' · Votre annonce' : ''}</span>${badge ? `<span class="explorer-person-badge"><i class="ph-fill ph-seal-check" aria-hidden="true"></i>${escape(badge)}</span>` : ''}${rating ? `<span class="explorer-person-rating"><i class="ph-fill ph-star" aria-hidden="true"></i><span class="sr-only">Note : </span>${escape(rating)}</span>` : ''}</div>
                 <div class="explorer-card-actions explorer-annonce-actions">${!own && r.status === 'OPEN' ? `<button class="btn btn-primary explorer-btn-lyanner" data-action="help" data-id="${escape(r.id)}"><i class="ph ph-handshake" aria-hidden="true"></i> Lyanner</button>` : ''}<button class="btn ${!own && r.status === 'OPEN' ? 'btn-outline' : 'btn-primary'}" data-action="detail" data-id="${escape(r.id)}">Voir l'annonce</button></div>
             </article>`;
         }
@@ -275,7 +282,7 @@
                 groups.get(group).push({ value: option.value, label, selected: option.value === select.value });
             }
             const wasOpen = keepOpen && host.querySelector('.explorer-drawer-panel') && !host.querySelector('.explorer-drawer-panel').hidden;
-            host.innerHTML = `<button type="button" class="explorer-drawer-btn" aria-expanded="${wasOpen ? 'true' : 'false'}">${escape(current?.textContent || '')}</button><div class="explorer-drawer-panel"${wasOpen ? '' : ' hidden'}>${[...groups.entries()].map(([group, items]) => `${group ? `<p class="explorer-drawer-group">${escape(group)}</p>` : ''}${items.map(item => `<button type="button" class="explorer-drawer-option${item.selected ? ' is-selected' : ''}" data-value="${escape(item.value)}">${escape(item.label)}</button>`).join('')}`).join('')}</div>`;
+            host.innerHTML = `<button type="button" class="explorer-drawer-btn${select.value ? ' is-set' : ''}" aria-expanded="${wasOpen ? 'true' : 'false'}">${escape(current?.textContent || '')}</button><div class="explorer-drawer-panel"${wasOpen ? '' : ' hidden'}>${[...groups.entries()].map(([group, items]) => `${group ? `<p class="explorer-drawer-group">${escape(group)}</p>` : ''}${items.map(item => `<button type="button" class="explorer-drawer-option${item.selected ? ' is-selected' : ''}" data-value="${escape(item.value)}">${escape(item.label)}</button>`).join('')}`).join('')}</div>`;
         }
         function paintDrawers() {
             ['explorerService', 'explorerTerritory', 'explorerCommune'].forEach(paintDrawer);

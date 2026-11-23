@@ -130,12 +130,15 @@
     flex: 1;
 }
 
+/* Carte annonce pleine largeur.
+ * Ligne 1 : petite photo + identité à gauche, catégorie en pastille compacte à droite (largeur plafonnée, ellipsis), favori.
+ * Dessous : titre, description et infos pratiques sur toute la largeur, sans colonne de photo qui décale le contenu.
+ * Le bloc auteur reste cliquable (bouton recouvrant, 44 px minimum) ; les actions restent « Lyanner » et « Voir l'annonce ». */
 .explorer-page[data-mode="annonces"] .explorer-card.explorer-annonce-compact {
-    display: grid;
-    grid-template-columns: 72px minmax(0, 1fr);
-    grid-template-areas: "media main" "actions actions";
-    column-gap: 12px;
-    row-gap: 12px;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    min-width: 0;
     padding: 14px;
     border-radius: 22px;
     border: 1px solid #eef2ee;
@@ -144,10 +147,34 @@
     overflow: hidden;
 }
 
+.explorer-page[data-mode="annonces"] .explorer-annonce-top {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
+}
+
+.explorer-page[data-mode="annonces"] .explorer-annonce-compact .explorer-annonce-author {
+    flex: 1 1 0;
+    min-width: 0;
+    gap: 10px;
+    margin: 0;
+    padding: 0;
+    border: 0;
+}
+
+.explorer-page[data-mode="annonces"] .explorer-annonce-compact .explorer-person-overlay {
+    inset: 0;
+    width: auto;
+    height: auto;
+    border-radius: 12px;
+}
+
 .explorer-page[data-mode="annonces"] .explorer-annonce-media {
-    grid-area: media;
-    width: 72px;
-    height: 72px;
+    display: block;
+    flex: 0 0 40px;
+    width: 40px;
+    height: 40px;
 }
 
 .explorer-page[data-mode="annonces"] .explorer-annonce-photo,
@@ -155,17 +182,17 @@
     display: flex;
     align-items: center;
     justify-content: center;
-    width: 72px;
-    height: 72px;
-    border-radius: 16px;
+    width: 40px;
+    height: 40px;
+    border-radius: 50%;
     object-fit: cover;
 }
 
 .explorer-page[data-mode="annonces"] .explorer-annonce-glyphbox.is-tone-green { background: #e7f3ea; color: #1b3b2b; }
 .explorer-page[data-mode="annonces"] .explorer-annonce-glyphbox.is-tone-yellow { background: #f9e9bc; color: #1b3b2b; }
 .explorer-page[data-mode="annonces"] .explorer-annonce-glyph {
-    width: 34px;
-    height: 34px;
+    width: 22px;
+    height: 22px;
     fill: none;
     stroke: currentColor;
     stroke-width: 1.7;
@@ -173,79 +200,116 @@
     stroke-linejoin: round;
 }
 
+.explorer-page[data-mode="annonces"] .explorer-annonce-identity {
+    display: flex;
+    flex-direction: column;
+    gap: 1px;
+    flex: 1 1 0;
+    min-width: 0;
+}
+
+.explorer-page[data-mode="annonces"] .explorer-annonce-identity .explorer-person-name {
+    color: var(--lyann-text-primary, #163d2d);
+    font-size: 0.9rem;
+    font-weight: 800;
+    line-height: 1.2;
+}
+
+.explorer-page[data-mode="annonces"] .explorer-annonce-byline {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0 8px;
+    min-width: 0;
+    font-size: 0.74rem;
+    line-height: 1.3;
+}
+
+.explorer-page[data-mode="annonces"] .explorer-annonce-compact .explorer-annonce-age {
+    margin: 0;
+    white-space: nowrap;
+    font-size: 0.74rem;
+}
+
+/* Catégorie : pastille à droite, jamais plus de 40 % de la ligne ; trop longue, elle se termine par « … ». */
+.explorer-page[data-mode="annonces"] .explorer-annonce-compact .explorer-annonce-labels {
+    flex: 0 1 auto;
+    min-width: 0;
+    max-width: 40%;
+    flex-wrap: nowrap;
+    gap: 6px;
+}
+
+.explorer-page[data-mode="annonces"] .explorer-annonce-compact .explorer-annonce-taxonomy {
+    display: block;
+    min-width: 0;
+    max-width: 100%;
+    padding: 4px 10px;
+    font-size: 0.74rem;
+    line-height: 1.25;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+}
+
+.explorer-page[data-mode="annonces"] .explorer-annonce-compact .explorer-annonce-top > .btn-fav-toggle,
+.explorer-page[data-mode="annonces"] .explorer-annonce-compact .explorer-annonce-top > .lyann-favorite-btn {
+    flex: 0 0 auto;
+}
+
 .explorer-page[data-mode="annonces"] .explorer-annonce-main {
-    grid-area: main;
     min-width: 0;
     display: flex;
     flex-direction: column;
     gap: 6px;
 }
 
-.explorer-page[data-mode="annonces"] .explorer-annonce-compact .explorer-annonce-head {
-    margin: 0;
-    padding: 0;
-    background: transparent;
-    align-items: center;
-    gap: 6px;
-}
-
-.explorer-page[data-mode="annonces"] .explorer-annonce-compact .explorer-annonce-labels {
-    min-width: 0;
-    flex: 1;
-    align-items: center;
-    gap: 6px;
-}
-
-.explorer-page[data-mode="annonces"] .explorer-annonce-compact .explorer-annonce-taxonomy {
-    overflow: hidden;
-    white-space: nowrap;
-    text-overflow: ellipsis;
-    max-width: 100%;
-}
-
-.explorer-page[data-mode="annonces"] .explorer-annonce-compact .explorer-annonce-age {
-    margin-left: auto;
-    white-space: nowrap;
-    font-size: 0.75rem;
-}
-
 .explorer-page[data-mode="annonces"] .explorer-annonce-compact .explorer-annonce-title {
-    font-size: 1.02rem;
+    font-size: 1.05rem;
     line-height: 1.25;
     margin: 0;
     display: -webkit-box;
     -webkit-box-orient: vertical;
     -webkit-line-clamp: 2;
     overflow: hidden;
+    overflow-wrap: anywhere;
 }
 
 .explorer-page[data-mode="annonces"] .explorer-annonce-excerpt {
     margin: 0;
     color: #5c6e62;
-    font-size: 0.86rem;
+    font-size: 0.88rem;
     line-height: 1.3;
     overflow: hidden;
     white-space: nowrap;
     text-overflow: ellipsis;
 }
 
+/* Infos pratiques : lieu à gauche et prix à droite sur la première ligne, date ou flexibilité seule sur la seconde, alignées à gauche. */
 .explorer-page[data-mode="annonces"] .explorer-annonce-compact .explorer-annonce-facts {
-    flex-direction: row;
-    flex-wrap: wrap;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
     align-items: center;
-    gap: 4px 10px;
+    gap: 4px 12px;
     padding: 0;
     border: 0;
     background: transparent;
-    font-size: 0.78rem;
+    font-size: 0.8rem;
 }
 
 .explorer-page[data-mode="annonces"] .explorer-annonce-compact .explorer-annonce-fact {
-    display: inline-flex;
+    display: flex;
     align-items: center;
+    gap: 6px;
     min-width: 0;
     max-width: 100%;
 }
+
+.explorer-page[data-mode="annonces"] .explorer-annonce-compact .explorer-fact-location { grid-column: 1; }
+.explorer-page[data-mode="annonces"] .explorer-annonce-compact .explorer-fact-price { grid-column: 2; justify-self: end; }
+.explorer-page[data-mode="annonces"] .explorer-annonce-compact .explorer-fact-date { grid-column: 1 / -1; }
+
+.explorer-page[data-mode="annonces"] .explorer-annonce-compact .explorer-fact-icon { flex: 0 0 auto; width: 1rem; margin-top: 0; }
 
 .explorer-page[data-mode="annonces"] .explorer-annonce-compact .explorer-fact-text {
     overflow: hidden;
@@ -253,21 +317,19 @@
     text-overflow: ellipsis;
 }
 
-.explorer-page[data-mode="annonces"] .explorer-annonce-compact .explorer-annonce-author {
-    display: none;
-}
-
 .explorer-page[data-mode="annonces"] .explorer-annonce-compact .explorer-annonce-actions {
-    grid-area: actions;
     flex-direction: row;
+    flex-wrap: nowrap;
+    gap: 8px;
     width: 100%;
     min-width: 0;
     padding: 0;
 }
 
-.explorer-page[data-mode="annonces"] .explorer-annonce-compact .explorer-annonce-actions .btn-primary,
-.explorer-page[data-mode="annonces"] .explorer-annonce-compact .explorer-btn-lyanner {
-    flex: 1;
+.explorer-page[data-mode="annonces"] .explorer-annonce-compact .explorer-annonce-actions .btn {
+    flex: 1 1 0;
+    width: auto;
+    min-width: 0;
     min-height: 44px;
 }
 
@@ -396,10 +458,10 @@ body.results-page.explorer-annonces-map-view .needs-map-summary {
     width: 100%;
     min-height: 52px;
     padding: 8px 14px;
-    border: 2px solid #e4ebe4;
+    border: 1.5px solid var(--lyann-border, #C6D6CA);
     border-radius: 16px;
-    background: #fff;
-    color: #3d4a40;
+    background: var(--lyann-white, #fff);
+    color: var(--lyann-text-primary, #163D2D);
     font: inherit;
     font-size: 0.95rem;
     font-weight: 700;

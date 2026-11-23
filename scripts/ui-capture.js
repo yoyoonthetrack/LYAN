@@ -2,7 +2,7 @@
 'use strict';
 /*
  * Captures du banc visuel hors ligne (données synthétiques, aucun projet hébergé).
- *   node scripts/ui-capture.js --out=artifacts/ui-refonte/before [--widths=375,390,430,1280] [--screens=discover,...] [--member] [--native] [--engine=webkit] [--scrollto=<sélecteur>] [--full]
+ *   node scripts/ui-capture.js --out=artifacts/ui-refonte/before [--widths=375,390,430,1280] [--screens=discover,...] [--member] [--native] [--engine=webkit] [--scrollto=<sélecteur>] [--click=<sel>|<sel>] [--tag=<suffixe>] [--full]
  */
 const fs = require('fs');
 const path = require('path');
@@ -15,6 +15,8 @@ const widths = arg('widths', '390').split(',').map(Number);
 const engine = arg('engine', 'webkit');
 const screens = arg('screens', 'discover').split(',');
 const scrollTo = arg('scrollto', '');
+const clicks = arg('click', '').split('|').filter(Boolean);
+const tag = arg('tag', '');
 
 const SCREEN = {
     discover: { path: 'discover.html', waitFor: () => document.querySelector('#discoverNeeds')?.getAttribute('aria-busy') !== 'true' },
@@ -35,11 +37,12 @@ const SCREEN = {
                 const metrics = await s.page.evaluate(() => { const d = document.documentElement; return { overflowX: d.scrollWidth - d.clientWidth, scrollHeight: d.scrollHeight }; });
                 const dir = path.join(out, String(width));
                 fs.mkdirSync(dir, { recursive: true });
+                for (const sel of clicks) { await s.page.locator(sel).first().click(); await s.page.waitForTimeout(450); }
                 if (scrollTo) {
                     await s.page.evaluate((sel) => { const el = document.querySelector(sel); if (el) window.scrollTo(0, Math.max(0, el.getBoundingClientRect().top + window.scrollY - 84)); }, scrollTo);
                     await s.page.waitForTimeout(250);
                 }
-                const file = `${name}${member ? '-membre' : ''}${scrollTo ? '-scroll' : ''}`;
+                const file = `${name}${member ? '-membre' : ''}${scrollTo ? '-scroll' : ''}${tag ? `-${tag}` : ''}`;
                 await s.page.screenshot({ path: path.join(dir, `${file}.png`), fullPage: flag('full') });
                 checks.push({ width, screen: file, ...metrics, errors: s.errors });
                 await s.close();

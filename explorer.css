@@ -275,8 +275,8 @@ body.keyboard-open #explorerFilters .explorer-sheet-actions {
     display: none !important;
 }
 #explorerFilters.explorer-filter-sheet[open] {
-    background: #fffdf8;
-    color: #24352b;
+    background: var(--lyann-cream, #F7F3EB);
+    color: var(--lyann-text-primary, #163D2D);
     border-radius: 24px 24px 0 0;
     padding: 18px 18px calc(16px + env(safe-area-inset-bottom, 0px));
 }
@@ -285,16 +285,16 @@ body.keyboard-open #explorerFilters .explorer-sheet-actions {
     gap: 12px;
     margin: 0 0 8px;
     padding-bottom: 12px;
-    border-bottom: 1px solid rgba(74, 124, 89, 0.15);
+    border-bottom: 1px solid var(--lyann-border, #C6D6CA);
 }
 #explorerFilters .explorer-sheet-heading h2 {
     font-size: 1.15rem;
     font-weight: 800;
-    color: #35583f;
+    color: var(--lyann-text-primary, #163D2D);
 }
 #explorerFilters .explorer-sheet-sub {
     margin: 4px 0 0;
-    color: #5c6e62;
+    color: var(--lyann-text-secondary-aa, #56695E);
     font-size: 0.88rem;
     font-weight: 500;
 }
@@ -309,42 +309,52 @@ body.keyboard-open #explorerFilters .explorer-sheet-actions {
     margin: 0;
     padding: 0;
     border-radius: 50% !important;
-    border: 1px solid #e5dfd5 !important;
-    background: #fff !important;
-    color: #24352b !important;
+    border: 1px solid var(--lyann-border-control, #6D9677) !important;
+    background: var(--lyann-white, #fff) !important;
+    color: var(--lyann-text-primary, #163D2D) !important;
     font-size: 1.35rem !important;
     line-height: 1;
     display: inline-flex !important;
     align-items: center;
     justify-content: center;
 }
+/* Filtres : lecture par couches. Fond général crème > groupe vert très pâle > champ blanc cerclé > sélection vert pastel avec trait vert. */
+#explorerFilters label,
+#explorerFilters .explorer-field {
+    margin: 12px 0 0;
+    padding: 12px;
+    background: var(--lyann-green-tint, #EEF5EE);
+    border: 1px solid var(--lyann-border-soft, #D4DDD2);
+    border-radius: 16px;
+}
 #explorerFilters label {
-    margin: 14px 0 0;
     gap: 8px;
     font-size: 0.78rem;
     font-weight: 800;
     letter-spacing: 0.04em;
     text-transform: uppercase;
-    color: #5c6e62;
+    color: var(--lyann-text-primary, #163D2D);
 }
+#explorerFilters label[hidden],
+#explorerFilters .explorer-field[hidden] { display: none; }
 #explorerFilters select,
 #explorerFilters input[type="text"],
 #explorerFilters input[type="search"],
 #explorerFilters input[type="number"] {
     min-height: 48px;
     border-radius: 14px;
-    border: 1.5px solid #d7e3da;
-    background: #fff;
+    border: 1.5px solid var(--lyann-border-control, #6D9677);
+    background: var(--lyann-white, #fff);
     padding: 10px 12px;
     font-size: 1rem;
     font-weight: 600;
     text-transform: none;
     letter-spacing: 0;
-    color: #24352b;
+    color: var(--lyann-text-primary, #163D2D);
 }
 #explorerFilters .explorer-hint {
-    margin: 8px 0 0;
-    color: #5c6e62;
+    margin: 10px 2px 0;
+    color: var(--lyann-text-secondary-aa, #56695E);
     font-size: 0.84rem;
     font-weight: 500;
     text-transform: none;
@@ -352,7 +362,9 @@ body.keyboard-open #explorerFilters .explorer-sheet-actions {
 }
 #explorerFilters .explorer-sheet-actions {
     gap: 8px;
-    margin-top: 16px;
+    margin-top: 12px;
+    padding-top: 12px;
+    border-top: 1px solid var(--lyann-border, #C6D6CA);
 }
 #explorerFilters .explorer-sheet-actions .btn {
     min-height: 48px;
@@ -361,14 +373,14 @@ body.keyboard-open #explorerFilters .explorer-sheet-actions {
 }
 #explorerFilters .explorer-sheet-actions .btn-outline {
     flex: 1;
-    background: #fff !important;
-    color: #24352b !important;
-    border: 1.5px solid #d7e3da !important;
+    background: var(--lyann-sand, #EFE8D8) !important;
+    color: var(--lyann-text-primary, #163D2D) !important;
+    border: 1.5px solid var(--lyann-border-control, #6D9677) !important;
 }
 #explorerFilters .explorer-sheet-actions .btn-primary {
     flex: 1.4;
-    background: linear-gradient(90deg, #4a7c59, #e5b345) !important;
-    color: #17231c !important;
+    background: var(--lyann-green-action, #176640) !important;
+    color: var(--lyann-white, #fff) !important;
     border: 0 !important;
     box-shadow: none !important;
 }
@@ -397,18 +409,18 @@ body.keyboard-open #explorerFilters .explorer-sheet-actions {
     justify-content: center;
 }
 #explorerMapCategorySheet.explorer-filter-sheet[open] {
-    background: #fffdf8;
-    color: #24352b;
+    background: var(--lyann-cream, #F7F3EB);
+    color: var(--lyann-text-primary, #163D2D);
     border-radius: 24px 24px 0 0;
     padding: 18px 18px calc(16px + env(safe-area-inset-bottom, 0px));
 }
 #explorerMapCategorySheet .explorer-sheet-heading {
     margin: 0 0 8px;
     padding-bottom: 12px;
-    border-bottom: 1px solid rgba(74, 124, 89, 0.15);
+    border-bottom: 1px solid var(--lyann-border, #C6D6CA);
 }
-#explorerMapCategorySheet .explorer-sheet-heading h2 { font-size: 1.15rem; font-weight: 800; color: #35583f; margin: 0; }
-#explorerMapCategorySheet .explorer-sheet-sub { margin: 4px 0 0; color: #5c6e62; font-size: 0.88rem; font-weight: 500; }
+#explorerMapCategorySheet .explorer-sheet-heading h2 { font-size: 1.15rem; font-weight: 800; color: var(--lyann-text-primary, #163D2D); margin: 0; }
+#explorerMapCategorySheet .explorer-sheet-sub { margin: 4px 0 0; color: var(--lyann-text-secondary-aa, #56695E); font-size: 0.88rem; font-weight: 500; }
 #explorerMapCategorySheet .explorer-sheet-actions { gap: 8px; margin-top: 16px; }
 #explorerMapCategorySheet .explorer-sheet-actions .btn { min-height: 48px; border-radius: 999px; font-weight: 800; }
 @media (max-width: 600px) {
@@ -448,15 +460,21 @@ body.keyboard-open #explorerFilters .explorer-sheet-actions {
     width: 100%;
     min-height: 48px;
     padding: 10px 40px 10px 14px;
-    border: 1.5px solid #d7e3da;
+    border: 1.5px solid var(--lyann-border-control, #6D9677);
     border-radius: 14px;
-    background: #fff;
-    color: #24352b;
+    background: var(--lyann-white, #fff);
+    color: var(--lyann-text-primary, #163D2D);
     font: inherit;
     font-size: 1rem;
     font-weight: 700;
     text-align: left;
     cursor: pointer;
+}
+/* Un filtre réglé (autre que « Tous ») se reconnaît d'un coup d'œil : fond vert pastel, cadre vert, texte en gras. */
+.explorer-drawer-btn.is-set {
+    background: var(--lyann-green-pastel, #E5F0E6);
+    border-color: var(--lyann-green-primary, #246B49);
+    font-weight: 800;
 }
 .explorer-drawer-btn::after {
     content: "";
@@ -465,8 +483,8 @@ body.keyboard-open #explorerFilters .explorer-sheet-actions {
     right: 16px;
     width: 8px;
     height: 8px;
-    border-right: 2px solid #35583f;
-    border-bottom: 2px solid #35583f;
+    border-right: 2px solid var(--lyann-green-primary, #246B49);
+    border-bottom: 2px solid var(--lyann-green-primary, #246B49);
     transform: translateY(-70%) rotate(45deg);
 }
 .explorer-drawer-btn[aria-expanded="true"]::after { transform: translateY(-20%) rotate(225deg); }
@@ -474,18 +492,19 @@ body.keyboard-open #explorerFilters .explorer-sheet-actions {
     max-height: 240px;
     margin-top: 8px;
     overflow: auto;
-    border: 1px solid #d7e3da;
+    border: 1.5px solid var(--lyann-border-control, #6D9677);
     border-radius: 14px;
-    background: #fff;
+    background: var(--lyann-white, #fff);
 }
 .explorer-drawer-group {
     margin: 0;
-    padding: 10px 14px 4px;
+    padding: 8px 14px 6px;
+    background: var(--lyann-sand, #EFE8D8);
     font-size: 0.72rem;
     font-weight: 800;
     letter-spacing: 0.04em;
     text-transform: uppercase;
-    color: #5c6e62;
+    color: var(--lyann-text-primary, #163D2D);
 }
 .explorer-drawer-option {
     display: block;
@@ -493,14 +512,14 @@ body.keyboard-open #explorerFilters .explorer-sheet-actions {
     min-height: 44px;
     padding: 10px 14px;
     border: 0;
-    border-bottom: 1px solid #f3eee6;
-    background: #fff;
-    color: #24352b;
+    border-bottom: 1px solid var(--lyann-border-soft, #D4DDD2);
+    background: var(--lyann-white, #fff);
+    color: var(--lyann-text-primary, #163D2D);
     font: inherit;
     font-size: 0.95rem;
     font-weight: 600;
     text-align: left;
     cursor: pointer;
 }
-.explorer-drawer-option.is-selected { background: #eef6ef; }
+.explorer-drawer-option.is-selected { background: var(--lyann-green-pastel, #E5F0E6); box-shadow: inset 4px 0 0 var(--lyann-green-primary, #246B49); font-weight: 800; }
 .explorer-native-select { display: none !important; }
