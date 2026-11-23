@@ -69,5 +69,7 @@
     --lyann-warm-grey: #ECE9E2;
     --lyann-green-tint: #EEF5EE;
     --lyann-border-soft: #D4DDD2;
+    --lyann-sea-start: #C4E9E8; /* mer de la carte promotionnelle (repli si l'illustration ne charge pas) */
+    --lyann-sea-end: #8DCCD4;
     --lyann-thread-bg: #E8EFE3; /* fil de discussion : un cran plus profond que l'en-tête (#F1F8F3), bulles blanches dessus */
 }

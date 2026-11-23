@@ -6,6 +6,11 @@ const day = 86400000;
 const iso = (daysAgo) => new Date(Date.now() - daysAgo * day).toISOString();
 const ahead = (days) => new Date(Date.now() + days * day).toISOString();
 
+const taxonomy = require('./ui-offline-taxonomy');
+const leafOf = (nodeCode) => taxonomy.leaves.find((leaf) => leaf.node_code === nodeCode) || null;
+// Une ligne classée porte le code V2 ET l'identifiant de l'ancienne feuille, comme les données réelles classées.
+const classify = (nodeCode) => ({ taxonomy_node_code: nodeCode, taxonomy_id: leafOf(nodeCode) ? leafOf(nodeCode).id : null, classification_status: 'CLASSIFIED' });
+
 const authors = [
     { id: 'bbbbbbb1-0000-4000-8000-000000000001', first_name: 'Marie', last_name: 'Lauret', avatar_url: null, territory: 'guadeloupe', city: 'Le Gosier', is_verified: true, is_pro_verified: false, average_rating: 4.8, reviews_count: 12 },
     { id: 'bbbbbbb1-0000-4000-8000-000000000002', first_name: 'Jean-Baptiste', last_name: 'Marlin', avatar_url: null, territory: 'martinique', city: 'Fort-de-France', is_verified: false, is_pro_verified: false, average_rating: null, reviews_count: 0 },
@@ -14,6 +19,16 @@ const authors = [
 ];
 
 // Cas limites voulus : catégorie très longue, titre très long, description très longue, annonce sans prix ni date.
+const REQUEST_CODES = {
+    'aaaaaaa1-0000-4000-8000-000000000001': 'jardinage_entretien_taille_haies',
+    'aaaaaaa1-0000-4000-8000-000000000002': 'renovation_salle_de_bain',
+    'aaaaaaa1-0000-4000-8000-000000000003': 'traiteur_evenement_buffet_cocktail',
+    'aaaaaaa1-0000-4000-8000-000000000004': 'dj_sonorisation_dj_soiree',
+    'aaaaaaa1-0000-4000-8000-000000000005': 'plomberie_fuite',
+    'aaaaaaa1-0000-4000-8000-000000000006': 'electricite_panne',
+    'aaaaaaa1-0000-4000-8000-000000000007': 'jardinage_entretien_taille_haies',
+    'aaaaaaa1-0000-4000-8000-000000000008': 'menage_domicile_regulier'
+};
 const requests = [
     { id: 'aaaaaaa1-0000-4000-8000-000000000001', requester_id: authors[0].id, category: 'Jardin & extérieur', title: 'Taille de haie et évacuation des déchets verts',
       description: 'Haie de 25 mètres à tailler, accès facile par le portail, évacuation des déchets verts à prévoir avant la fin du mois.', budget: 180, location: 'Le Gosier (971)', urgency: 'NORMAL', created_at: iso(1), date_mode: 'FLEXIBLE', scheduled_at: null, price_mode: 'FIXED', budget_max: null },
@@ -24,8 +39,16 @@ const requests = [
     { id: 'aaaaaaa1-0000-4000-8000-000000000003', requester_id: authors[2].id, category: 'Cuisine', title: 'Traiteur pour un repas de famille',
       description: 'Repas pour douze personnes le 24 décembre, plats créoles traditionnels.', budget: 300, location: 'Sainte-Anne (971)', urgency: 'NORMAL', created_at: iso(3), date_mode: 'DATE', scheduled_at: ahead(31), price_mode: 'FIXED', budget_max: null },
     { id: 'aaaaaaa1-0000-4000-8000-000000000004', requester_id: authors[3].id, category: 'Animation', title: 'DJ pour un anniversaire',
-      description: 'Soirée de 40 personnes, sonorisation fournie souhaitée.', budget: null, location: 'Les Abymes (971)', urgency: 'NORMAL', created_at: iso(4), date_mode: 'TO_AGREE', scheduled_at: null, price_mode: 'QUOTE', budget_max: null }
-].map((row) => ({ taxonomy_id: null, taxonomy_node_code: null, visibility: 'PUBLIC', status: 'OPEN', safety_status: 'SAFE', target_user_id: null, classification_status: 'UNCLASSIFIED', public_moderation_status: 'approved', ...row }));
+      description: 'Soirée de 40 personnes, sonorisation fournie souhaitée.', budget: null, location: 'Les Abymes (971)', urgency: 'NORMAL', created_at: iso(4), date_mode: 'TO_AGREE', scheduled_at: null, price_mode: 'QUOTE', budget_max: null },
+    { id: 'aaaaaaa1-0000-4000-8000-000000000005', requester_id: authors[1].id, category: 'Plomberie', title: 'Fuite sous l’évier de la cuisine',
+      description: 'Le siphon goutte depuis hier, besoin d’un plombier dans la semaine.', budget: 90, location: 'Le Lamentin (972)', urgency: 'URGENT', created_at: iso(0.5), date_mode: 'TO_AGREE', scheduled_at: null, price_mode: 'QUOTE', budget_max: null },
+    { id: 'aaaaaaa1-0000-4000-8000-000000000006', requester_id: authors[0].id, category: 'Électricité', title: 'Remplacement de trois prises murales',
+      description: 'Prises du salon à remplacer, matériel fourni.', budget: 120, location: 'Les Abymes (971)', urgency: 'NORMAL', created_at: iso(5), date_mode: 'DATE', scheduled_at: ahead(6), price_mode: 'FIXED', budget_max: null },
+    { id: 'aaaaaaa1-0000-4000-8000-000000000007', requester_id: authors[1].id, category: 'Jardinage', title: 'Tonte de pelouse et débroussaillage léger',
+      description: 'Terrain de 400 m², passage toutes les deux semaines.', budget: 60, location: 'Le Lamentin (972)', urgency: 'NORMAL', created_at: iso(6), date_mode: 'FLEXIBLE', scheduled_at: null, price_mode: 'FIXED', budget_max: null },
+    { id: 'aaaaaaa1-0000-4000-8000-000000000008', requester_id: authors[2].id, category: 'Ménage', title: 'Ménage hebdomadaire pour un T3',
+      description: 'Deux heures par semaine, produits fournis.', budget: 35, location: 'Le Gosier (971)', urgency: 'NORMAL', created_at: iso(7), date_mode: 'FLEXIBLE', scheduled_at: null, price_mode: 'FIXED', budget_max: null }
+].map((row) => ({ taxonomy_id: null, taxonomy_node_code: null, visibility: 'PUBLIC', status: 'OPEN', safety_status: 'SAFE', target_user_id: null, classification_status: 'UNCLASSIFIED', public_moderation_status: 'approved', ...row, ...(REQUEST_CODES[row.id] ? classify(REQUEST_CODES[row.id]) : {}) }));
 
 const authorOf = (id) => authors.find((a) => a.id === id);
 const publicRequests = requests.map((row) => {
@@ -82,6 +105,17 @@ const messaging = {
     ]
 };
 
+// Lyanneurs de test : métiers répartis sur deux territoires, pour vérifier les mêmes filtres que pour les annonces.
+const pros = [
+    { id: 'bbbbbbb2-0000-4000-8000-000000000001', first_name: 'Rodrigue', last_name: 'Alcide', territory: 'guadeloupe', city: 'Le Gosier', skill: ['Plomberie – fuites', 'plomberie_fuite'] },
+    { id: 'bbbbbbb2-0000-4000-8000-000000000002', first_name: 'Nadège', last_name: 'Fortuné', territory: 'martinique', city: 'Le Lamentin', skill: ['Plomberie – fuites', 'plomberie_fuite'] },
+    { id: 'bbbbbbb2-0000-4000-8000-000000000003', first_name: 'Thierry', last_name: 'Bélair', territory: 'guadeloupe', city: 'Les Abymes', skill: ['Électricité – dépannage', 'electricite_panne'] },
+    { id: 'bbbbbbb2-0000-4000-8000-000000000004', first_name: 'Mireille', last_name: 'Cadet', territory: 'martinique', city: 'Fort-de-France', skill: ['Taille de haies', 'jardinage_entretien_taille_haies'] },
+    { id: 'bbbbbbb2-0000-4000-8000-000000000005', first_name: 'Lucas', last_name: 'Pinel', territory: 'guadeloupe', city: 'Sainte-Anne', skill: ['Traiteur créole', 'traiteur_evenement_buffet_cocktail'] }
+];
+const proProfiles = pros.map((p) => ({ id: p.id, first_name: p.first_name, last_name: p.last_name, avatar_url: null, territory: p.territory, city: p.city, is_pro: true, professional_status: 'ACTIVE', created_at: iso(60), is_verified: true, is_pro_verified: false, average_rating: null, reviews_count: 0 }));
+const proServices = pros.map((p, i) => ({ id: `cccccccc-0000-4000-8000-0000000000${20 + i}`, owner_id: p.id, title: p.skill[0], category: p.skill[0], description: 'Service de test.', is_active: true, base_price: null, ...classify(p.skill[1]) }));
+
 module.exports = {
     users: { me: ME, pro: PRO },
     publicRequests,
@@ -92,9 +126,15 @@ module.exports = {
         ...messaging,
         public_profiles: [
             ...authors,
+            ...proProfiles,
             { id: PRO.id, first_name: 'Cédric', last_name: 'Bonnaire', avatar_url: null, territory: 'guadeloupe', city: 'Baie-Mahault', is_pro: true, professional_status: 'ACTIVE', created_at: iso(90), is_verified: true, is_pro_verified: true, average_rating: 4.9, reviews_count: 27 },
             { id: ME.id, first_name: 'Anaïs', last_name: 'Rivière', avatar_url: null, territory: 'guadeloupe', city: 'Le Gosier', is_pro: false, professional_status: null, created_at: iso(30), is_verified: true, is_pro_verified: false, average_rating: null, reviews_count: 0 }
         ],
-        services: []
+        services: proServices,
+        lyann_taxonomy: taxonomy.leaves,
+        lyann_taxonomy_node: taxonomy.nodes,
+        lyann_taxonomy_group: taxonomy.groups,
+        lyann_taxonomy_term: [],
+        lyann_taxonomy_ambiguous_term: []
     }
 };

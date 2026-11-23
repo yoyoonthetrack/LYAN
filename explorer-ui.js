@@ -282,12 +282,23 @@
                 groups.get(group).push({ value: option.value, label, selected: option.value === select.value });
             }
             const wasOpen = keepOpen && host.querySelector('.explorer-drawer-panel') && !host.querySelector('.explorer-drawer-panel').hidden;
-            host.innerHTML = `<button type="button" class="explorer-drawer-btn${select.value ? ' is-set' : ''}" aria-expanded="${wasOpen ? 'true' : 'false'}">${escape(current?.textContent || '')}</button><div class="explorer-drawer-panel"${wasOpen ? '' : ' hidden'}>${[...groups.entries()].map(([group, items]) => `${group ? `<p class="explorer-drawer-group">${escape(group)}</p>` : ''}${items.map(item => `<button type="button" class="explorer-drawer-option${item.selected ? ' is-selected' : ''}" data-value="${escape(item.value)}">${escape(item.label)}</button>`).join('')}`).join('')}</div>`;
+            host.innerHTML = `<button type="button" class="explorer-drawer-btn${select.value ? ' is-set' : ''}" aria-expanded="${wasOpen ? 'true' : 'false'}">${escape(current?.textContent || '')}</button><div class="explorer-drawer-panel"${wasOpen ? '' : ' hidden'}>${select.options.length > 9 ? `<input type="search" class="explorer-drawer-search" placeholder="Rechercher dans la liste" aria-label="Rechercher dans la liste" autocomplete="off">` : ''}${[...groups.entries()].map(([group, items]) => `${group ? `<p class="explorer-drawer-group">${escape(group)}</p>` : ''}${items.map(item => `<button type="button" class="explorer-drawer-option${item.selected ? ' is-selected' : ''}" data-value="${escape(item.value)}">${escape(item.label)}</button>`).join('')}`).join('')}</div>`;
         }
         function paintDrawers() {
             ['explorerService', 'explorerTerritory', 'explorerCommune'].forEach(paintDrawer);
         }
-        $('explorerTerritory').addEventListener('change', () => syncCommunes($('explorerTerritory').value, $('explorerCommune').value));
+        // Changer de territoire retire une commune qui n'en fait pas partie ; choisir une commune sans territoire retrouve son territoire quand il est unique.
+        $('explorerTerritory').addEventListener('change', () => {
+            const territory = $('explorerTerritory').value;
+            const commune = $('explorerCommune').value;
+            syncCommunes(territory, territory && commune && !communesFor(territory).includes(commune) ? '' : commune);
+        });
+        $('explorerCommune').addEventListener('change', () => {
+            const commune = $('explorerCommune').value;
+            if (!commune || $('explorerTerritory').value) return;
+            const geo = inferGeography(commune);
+            if (geo.territory) { $('explorerTerritory').value = geo.territory; syncCommunes(geo.territory, commune); }
+        });
         function syncUrl() {
             const next = new URLSearchParams();
             next.set('mode', mode);
@@ -571,18 +582,8 @@
             $('explorerRefineBtn').hidden = !scope;
             bar.hidden = false;
         }
-        // Panneau « Affiner » : feuille basse sur mobile, popover ancré à la barre sur ordinateur. Les résultats restent derrière ; un appui sur un métier
-        // ou une spécialité est l'action explicite qui change le filtre (rien n'est choisi automatiquement).
-        function renderRefine() {
-            const host = $('explorerRefine');
-            if (!host || !refineOpen) return;
-            const scope = familyScope();
-            if (!scope) { closeRefine({ restoreFocus: false }); return; }
-            const body = $('explorerRefineBody');
-            const scrollTop = body.scrollTop;
-            const focusedKey = body.contains(document.activeElement)
-                ? (document.activeElement.dataset.job !== undefined ? `[data-job="${document.activeElement.dataset.job}"]` : document.activeElement.dataset.specialty !== undefined ? `[data-specialty="${document.activeElement.dataset.specialty}"]` : '') : '';
-            // Comptes calculés sur les mêmes résultats que la liste, hors critères de métier. Un profil compte une fois par métier.
+        // Comptes calculés sur les mêmes résultats que la liste, hors critères de métier. Un profil compte une fois par métier.
+        function tradeCounts() {
             const base = repo.discover(records, leaves, { ...filters, family: '', groups: '', job: '', specialty: '' }, mode)
                 .filter(record => recordMatchesTaxonomy(record, { family: filters.family, groups: taxonomyFilter().groups, job: '', specialty: '' }));
             const counts = {};
@@ -600,6 +601,151 @@
                 });
                 if (!coded) historicalOnly += 1;
             });
+            return { counts, historicalOnly };
+        }
+        // Feuille « Filtres » : Catégorie › Sous-catégorie › Compétence. C'est le même état que les pastilles de famille et le panneau Affiner
+        // (filters.family / job / specialty) : un appui filtre tout de suite, la liste derrière la feuille se met à jour, rien n'est à « appliquer ».
+        // Annonces et Lyanneurs partagent ce parcours ; seules les lignes comparées changent (V2.rowMatches).
+        let sheetTradeQuery = '';
+        const sheetCheck = '<svg class="sheet-row-check" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M5 12.5l4.2 4.2L19 7"/></svg>';
+        function sheetRow(attrs, label, active, count, extra = '') {
+            return `<button type="button" role="radio" aria-checked="${active ? 'true' : 'false'}" class="sheet-row${active ? ' is-selected' : ''}${!active && count === 0 ? ' is-empty' : ''}" ${attrs}${extra}>`
+                + `<span class="sheet-row-label">${escape(label)}</span>${count ? `<span class="sheet-row-count">${count}</span>` : ''}${sheetCheck}</button>`;
+        }
+        function renderSheetTaxo() {
+            const host = $('explorerSheetTaxoBody');
+            if (!host || !V2()) return;
+            const family = V2().familyMeta(filters.family) || (filters.family === 'autres' ? { code: 'autres', short: 'Autres besoins' } : null);
+            const scope = familyScope();
+            const job = scope && filters.job ? scope.groups.flatMap(g => g.trades).find(t => t.code === filters.job) : null;
+            const specialty = job && filters.specialty ? job.specialties.find(sp => sp.code === filters.specialty) : null;
+            const scrollKey = '.sheet-trades';
+            const previousScroll = host.querySelector(scrollKey)?.scrollTop || 0;
+            const focusedKey = host.contains(document.activeElement) ? document.activeElement.getAttribute('data-sheet-key') : null;
+            const { counts } = scope ? tradeCounts() : { counts: {} };
+            const parts = [];
+            // Fil d'Ariane : où l'on est, comment remonter d'un niveau, comment tout effacer.
+            if (family || filters.service) {
+                const crumbs = [];
+                if (family) crumbs.push(`<li><button type="button" class="sheet-crumb" data-sheet-crumb="family" data-sheet-key="crumb-family">${escape(family.short)}</button></li>`);
+                if (job) crumbs.push(`<li><button type="button" class="sheet-crumb" data-sheet-crumb="job" data-sheet-key="crumb-job">${escape(job.label)}</button></li>`);
+                if (specialty) crumbs.push(`<li><span class="sheet-crumb is-current" aria-current="true">${escape(specialty.label)}</span></li>`);
+                const legacy = !family && filters.service ? leaves.find(t => t.id === filters.service) : null;
+                if (legacy) crumbs.push(`<li><span class="sheet-crumb is-current" aria-current="true">${escape(legacy.subcategory)}</span></li>`);
+                parts.push(`<div class="sheet-trail"><p class="sheet-trail-label">Votre choix</p><ol class="sheet-crumbs">${crumbs.join('')}</ol>`
+                    + `<button type="button" class="sheet-clear" data-sheet-action="clear" data-sheet-key="clear">Effacer</button></div>`);
+            }
+            // Niveau 1 : catégories.
+            parts.push(`<section class="sheet-level" aria-labelledby="sheetLevel1"><h3 class="sheet-level-title" id="sheetLevel1"><span class="sheet-level-num" aria-hidden="true">1</span>Catégorie</h3>`
+                + `<div class="sheet-families" role="radiogroup" aria-labelledby="sheetLevel1">`
+                + `<button type="button" role="radio" aria-checked="${filters.family ? 'false' : 'true'}" class="sheet-family${filters.family ? '' : ' is-selected'}" data-sheet-family="" data-sheet-key="family-all"><span class="sheet-family-label">Toutes</span>${sheetCheck}</button>`
+                + V2().FAMILIES.map(f => `<button type="button" role="radio" aria-checked="${filters.family === f.code ? 'true' : 'false'}" class="sheet-family${filters.family === f.code ? ' is-selected' : ''}" data-sheet-family="${escape(f.code)}" data-sheet-key="family-${escape(f.code)}">${V2().iconSvg(f.icon, 'sheet-family-icon')}<span class="sheet-family-label">${escape(f.short)}</span>${sheetCheck}</button>`).join('')
+                + `</div></section>`);
+            // Niveau 2 : sous-catégories (métiers) de la catégorie choisie.
+            if (scope) {
+                const trades = scope.groups.reduce((n, g) => n + g.trades.length, 0);
+                const totalCount = Object.keys(counts).length ? scope.groups.reduce((n, g) => n + g.trades.reduce((m, t) => m + (counts[t.code] || 0), 0), 0) : 0;
+                const limited = filters.groups && groupsLabel() ? `<p class="sheet-note">Limité à « ${escape(groupsLabel())} ». <button type="button" class="sheet-link" data-sheet-action="all-groups" data-sheet-key="all-groups">Voir toute la catégorie</button></p>` : '';
+                parts.push(`<section class="sheet-level" aria-labelledby="sheetLevel2"><h3 class="sheet-level-title" id="sheetLevel2"><span class="sheet-level-num" aria-hidden="true">2</span>Sous-catégorie <small>facultatif</small></h3>${limited}`
+                    + (trades > 8 ? `<label class="sr-only" for="sheetTradeSearch">Chercher une sous-catégorie</label><input id="sheetTradeSearch" class="sheet-search" type="search" placeholder="Chercher une sous-catégorie" autocomplete="off" value="${escape(sheetTradeQuery)}">` : '')
+                    + `<div class="sheet-trades" role="radiogroup" aria-labelledby="sheetLevel2">`
+                    + sheetRow('data-sheet-job="" data-sheet-key="job-all"', `Toutes les sous-catégories`, !filters.job, totalCount || 0, ' data-keep="1"')
+                    + scope.groups.filter(g => g.trades.length).map(group => `<div class="sheet-group">${group.label ? `<h4 class="sheet-group-title">${escape(group.label)}</h4>` : ''}`
+                        + group.trades.map(t => sheetRow(`data-sheet-job="${escape(t.code)}" data-sheet-key="job-${escape(t.code)}" data-label="${escape(V2().fold(t.label))}"`, t.label, filters.job === t.code, counts[t.code] || 0)).join('') + `</div>`).join('')
+                    + `<p class="sheet-empty-search" hidden>Aucune sous-catégorie ne correspond.</p></div></section>`);
+            } else if (family && filters.family === 'autres') {
+                parts.push('<p class="sheet-note">« Autres besoins » regroupe les demandes qui ne rentrent dans aucune catégorie.</p>');
+            }
+            // Niveau 3 : compétences (spécialités) du métier choisi, si le référentiel en propose.
+            if (job && job.specialties.length) {
+                parts.push(`<section class="sheet-level" aria-labelledby="sheetLevel3"><h3 class="sheet-level-title" id="sheetLevel3"><span class="sheet-level-num" aria-hidden="true">3</span>Compétence <small>facultatif</small></h3>`
+                    + `<div class="sheet-trades sheet-specialties" role="radiogroup" aria-labelledby="sheetLevel3">`
+                    + sheetRow('data-sheet-specialty="" data-sheet-key="spec-all"', `Toutes les compétences`, !filters.specialty, 0)
+                    + job.specialties.map(sp => sheetRow(`data-sheet-specialty="${escape(sp.code)}" data-sheet-key="spec-${escape(sp.code)}"`, sp.label, filters.specialty === sp.code, counts[sp.code] || 0)).join('')
+                    + `</div></section>`);
+            }
+            if (filters.service && family) {
+                const leaf = leaves.find(t => t.id === filters.service);
+                if (leaf) parts.push(`<p class="sheet-note">Service précis conservé : <strong>${escape(leaf.subcategory)}</strong>. <button type="button" class="sheet-link" data-sheet-action="clear-service" data-sheet-key="clear-service">Retirer</button></p>`);
+            }
+            host.innerHTML = parts.join('');
+            const list = host.querySelector(scrollKey);
+            if (list) list.scrollTop = previousScroll;
+            applySheetTradeFilter();
+            if (focusedKey) host.querySelector(`[data-sheet-key="${focusedKey}"]`)?.focus({ preventScroll: true });
+        }
+        function applySheetTradeFilter() {
+            const host = $('explorerSheetTaxoBody');
+            const list = host?.querySelector('.sheet-trades:not(.sheet-specialties)');
+            if (!list) return;
+            const wanted = V2().fold(sheetTradeQuery);
+            let shown = 0;
+            list.querySelectorAll('.sheet-group').forEach(group => {
+                let any = false;
+                group.querySelectorAll('.sheet-row').forEach(row => {
+                    const hit = !wanted || (row.dataset.label || '').includes(wanted) || row.classList.contains('is-selected');
+                    row.hidden = !hit;
+                    if (hit) { any = true; shown += 1; }
+                });
+                group.hidden = !any;
+            });
+            const empty = list.querySelector('.sheet-empty-search');
+            if (empty) empty.hidden = Boolean(shown) || !wanted;
+        }
+        function syncSheetApply() {
+            const btn = document.querySelector('#explorerFilterForm button[value="apply"]');
+            if (!btn) return;
+            const n = lastResultCount;
+            const noun = mode === 'annonces' ? 'annonce' : 'Lyanneur';
+            btn.textContent = n === null ? 'Afficher les résultats' : n === 0 ? 'Aucun résultat : voir la liste' : `Voir ${n} ${noun}${n > 1 ? 's' : ''}`;
+        }
+        // Un choix de la feuille met à jour les mêmes filtres que les pastilles ; le sélecteur natif caché ne doit pas ressusciter un ancien service.
+        function sheetSet(next) {
+            Object.assign(filters, next);
+            if ('family' in next) { filters.category = ''; filters.service = ''; $('explorerService').value = ''; }
+            mapFamilyFilter = filters.family ? [filters.family] : null;
+            render({ quiet: true });
+        }
+        function onSheetTaxoClick(event) {
+            const button = event.target.closest('button');
+            if (!button || !button.closest('#explorerSheetTaxoBody')) return false;
+            const d = button.dataset;
+            if (d.sheetFamily !== undefined) {
+                if (d.sheetFamily === filters.family && !filters.groups) return true;
+                sheetTradeQuery = '';
+                sheetSet({ family: d.sheetFamily, groups: '', job: '', specialty: '' });
+            } else if (d.sheetJob !== undefined) {
+                sheetSet({ job: d.sheetJob, specialty: '' });
+            } else if (d.sheetSpecialty !== undefined) {
+                sheetSet({ specialty: d.sheetSpecialty });
+            } else if (d.sheetCrumb === 'family') {
+                sheetSet({ job: '', specialty: '' });
+            } else if (d.sheetCrumb === 'job') {
+                sheetSet({ specialty: '' });
+            } else if (d.sheetAction === 'clear') {
+                sheetTradeQuery = '';
+                clearTaxonomy(); filters.service = ''; filters.category = ''; $('explorerService').value = '';
+                sheetSet({});
+            } else if (d.sheetAction === 'all-groups') {
+                sheetSet({ groups: '', job: '', specialty: '' });
+            } else if (d.sheetAction === 'clear-service') {
+                filters.service = ''; $('explorerService').value = '';
+                sheetSet({});
+            } else return false;
+            return true;
+        }
+        // Panneau « Affiner » : feuille basse sur mobile, popover ancré à la barre sur ordinateur. Les résultats restent derrière ; un appui sur un métier
+        // ou une spécialité est l'action explicite qui change le filtre (rien n'est choisi automatiquement).
+        function renderRefine() {
+            const host = $('explorerRefine');
+            if (!host || !refineOpen) return;
+            const scope = familyScope();
+            if (!scope) { closeRefine({ restoreFocus: false }); return; }
+            const body = $('explorerRefineBody');
+            const scrollTop = body.scrollTop;
+            const focusedKey = body.contains(document.activeElement)
+                ? (document.activeElement.dataset.job !== undefined ? `[data-job="${document.activeElement.dataset.job}"]` : document.activeElement.dataset.specialty !== undefined ? `[data-specialty="${document.activeElement.dataset.specialty}"]` : '') : '';
+            const { counts, historicalOnly } = tradeCounts();
             const chip = (attrs, label, active, count) => `<button type="button" class="explorer-job-chip${active ? ' is-active' : ''}${!active && !count ? ' is-empty' : ''}" ${attrs} aria-pressed="${active ? 'true' : 'false'}"><span>${escape(label)}</span>${count ? `<span class="explorer-job-count">${count}</span>` : ''}</button>`;
             $('explorerRefineTitle').textContent = `Affiner · ${taxoName()}`;
             body.innerHTML = scope.groups.map(group => {
@@ -710,6 +856,8 @@
             lastResultCount = displayCount;
             syncRefineFooter();
             renderTaxoBar();
+            renderSheetTaxo();
+            syncSheetApply();
             const place = V2()?.placeLabel ? V2().placeLabel(filters, mode) : (mode === 'annonces' ? filters.area : [filters.commune, filters.territory].filter(Boolean).join(' · '));
             $('explorerSummary').textContent = `${displayCount} ${countLabel} · ${place || 'Tous les lieux'}`;
             $('explorerRanking').textContent = queryMatch && queryMatch.question
@@ -891,6 +1039,7 @@
             }
             const button = event.target.closest('button');
             if (!button) return;
+            if (onSheetTaxoClick(event)) return;
             if (button.classList.contains('lyann-family')) { chooseFamily(button.dataset.family); return; }
             if (button.dataset.job !== undefined) { chooseJob(button.dataset.job); return; }
             if (button.dataset.specialty !== undefined) { chooseSpecialty(button.dataset.specialty); return; }
@@ -1008,7 +1157,7 @@
             host.addEventListener('pointerup', end);
             host.addEventListener('pointercancel', end);
         })();
-        const openFilters = () => { syncControls(); $('explorerFilters').showModal(); };
+        const openFilters = () => { syncControls(); renderSheetTaxo(); syncSheetApply(); $('explorerFilters').showModal(); };
         $('explorerFiltersButton').addEventListener('click', openFilters);
         $('explorerFiltersIcon')?.addEventListener('click', openFilters);
         $('explorerFiltersClose').addEventListener('click', () => $('explorerFilters').close());
@@ -1048,6 +1197,15 @@
             document.body.classList.remove('explorer-map-category-sheet-open');
             render({ quiet: true });
         });
+        $('explorerFilterForm').addEventListener('input', event => {
+            if (event.target.id === 'sheetTradeSearch') { sheetTradeQuery = event.target.value; applySheetTradeFilter(); return; }
+            const search = event.target.closest('.explorer-drawer-search');
+            if (!search) return;
+            const wanted = V2().fold(search.value);
+            search.closest('.explorer-drawer-panel').querySelectorAll('.explorer-drawer-option').forEach(option => {
+                option.hidden = Boolean(wanted) && !V2().fold(option.textContent).includes(wanted) && !option.classList.contains('is-selected');
+            });
+        });
         $('explorerFilterForm').addEventListener('click', event => {
             const trigger = event.target.closest('.explorer-drawer-btn');
             const option = event.target.closest('.explorer-drawer-option');
@@ -1068,8 +1226,15 @@
             const select = $(drawer.dataset.drawer);
             select.value = option.dataset.value;
             select.dispatchEvent(new Event('change'));
-            if (drawer.dataset.drawer === 'explorerTerritory') paintDrawer('explorerCommune');
-            paintDrawer(drawer.dataset.drawer, false);
+            if (drawer.dataset.drawer === 'explorerTerritory' || drawer.dataset.drawer === 'explorerCommune') paintDrawer('explorerTerritory', false);
+            if (drawer.dataset.drawer === 'explorerTerritory' || drawer.dataset.drawer === 'explorerCommune') paintDrawer('explorerCommune', false);
+            else paintDrawer(drawer.dataset.drawer, false);
+            if (drawer.dataset.drawer === 'explorerTerritory' || drawer.dataset.drawer === 'explorerCommune') {
+                // Le lieu s'applique tout de suite, comme la catégorie : le bouton du bas ne fait que montrer la liste.
+                filters.territory = $('explorerTerritory').value.trim();
+                filters.commune = $('explorerCommune').value.trim();
+                render({ quiet: true, reframe: true });
+            }
         });
         $('explorerSavedArea').addEventListener('click', () => {
             if (!savedArea) return;

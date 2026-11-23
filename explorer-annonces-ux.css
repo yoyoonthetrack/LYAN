@@ -553,11 +553,20 @@ body.is-native-app .explorer-page[data-mode="annonces"] .explorer-family-grid {
     overflow-x: auto;
     padding-bottom: 2px;
 }
+/* iPhone : « Lyanner » et « Voir l'annonce » côte à côte (carte plus courte), chacun ≥ 44 px de haut et la moitié de la largeur. */
 body.is-native-app .explorer-page[data-mode="annonces"] .explorer-annonce-actions {
-    flex-direction: column;
+    flex-direction: row;
+    flex-wrap: nowrap;
+    gap: 8px;
 }
 body.is-native-app .explorer-page[data-mode="annonces"] .explorer-annonce-actions .btn {
-    width: 100%;
+    flex: 1 1 0;
+    width: auto;
+    min-width: 0;
+    min-height: 46px;
+    padding-left: 8px;
+    padding-right: 8px;
+    white-space: nowrap;
 }
 body.is-native-app.results-page main#explorer {
     padding-bottom: calc(var(--lyann-bottom-nav-total-height, 84px) + 24px);

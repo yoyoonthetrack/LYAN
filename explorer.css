@@ -523,3 +523,67 @@ body.keyboard-open #explorerFilters .explorer-sheet-actions {
 }
 .explorer-drawer-option.is-selected { background: var(--lyann-green-pastel, #E5F0E6); box-shadow: inset 4px 0 0 var(--lyann-green-primary, #246B49); font-weight: 800; }
 .explorer-native-select { display: none !important; }
+
+/* ── Feuille Filtres : Catégorie › Sous-catégorie › Compétence ─────────────────
+   Trois niveaux numérotés, une sélection toujours visible (fil d'Ariane), un seul choix par niveau. */
+.sheet-taxo { display: flex; flex-direction: column; gap: 16px; }
+.sheet-trail {
+    display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 2px 10px; padding: 10px 12px;
+    background: var(--lyann-sand, #EFE8D8); border: 1px solid var(--lyann-sand-deep, #E4DAC4); border-radius: 14px;
+}
+.sheet-trail-label { grid-column: 1 / -1; margin: 0; font-size: 0.7rem; font-weight: 800; letter-spacing: 0.05em; text-transform: uppercase; color: var(--lyann-text-secondary-aa, #56695E); }
+.sheet-crumbs { display: flex; flex-wrap: wrap; align-items: center; margin: 0; padding: 0; list-style: none; }
+.sheet-crumbs li + li::before { content: "›"; margin: 0 6px; font-weight: 800; color: var(--lyann-green-primary, #246B49); }
+.sheet-crumb { min-height: 32px; padding: 0; border: 0; background: none; font: inherit; font-size: 0.95rem; font-weight: 800; color: var(--lyann-text-primary, #163D2D); }
+button.sheet-crumb { text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+.sheet-clear, .sheet-link {
+    border: 0; background: none; font: inherit; font-weight: 800; color: var(--lyann-green-action, #176640); text-decoration: underline; text-underline-offset: 3px; cursor: pointer;
+}
+.sheet-clear { min-height: 44px; padding: 0 4px; }
+.sheet-link { padding: 0; }
+.sheet-level-title { display: flex; align-items: center; gap: 8px; margin: 0 0 8px; font-size: 0.98rem; font-weight: 800; color: var(--lyann-text-primary, #163D2D); }
+.sheet-level-title small { font-size: 0.72rem; font-weight: 700; color: var(--lyann-text-secondary-aa, #56695E); }
+.sheet-level-num { display: inline-grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; background: var(--lyann-green-primary, #246B49); color: var(--lyann-white, #fff); font-size: 0.78rem; font-weight: 800; }
+.sheet-families { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.sheet-family {
+    position: relative; display: flex; align-items: center; gap: 8px; min-height: 52px; padding: 8px 30px 8px 10px; text-align: left;
+    border: 1.5px solid var(--lyann-border, #C6D6CA); border-radius: 14px; background: var(--lyann-white, #fff); color: var(--lyann-text-primary, #163D2D);
+    font: inherit; font-size: 0.84rem; font-weight: 700; line-height: 1.2; cursor: pointer;
+}
+.sheet-family-icon { flex: 0 0 22px; width: 22px; height: 22px; fill: none; stroke: var(--lyann-green-primary, #246B49); stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.sheet-family-label { min-width: 0; overflow-wrap: anywhere; }
+.sheet-family.is-selected { background: var(--lyann-green-pastel, #E5F0E6); border-color: var(--lyann-green-primary, #246B49); font-weight: 800; }
+.sheet-family .sheet-row-check { position: absolute; top: 50%; right: 8px; margin-top: -9px; }
+.sheet-row-check { display: none; flex: 0 0 18px; width: 18px; height: 18px; fill: none; stroke: var(--lyann-green-primary, #246B49); stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; }
+.is-selected > .sheet-row-check { display: block; }
+.sheet-search {
+    width: 100%; min-height: 44px; margin: 0 0 8px; padding: 8px 14px; border: 1.5px solid var(--lyann-border-control, #6D9677); border-radius: 12px;
+    background: var(--lyann-white, #fff); color: var(--lyann-text-primary, #163D2D); font: inherit; font-size: 16px;
+}
+.sheet-trades {
+    max-height: 264px; overflow-y: auto; -webkit-overflow-scrolling: touch; overscroll-behavior: contain;
+    border: 1.5px solid var(--lyann-border-control, #6D9677); border-radius: 14px; background: var(--lyann-white, #fff);
+}
+.sheet-group-title {
+    position: sticky; top: 0; z-index: 1; margin: 0; padding: 7px 14px 6px; background: var(--lyann-sand, #EFE8D8);
+    font-size: 0.7rem; font-weight: 800; letter-spacing: 0.05em; text-transform: uppercase; color: var(--lyann-text-primary, #163D2D);
+}
+.sheet-row {
+    display: flex; align-items: center; gap: 10px; width: 100%; min-height: 46px; padding: 8px 14px; text-align: left;
+    border: 0; border-bottom: 1px solid var(--lyann-border-soft, #D4DDD2); background: var(--lyann-white, #fff);
+    color: var(--lyann-text-primary, #163D2D); font: inherit; font-size: 0.95rem; font-weight: 600; cursor: pointer;
+}
+.sheet-row[hidden], .sheet-group[hidden] { display: none; }
+.sheet-row-label { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; }
+.sheet-row-count { flex: 0 0 auto; min-width: 24px; padding: 1px 8px; border-radius: 999px; background: var(--lyann-sand, #EFE8D8); font-size: 0.74rem; font-weight: 800; text-align: center; }
+.sheet-row.is-empty { color: var(--lyann-text-secondary-aa, #56695E); font-weight: 500; }
+.sheet-row.is-selected { background: var(--lyann-green-pastel, #E5F0E6); box-shadow: inset 4px 0 0 var(--lyann-green-primary, #246B49); font-weight: 800; }
+.sheet-empty-search { margin: 0; padding: 14px; font-size: 0.88rem; color: var(--lyann-text-secondary-aa, #56695E); }
+.sheet-note { margin: 0 0 8px; font-size: 0.82rem; line-height: 1.35; color: var(--lyann-text-secondary-aa, #56695E); }
+.explorer-drawer-search {
+    position: sticky; top: 0; z-index: 2; display: block; width: 100%; min-height: 44px; padding: 8px 14px; border: 0; border-bottom: 1.5px solid var(--lyann-border-control, #6D9677);
+    background: var(--lyann-cream, #F7F3EB); color: var(--lyann-text-primary, #163D2D); font: inherit; font-size: 16px;
+}
+.sheet-family:focus-visible, .sheet-row:focus-visible, .sheet-crumb:focus-visible, .sheet-clear:focus-visible, .sheet-link:focus-visible, .sheet-search:focus-visible {
+    outline: 3px solid var(--lyann-green-action, #176640); outline-offset: 2px;
+}

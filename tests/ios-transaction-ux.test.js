@@ -35,7 +35,8 @@ test('a draft survives the login asked at publication', () => {
 test('on iPhone the annonce list keeps its photo header above the cards', () => {
     assert.match(css, /body\.is-native-app main#explorer\[data-mode="annonces"\] \.results-v3-header \{\s*display: block;/);
     assert.doesNotMatch(css, /results-v3-header \{\s*display: none !important;/);
-    assert.match(css, /explorer-annonce-actions \{\s*flex-direction: column;/);
+    assert.match(css, /body\.is-native-app \.explorer-page\[data-mode="annonces"\] \.explorer-annonce-actions \{\s*flex-direction: row;\s*flex-wrap: nowrap;/, 'the two card actions sit side by side on iPhone');
+    assert.match(css, /explorer-annonce-actions \.btn \{\s*flex: 1 1 0;\s*width: auto;\s*min-width: 0;\s*min-height: 46px;/, 'each action keeps a comfortable touch height');
     const ui = fs.readFileSync(path.join(root, 'explorer-ui.js'), 'utf8');
     const card = ui.slice(ui.indexOf('function requestCard'), ui.indexOf('function formatDisplayName'));
     assert.ok(card.indexOf('explorer-btn-lyanner') < card.indexOf('data-action="detail"'));

@@ -6,8 +6,8 @@ const shell = fs.readFileSync('app-shell.js', 'utf8');
 const main = page.slice(page.indexOf('<main id="discover"'), page.indexOf('</main>'));
 
 // Refonte UI/UX finale : Découvrir suit la maquette de référence. Ordre dans <main> : bandeau photo (titre, accroche, recherche),
-// deux parcours côte à côte, Explorer les services (quatre entrées illustrées puis dix domaines), À la une, annonces du moment, entrée carte.
-const order = ['class="discover-hero"', 'id="discoverSearchForm"', 'discover-action-post', 'id="discoverAllDomains"', 'id="discoverHighlights"', 'Les annonces du moment', 'discover-map-banner'];
+// deux parcours côte à côte, Explorer les services (quatre entrées illustrées puis dix domaines), À la une, carte promotionnelle (île fictive), annonces du moment.
+const order = ['class="discover-hero"', 'id="discoverSearchForm"', 'discover-action-post', 'id="discoverAllDomains"', 'id="discoverHighlights"', 'discover-map-promo', 'Les annonces du moment'];
 let last = -1;
 for (const marker of order) {
     const at = main.indexOf(marker);
@@ -25,8 +25,27 @@ assert.match(main, /mode=annonces" id="discoverOfferTalents"[\s\S]*<span>Propose
 assert.match(main, /À la une près de chez vous/);
 assert.match(main, /id="discoverHighlights"[^>]*hidden/, 'the editorial section stays hidden until real cards exist');
 assert.match(main, /id="discoverNeeds"/);
-assert.match(main, /discover-map-banner" href="results\.html\?mode=annonces&amp;view=map"/);
-assert.match(main, /class="discover-map-art"/, 'the map entry carries its small vector illustration');
+assert.match(main, /class="discover-map-promo" href="results\.html\?mode=annonces&amp;view=map"/, 'the whole promo card is one link to the existing map route');
+assert.match(main, /Découvrez les activités près de chez vous/);
+assert.match(main, /Repérez les besoins et les talents autour de vous, en un coup d’œil\./);
+assert.match(main, /discover-map-promo-cta[\s\S]*Explorer la carte/);
+assert.match(main, /<img class="discover-map-promo-art" src="assets\/discover\/map-island\.svg" alt="" width="640" height="480" loading="lazy"/, 'decorative art: empty alt, intrinsic size (no layout shift), lazy');
+assert.match(main, /aria-labelledby="discoverMapTitle" aria-describedby="discoverMapDesc"/);
+assert.doesNotMatch(main.slice(main.indexOf('discover-map-promo'), main.indexOf('Les annonces du moment')), /\d+\s*(annonces?|talents?|Lyanneurs?)\b/i, 'no fake counters in the promo card');
+
+// La carte promotionnelle n'utilise que les couleurs officielles des repères de la vraie carte.
+const pinStyles = require('../needs-map-pin-styles.js').STYLES;
+const officialBodies = new Set(Object.values(pinStyles).map((style) => style.to.toLowerCase()));
+const promo = main.slice(main.indexOf('<a class="discover-map-promo"'), main.indexOf('</a>', main.indexOf('<a class="discover-map-promo"')));
+const legendColors = [...promo.matchAll(/--dot:(#[0-9a-fA-F]{6})/g)].map((m) => m[1].toLowerCase());
+assert.equal(legendColors.length, 4, 'four legend keys');
+const islandSvg = fs.readFileSync('assets/discover/map-island.svg', 'utf8').toLowerCase();
+for (const color of legendColors) {
+    assert.ok(officialBodies.has(color), `legend colour ${color} is an official map pin colour`);
+    assert.ok(islandSvg.includes(color), `the island illustration carries the pin ${color}`);
+}
+assert.ok(fs.statSync('assets/discover/map-island.svg').size < 60 * 1024, 'the illustration stays light');
+assert.doesNotMatch(islandSvg, /<text|<image|<script|guadeloupe|martinique|r[eé]union/, 'no text, no embedded raster, no real place name in the illustration');
 assert.match(main, /id="discoverAdvice"[^>]*hidden/);
 assert.doesNotMatch(page, /Bientôt disponible/);
 assert.doesNotMatch(page, /nav-link-bokantaj/);
@@ -75,6 +94,10 @@ assert.match(v3, /\.discover-v3 \.discover-hero /);
 assert.match(v3, /\.discover-v3 \.discover-action-post/);
 assert.match(v3, /\.discover-v3 \.discover-services/);
 assert.match(v3, /\.discover-v3 \.discover-need-row/);
-assert.match(v3, /\.discover-v3 \.discover-map-banner/);
+assert.match(v3, /\.discover-v3 \.discover-map-promo \{/);
+assert.match(v3, /\.discover-v3 \.discover-map-promo:focus-visible/, 'the promo card has a visible focus state');
+assert.match(v3, /\.discover-v3 \.discover-map-promo:active/, 'touch feedback');
+assert.match(v3, /@media \(min-width: 640px\)[\s\S]*\.discover-map-promo \{ flex-direction: row/, 'horizontal composition from tablet up');
+assert.match(v3, /\.discover-grid-needs > :nth-child\(n \+ 4\)/, 'the mobile home shows three announcements only');
 
 console.log('discover page contract passed');

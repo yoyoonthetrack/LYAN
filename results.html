@@ -244,9 +244,9 @@
             <form method="dialog" id="explorerFilterForm">
                 <div class="explorer-sheet-heading"><div><h2 id="explorerFilterTitle">Filtrer</h2><p class="explorer-sheet-sub" id="explorerFilterSub">Choisissez ce que vous souhaitez voir.</p></div><button type="button" id="explorerFiltersClose" aria-label="Fermer les filtres">×</button></div>
                 <div class="explorer-sheet-body">
-                    <div class="explorer-field">
-                        <p class="explorer-field-label">Service / sous-catégorie</p>
-                        <div class="explorer-drawer" data-drawer="explorerService"></div>
+                    <div class="explorer-field explorer-field-taxo" id="explorerSheetTaxo">
+                        <p class="explorer-field-label">Type de service</p>
+                        <div id="explorerSheetTaxoBody" class="sheet-taxo"></div>
                     </div>
                     <select id="explorerService" class="explorer-native-select" hidden><option value="">Tous les services</option></select>
                     <label id="explorerAreaLabel" hidden>Commune ou territoire<input id="explorerArea" type="text" placeholder="Ex. Le Gosier, Guadeloupe" autocomplete="address-level2"></label>
