@@ -117,12 +117,12 @@
             // (largeur plafonnée, « … » si elle est longue : elle n'élargit jamais la carte). Titre, description et infos pratiques
             // occupent ensuite toute la largeur de la carte, sans retrait dû à la photo.
             return `<article class="explorer-card explorer-annonce explorer-annonce-compact" data-request-id="${escape(r.id)}">
-                <div class="explorer-annonce-top">
+                <div class="explorer-annonce-top${taxonomy && taxonomy.length > 24 ? ' has-long-label' : ''}">
                     <div class="explorer-person explorer-person-zone explorer-annonce-author">${profileZoneTrigger(r.requester_id || r.profiles?.id, authorName)}
                         <span class="explorer-annonce-media">${annonceMedia(r)}</span>
                         <span class="explorer-annonce-identity">
-                            <span class="explorer-person-name">${escape(authorName)}${own ? ' · Votre annonce' : ''}</span>
-                            <span class="explorer-annonce-byline">${age ? `<span class="explorer-annonce-age">${escape(age)}</span>` : ''}${badge ? `<span class="explorer-person-badge"><i class="ph-fill ph-seal-check" aria-hidden="true"></i>${escape(badge)}</span>` : ''}${rating ? `<span class="explorer-person-rating"><i class="ph-fill ph-star" aria-hidden="true"></i><span class="sr-only">Note : </span>${escape(rating)}</span>` : ''}</span>
+                            <span class="explorer-person-name">${escape(authorName)}</span>
+                            <span class="explorer-annonce-byline">${own ? '<span class="explorer-annonce-own">Votre annonce</span>' : ''}${age ? `<span class="explorer-annonce-age">${escape(age)}</span>` : ''}${badge ? `<span class="explorer-person-badge"><i class="ph-fill ph-seal-check" aria-hidden="true"></i>${escape(badge)}</span>` : ''}${rating ? `<span class="explorer-person-rating"><i class="ph-fill ph-star" aria-hidden="true"></i><span class="sr-only">Note : </span>${escape(rating)}</span>` : ''}</span>
                         </span>
                     </div>
                     <div class="explorer-annonce-labels">

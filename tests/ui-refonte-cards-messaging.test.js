@@ -26,9 +26,20 @@ test('annonce card: no photo column, identity row on top, title and description 
     assert.match(rule(cardCss, '.explorer-annonce-labels'), /max-width:\s*40%/);
 });
 
-test('annonce card: category badge is truncated with an ellipsis, never overflows', () => {
-    assert.match(cardCss, /text-overflow:\s*ellipsis/);
+test('annonce card header: neither the author name nor the category is cut with a bare ellipsis', () => {
+    const name = rule(cardCss, '.explorer-annonce-identity .explorer-person-name');
+    assert.match(name, /white-space:\s*normal/);
+    assert.doesNotMatch(name, /white-space:\s*nowrap|-webkit-line-clamp|text-overflow:\s*ellipsis/);
+    const tag = rule(cardCss, '.explorer-annonce-compact .explorer-annonce-taxonomy');
+    assert.match(tag, /white-space:\s*normal/);
+    assert.doesNotMatch(tag, /white-space:\s*nowrap|text-overflow:\s*ellipsis/);
     assert.match(cardCss, /minmax\(0,\s*1fr\)\s*auto/);
+    const ui = require('node:fs').readFileSync(require('node:path').join(__dirname, '..', 'explorer-ui.js'), 'utf8');
+    assert.doesNotMatch(ui, /escape\(authorName\)\}\$\{own \? ' · Votre annonce'/, 'le suffixe « Votre annonce » ne s\'ajoute plus au nom');
+    assert.match(ui, /explorer-annonce-own">Votre annonce/);
+    assert.match(ui, /has-long-label/, 'une catégorie longue prend sa propre ligne');
+    assert.match(cardCss, /\.explorer-annonce-top\.has-long-label[^{]*\{[^}]*flex-wrap:\s*wrap/);
+    assert.match(cardCss, /@media \(max-width: 360px\)[\s\S]*flex-wrap:\s*wrap/);
 });
 
 test('filter sheet: groups, fields and selections are told apart without white on white', () => {

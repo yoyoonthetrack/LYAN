@@ -213,6 +213,25 @@
     font-size: 0.9rem;
     font-weight: 800;
     line-height: 1.2;
+    /* Le nom n'est jamais coupé par « … » : il passe à la ligne. */
+    overflow: visible;
+    white-space: normal;
+    text-overflow: clip;
+    overflow-wrap: anywhere;
+}
+
+.explorer-page[data-mode="annonces"] .explorer-annonce-own {
+    flex: 0 1 auto;
+    min-width: 0;
+    max-width: 100%;
+    padding: 1px 8px;
+    border-radius: 999px;
+    background: var(--lyann-green-pastel, #e7f3ea);
+    color: var(--lyann-green-primary, #1b5e3f);
+    font-size: 0.7rem;
+    font-weight: 800;
+    line-height: 1.4;
+    overflow-wrap: anywhere;
 }
 
 .explorer-page[data-mode="annonces"] .explorer-annonce-byline {
@@ -231,7 +250,7 @@
     font-size: 0.74rem;
 }
 
-/* Catégorie : pastille à droite, jamais plus de 40 % de la ligne ; trop longue, elle se termine par « … ». */
+/* Catégorie : pastille à droite, jamais plus de 40 % de la ligne ; une catégorie courte passe à la ligne dans sa pastille, une catégorie longue (plus de 24 caractères) prend sa propre ligne sous l'auteur. Rien n'est coupé. */
 .explorer-page[data-mode="annonces"] .explorer-annonce-compact .explorer-annonce-labels {
     flex: 0 1 auto;
     min-width: 0;
@@ -245,11 +264,36 @@
     min-width: 0;
     max-width: 100%;
     padding: 4px 10px;
+    border-radius: 14px;
     font-size: 0.74rem;
     line-height: 1.25;
-    overflow: hidden;
-    white-space: nowrap;
-    text-overflow: ellipsis;
+    text-align: center;
+    overflow: visible;
+    white-space: normal;
+    text-overflow: clip;
+    overflow-wrap: anywhere;
+}
+
+/* Catégorie longue (plus de 24 caractères) ou très petit écran : la catégorie prend sa propre ligne sous l'auteur, au lieu de lui prendre la place. */
+.explorer-page[data-mode="annonces"] .explorer-annonce-top.has-long-label { flex-wrap: wrap; row-gap: 8px; }
+.explorer-page[data-mode="annonces"] .explorer-annonce-compact .explorer-annonce-top.has-long-label .explorer-annonce-author { order: 1; }
+.explorer-page[data-mode="annonces"] .explorer-annonce-compact .explorer-annonce-top.has-long-label > .btn-fav-toggle,
+.explorer-page[data-mode="annonces"] .explorer-annonce-compact .explorer-annonce-top.has-long-label > .lyann-favorite-btn { order: 2; }
+.explorer-page[data-mode="annonces"] .explorer-annonce-compact .explorer-annonce-top.has-long-label .explorer-annonce-labels { order: 3; flex: 1 1 100%; max-width: 100%; }
+.explorer-page[data-mode="annonces"] .explorer-annonce-compact .explorer-annonce-top.has-long-label .explorer-annonce-taxonomy { text-align: left; }
+@media (max-width: 360px) {
+    .explorer-page[data-mode="annonces"] .explorer-annonce-top { flex-wrap: wrap; row-gap: 8px; }
+    .explorer-page[data-mode="annonces"] .explorer-annonce-compact .explorer-annonce-author { order: 1; flex: 1 1 0; }
+    .explorer-page[data-mode="annonces"] .explorer-annonce-compact .explorer-annonce-top > .btn-fav-toggle,
+    .explorer-page[data-mode="annonces"] .explorer-annonce-compact .explorer-annonce-top > .lyann-favorite-btn { order: 2; }
+    .explorer-page[data-mode="annonces"] .explorer-annonce-compact .explorer-annonce-labels { order: 3; flex: 1 1 100%; max-width: 100%; }
+    .explorer-page[data-mode="annonces"] .explorer-annonce-compact .explorer-annonce-taxonomy { text-align: left; }
+}
+
+.explorer-page[data-mode="annonces"] .explorer-annonce-compact .explorer-annonce-top > .btn-fav-toggle,
+    .explorer-page[data-mode="annonces"] .explorer-annonce-compact .explorer-annonce-top > .lyann-favorite-btn { order: 2; }
+    .explorer-page[data-mode="annonces"] .explorer-annonce-compact .explorer-annonce-labels { order: 3; flex: 1 1 100%; max-width: 100%; }
+    .explorer-page[data-mode="annonces"] .explorer-annonce-compact .explorer-annonce-taxonomy { text-align: left; }
 }
 
 .explorer-page[data-mode="annonces"] .explorer-annonce-compact .explorer-annonce-top > .btn-fav-toggle,
