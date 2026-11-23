@@ -7535,7 +7535,7 @@ input:checked + .slider:before {
     right: 0;
     bottom: 0;
     z-index: 600;
-    background: #fff;
+    background: var(--lyann-cream, #F7F3EB);
     color: var(--primary-dark);
     flex-direction: column;
     justify-content: flex-start;
@@ -7545,7 +7545,8 @@ input:checked + .slider:before {
     align-items: center;
     gap: 10px;
     padding: 12px 16px;
-    border-bottom: 1px solid var(--border);
+    background: var(--lyann-white, #fff);
+    border-bottom: 1.5px solid var(--lyann-border, #C6D6CA);
 }
 .chat-mission-picker-back {
     min-width: 44px;
@@ -7574,7 +7575,8 @@ input:checked + .slider:before {
 .chat-mission-picker-search {
     width: 100%;
     min-height: 44px;
-    border: 1px solid var(--border);
+    border: 1.5px solid var(--lyann-border-control, #6D9677);
+    background: var(--lyann-white, #fff);
     border-radius: 14px;
     padding: 10px 14px;
     font-size: 16px;
@@ -7590,18 +7592,18 @@ input:checked + .slider:before {
     flex: 0 0 auto;
     min-height: 36px;
     border-radius: 999px;
-    border: 1px solid var(--border);
-    background: #fff;
+    border: 1px solid var(--lyann-border-soft, #D4DDD2);
+    background: var(--lyann-sand, #EFE8D8);
     padding: 6px 12px;
     font-size: 0.78rem;
     font-weight: 700;
-    color: var(--text-muted);
+    color: var(--lyann-text-secondary-aa, #56695E);
     cursor: pointer;
 }
 .chat-mission-filter.is-active {
-    background: var(--bg-warm);
-    color: var(--primary-dark);
-    border-color: var(--primary);
+    background: var(--lyann-green-primary, #246B49);
+    color: #fff;
+    border-color: var(--lyann-green-primary, #246B49);
 }
 .chat-mission-picker-list {
     flex: 1 1 auto;
@@ -7615,13 +7617,14 @@ input:checked + .slider:before {
     flex-direction: column;
     gap: 2px;
     text-align: left;
-    border: 1px solid var(--border);
-    background: #fff;
+    border: 1.5px solid var(--lyann-border, #C6D6CA);
+    background: var(--lyann-white, #fff);
     border-radius: 16px;
-    padding: 12px 14px;
-    margin-bottom: 8px;
+    padding: 12px 14px 12px 18px;
+    margin-bottom: 10px;
     min-height: 64px;
     cursor: pointer;
+    box-shadow: inset 5px 0 0 var(--lyann-green-primary, #246B49), 0 1px 3px rgba(22, 61, 45, 0.08);
 }
 .chat-mission-pick-title {
     font-weight: 800;
@@ -7633,9 +7636,14 @@ input:checked + .slider:before {
     color: var(--text-muted);
 }
 .chat-mission-pick-status {
-    font-size: 0.8rem;
+    align-self: flex-start;
+    margin: 4px 0 2px;
+    padding: 2px 10px;
+    border-radius: 999px;
+    background: var(--lyann-green-pastel, #E5F0E6);
+    font-size: 0.78rem;
     font-weight: 700;
-    color: var(--primary-dark);
+    color: var(--lyann-text-primary, #163D2D);
 }
 .chat-mission-empty {
     padding: 28px 12px;
@@ -8052,6 +8060,18 @@ input:checked + .slider:before {
 @media (max-width: 430px) {
     #chatModal .chat-header-info strong {
         font-size: 0.92rem;
+    }
+    /* Le bouton « Missions » reste compact : le prénom du contact garde sa place. */
+    .chat-missions-together {
+        height: 36px;
+        min-height: 36px;
+        padding: 0 10px;
+        gap: 4px;
+        font-size: 0.82rem;
+    }
+    .chat-header-name-row {
+        min-width: 4.75rem;
+        flex-shrink: 0;
     }
 }
 @media (max-width: 380px) {
@@ -20875,7 +20895,7 @@ body.keyboard-open.is-native-app.lyann-messaging-open.chat-list-open:not(.chat-c
 #chatModal .chat-search-wrapper { margin: 12px 16px 8px; position: relative; z-index: 1; }
 #chatModal .chat-search-wrapper .chat-search-input {
     background: #fff !important;
-    border: 0 !important;
+    border: 1.5px solid var(--lyann-border-control, #6D9677) !important;
     border-radius: 999px !important;
     min-height: 48px;
     box-shadow: 0 1px 0 rgba(36, 56, 43, 0.04);
@@ -20895,8 +20915,8 @@ body.keyboard-open.is-native-app.lyann-messaging-open.chat-list-open:not(.chat-c
     display: inline-flex;
     align-items: center;
     gap: 5px;
-    border: 0;
-    background: #fff;
+    border: 1px solid var(--lyann-border-soft, #D4DDD2);
+    background: var(--lyann-sand, #EFE8D8);
     color: #24352b;
     border-radius: 999px;
     min-height: 32px;
@@ -20907,7 +20927,7 @@ body.keyboard-open.is-native-app.lyann-messaging-open.chat-list-open:not(.chat-c
     cursor: pointer;
 }
 #chatModal .lyann-inbox-pill i { font-size: 0.95rem; opacity: 0.8; }
-#chatModal .lyann-inbox-pill.is-active { background: #3f7d52; color: #fff; }
+#chatModal .lyann-inbox-pill.is-active { background: #3f7d52; border-color: #3f7d52; color: #fff; }
 #chatModal .lyann-inbox-pill.is-active i { opacity: 1; }
 /* Inbox list must be the scrollport: flex child + min-height:0, or iOS clips
    content under overflow:hidden ancestors with no nested scroll. */
@@ -21696,10 +21716,14 @@ body.chat-conversation-open.lyann-messaging-open #chatModal .chat-header-bar {
 body.chat-conversation-open.lyann-messaging-open #chatModal .chat-header-dropdown.active {
     z-index: 5000 !important;
 }
-body.chat-conversation-open #chatModal .chat-main-area,
-body.chat-conversation-open #chatModal .chat-messages-scroll {
+body.chat-conversation-open #chatModal .chat-main-area {
     background: #F1F8F3 !important;
     background-color: #F1F8F3 !important;
+}
+/* Fil de discussion : fond légèrement plus profond que l'en-tête pour que bulles et cartes ressortent. */
+body.chat-conversation-open #chatModal .chat-messages-scroll {
+    background: var(--lyann-thread-bg, #E8EFE3) !important;
+    background-color: var(--lyann-thread-bg, #E8EFE3) !important;
 }
 /* iOS WKWebView: nested overflow-y scroll breaks when an ancestor keeps a transform
    (even translateX(0)). Keep the off-screen slide transform; clear it when active. */
@@ -21752,7 +21776,7 @@ body.lyann-messaging-open.chat-list-open:not(.chat-conversation-open) #chatModal
 body.chat-conversation-open #chatModal .chat-msg-bubble.received {
     background: #ffffff !important;
     color: #17231c !important;
-    border: 0 !important;
+    border: 1px solid var(--lyann-border-soft, #D4DDD2) !important;
 }
 body.chat-conversation-open #chatModal .chat-msg-bubble.sent {
     background: #3f7d52 !important;
@@ -22705,4 +22729,90 @@ html body.is-native-app.has-member-nav:has(.lyann-notif-backdrop.active) .mobile
 html body.is-native-app.has-member-nav:has(.sheet-backdrop.active) .mobile-bottom-nav,
 html body.is-native-app.has-member-nav:has(.mobile-bottom-sheet.active) .mobile-bottom-nav {
     visibility: hidden !important;
+}
+
+/* ── Messagerie : lecture des dossiers de mission (refonte UI/UX) ──────────
+   Chaque type de bloc a sa propre teinte : message (bulle), devis (miel),
+   mission (carte blanche + barre verte), jalon (pastille d'état), événement
+   (sable), information système (gris chaud). Affichage uniquement. */
+.chat-timeline-card {
+    background: var(--lyann-white, #fff);
+    border: 1.5px solid var(--lyann-border, #C6D6CA);
+    box-shadow: 0 1px 3px rgba(22, 61, 45, 0.08);
+}
+.chat-timeline-card.chat-active-dossier {
+    padding: 14px 16px 14px 20px;
+    border-color: var(--lyann-border-control, #6D9677);
+    box-shadow: inset 5px 0 0 var(--lyann-green-primary, #246B49), 0 2px 8px rgba(22, 61, 45, 0.1);
+}
+.chat-active-dossier .chat-timeline-title {
+    color: var(--lyann-text-primary, #163D2D);
+    font-size: 1.02rem;
+    font-weight: 800;
+}
+.chat-active-dossier .chat-timeline-amount {
+    margin: 2px 0 6px;
+    color: var(--lyann-text-primary, #163D2D);
+    font-size: 1.3rem;
+    font-weight: 800;
+}
+.chat-dossier-milestone {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 4px 10px;
+    margin: 8px 0 0;
+    padding: 8px 10px;
+    border: 1px solid var(--lyann-border-soft, #D4DDD2);
+    border-radius: 12px;
+    background: var(--lyann-green-tint, #EEF5EE);
+    color: var(--lyann-text-primary, #163D2D);
+    font-size: 0.86rem;
+    line-height: 1.3;
+}
+.chat-dossier-milestone-title { grid-column: 1; min-width: 0; font-weight: 700; overflow-wrap: anywhere; }
+.chat-dossier-milestone-amount { grid-column: 2; font-weight: 800; text-align: right; white-space: nowrap; }
+.chat-dossier-milestone-state {
+    grid-column: 1 / -1;
+    justify-self: start;
+    padding: 2px 9px;
+    border-radius: 999px;
+    background: var(--lyann-sand, #EFE8D8);
+    color: var(--lyann-text-primary, #163D2D);
+    font-size: 0.74rem;
+    font-weight: 700;
+}
+.chat-dossier-milestone[data-milestone-status="FUNDED"] .chat-dossier-milestone-state,
+.chat-dossier-milestone[data-milestone-status="IN_PROGRESS"] .chat-dossier-milestone-state {
+    background: var(--lyann-honey-pastel, #F9E9BC);
+}
+.chat-dossier-milestone[data-milestone-status="RELEASED"] .chat-dossier-milestone-state,
+.chat-dossier-milestone[data-milestone-status="PAID"] .chat-dossier-milestone-state,
+.chat-dossier-milestone[data-milestone-status="VALIDATED"] .chat-dossier-milestone-state {
+    background: var(--lyann-green-pastel, #E5F0E6);
+}
+.chat-dossier-milestone[data-milestone-status="DISPUTED"] .chat-dossier-milestone-state {
+    background: #F7DDD8;
+    color: #7A1F14;
+}
+.chat-timeline-card.chat-dossier-event {
+    background: var(--lyann-sand, #EFE8D8);
+    border: 1px solid var(--lyann-sand-deep, #E4DAC4);
+    box-shadow: inset 4px 0 0 var(--lyann-honey-icon, #A87B00);
+}
+.chat-notice-compact {
+    background: var(--lyann-warm-grey, #ECE9E2);
+    border-color: transparent;
+    box-shadow: none;
+}
+.devis-card-bubble,
+.chat-msg-card {
+    border: 1.5px solid var(--lyann-honey, #EBC568);
+    background: var(--lyann-white, #fff);
+    box-shadow: inset 4px 0 0 var(--lyann-honey-icon, #A87B00), 0 1px 3px rgba(22, 61, 45, 0.08);
+}
+.chat-active-dossier .chat-todo-action.btn-primary {
+    /* Le dégradé vert→or global donne du blanc sur or (contraste insuffisant) : ici, vert plein. */
+    background: linear-gradient(135deg, var(--lyann-green-cta-start, #1F6B49), var(--lyann-green-cta-end, #14503A)) !important;
+    color: #fff !important;
 }

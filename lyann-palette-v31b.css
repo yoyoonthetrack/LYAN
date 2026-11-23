@@ -69,4 +69,5 @@
     --lyann-warm-grey: #ECE9E2;
     --lyann-green-tint: #EEF5EE;
     --lyann-border-soft: #D4DDD2;
+    --lyann-thread-bg: #E8EFE3; /* fil de discussion : un cran plus profond que l'en-tête (#F1F8F3), bulles blanches dessus */
 }

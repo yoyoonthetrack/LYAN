@@ -6540,8 +6540,20 @@ function paintActiveDossierCard() {
         const paymentRow = (quote.payments || []).find((row) => row && String(row.milestone_id) === String(milestone.id) && ['SUCCEEDED', 'FAILED', 'CREATED', 'PROCESSING'].includes(String(row.payment_status || '').toUpperCase()));
         const payState = paymentRow && String(paymentRow.payment_status).toUpperCase() === 'SUCCEEDED'
             ? 'paiement sécurisé'
-            : (paymentRow && String(paymentRow.payment_status).toUpperCase() === 'FAILED' ? 'paiement refusé' : String(milestone.status || '').toLowerCase());
-        line.textContent = (milestone.title || 'Jalon') + ' · ' + (milestone.amount != null ? milestone.amount + ' € · ' : '') + payState;
+            : (paymentRow && String(paymentRow.payment_status).toUpperCase() === 'FAILED' ? 'paiement refusé' : milestoneStatusLabel(milestone.status));
+        // Affichage seulement (aucune règle de paiement) : titre, montant et état lisibles, en trois blocs distincts.
+        line.className = 'chat-timeline-meta chat-dossier-milestone';
+        line.dataset.milestoneStatus = String(milestone.status || '').toUpperCase();
+        const lineTitle = document.createElement('span');
+        lineTitle.className = 'chat-dossier-milestone-title';
+        lineTitle.textContent = milestone.title || 'Jalon';
+        const lineAmount = document.createElement('span');
+        lineAmount.className = 'chat-dossier-milestone-amount';
+        lineAmount.textContent = milestone.amount != null ? milestone.amount + ' €' : '';
+        const lineState = document.createElement('span');
+        lineState.className = 'chat-dossier-milestone-state';
+        lineState.textContent = payState;
+        line.append(lineTitle, lineAmount, lineState);
         body.appendChild(line);
     });
     if (view && view.context) {
