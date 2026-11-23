@@ -22885,3 +22885,13 @@ html body.is-native-app.has-member-nav:has(.mobile-bottom-sheet.active) .mobile-
 }
 .chat-send-btn-mobile.btn-primary:focus-visible { outline: 3px solid var(--lyann-green-action, #176640); outline-offset: 2px; }
 .chat-active-dossier .chat-todo-action.chat-todo-action-has-hint { flex-direction: column; align-items: center; gap: 2px; text-align: center; }
+
+.chat-dossier-money-row.is-strong dt, .chat-dossier-money-row.is-strong dd { color: var(--lyann-text-primary, #163D2D); font-weight: 800; }
+.chat-dossier-cancelled { margin-top: 8px; padding-top: 8px; border-top: 1px dashed var(--lyann-border-soft, #D4DDD2); }
+.chat-dossier-cancelled > summary { cursor: pointer; font-size: 0.82rem; font-weight: 700; line-height: 1.3; color: var(--lyann-text-secondary-aa, #56695E); min-height: 32px; display: flex; align-items: center; }
+.chat-dossier-cancelled-line { display: flex; flex-direction: column; gap: 2px; margin: 6px 0 0; padding: 8px 10px; border-radius: 10px; background: var(--lyann-warm-grey, #ECE9E2); font-size: 0.82rem; line-height: 1.3; color: var(--lyann-text-primary, #163D2D); }
+.chat-dossier-cancelled-line span { color: var(--lyann-text-secondary-aa, #56695E); }
+.chat-dossier-cancelled > summary { list-style: none; }
+.chat-dossier-cancelled > summary::-webkit-details-marker { display: none; }
+.chat-dossier-cancelled > summary::before { content: '▸'; display: inline-block; margin-right: 6px; transition: transform 0.15s ease; }
+.chat-dossier-cancelled[open] > summary::before { transform: rotate(90deg); }

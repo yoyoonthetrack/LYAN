@@ -3795,6 +3795,11 @@ function applyServerCheckoutAmounts(amounts) {
     if (base && amounts.service_amount_cents != null) base.textContent = euros(amounts.service_amount_cents);
     if (fee && amounts.customer_fee_cents != null) fee.textContent = euros(amounts.customer_fee_cents);
     if (total && amounts.customer_total_cents != null) total.textContent = euros(amounts.customer_total_cents);
+    const confirmButton = document.getElementById('btnConfirmCheckoutPay');
+    if (confirmButton && Number.isInteger(Number(amounts.customer_total_cents)) && Number(amounts.customer_total_cents) > 0) {
+        // Total confirmé par le serveur avant la validation : le bouton le répète.
+        confirmButton.textContent = 'Payer & Bloquer ' + dossierEuros(Number(amounts.customer_total_cents));
+    }
     const service = Number(amounts.service_amount_cents);
     const customerFee = Number(amounts.customer_fee_cents);
     const rawFee = Number.isFinite(service) ? Math.floor((service * 3 + 50) / 100) : null;
@@ -6488,19 +6493,21 @@ function liveMilestoneById(quote, id) {
 }
 
 function dossierEuros(cents) {
-    return (Number(cents) / 100).toLocaleString('fr-FR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + ' €';
+    return (Number(cents) / 100).toLocaleString('fr-FR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + '\u00a0€';
 }
 
-/** Récapitulatif d'un dossier : trois montants distincts (prestation, frais de protection, total à payer) puis ce qui est déjà
- *  sécurisé, libéré et restant à financer (montants de prestation, par état de jalon). Aucun calcul de règle : lecture des fonctions existantes. */
+/** Récapitulatif d'un dossier (affichage seulement) : montants du dossier actif (prestation, frais de protection, total à payer),
+ *  avancement (sécurisé, libéré, remboursé, reste à financer) et historique des jalons annulés. Rien n'est retiré de l'historique :
+ *  un jalon annulé qui a été payé garde son paiement et son remboursement visibles. Les frais viennent des fonctions existantes. */
 function buildDossierMoney(quote, liveMilestones, policy) {
+    const breakdown = policy && typeof policy.dossierBreakdown === 'function' ? policy.dossierBreakdown(quote) : null;
     const forecast = policy && typeof policy.forecastQuoteCharges === 'function' ? policy.forecastQuoteCharges(liveMilestones) : null;
-    if (!forecast || !forecast.customerTotalCents) return null;
+    const hasActive = !!(forecast && forecast.customerTotalCents);
+    const hasCancelled = !!(breakdown && breakdown.cancelled.length);
+    if (!hasActive && !hasCancelled) return null;
     const section = document.createElement('section');
     section.className = 'chat-dossier-money';
     section.setAttribute('aria-label', 'Récapitulatif financier');
-    const rows = document.createElement('dl');
-    rows.className = 'chat-dossier-money-rows';
     const addRow = (target, label, value, className) => {
         const row = document.createElement('div');
         row.className = 'chat-dossier-money-row' + (className ? ' ' + className : '');
@@ -6511,33 +6518,70 @@ function buildDossierMoney(quote, liveMilestones, policy) {
         row.append(dt, dd);
         target.appendChild(row);
     };
-    addRow(rows, 'Prestation', dossierEuros(forecast.serviceCents));
-    addRow(rows, 'Frais de protection', dossierEuros(forecast.customerFeeCents));
-    addRow(rows, 'Total à payer', dossierEuros(forecast.customerTotalCents), 'is-total');
-    section.appendChild(rows);
-    if (liveMilestones.length > 1) {
-        const note = document.createElement('p');
-        note.className = 'chat-dossier-money-note';
-        note.textContent = 'Le total est réglé jalon par jalon : chaque paiement ne couvre que son jalon.';
-        section.appendChild(note);
+    if (hasActive) {
+        const rows = document.createElement('dl');
+        rows.className = 'chat-dossier-money-rows';
+        addRow(rows, 'Prestation', dossierEuros(forecast.serviceCents));
+        addRow(rows, 'Frais de protection', dossierEuros(forecast.customerFeeCents));
+        addRow(rows, 'Total à payer', dossierEuros(forecast.customerTotalCents), 'is-total');
+        section.appendChild(rows);
+        if (liveMilestones.length > 1) {
+            const note = document.createElement('p');
+            note.className = 'chat-dossier-money-note';
+            note.textContent = 'Le total est réglé jalon par jalon : chaque paiement ne couvre que son jalon.';
+            section.appendChild(note);
+        }
     }
-    const sums = { secured: 0, released: 0, remaining: 0 };
-    liveMilestones.forEach((milestone) => {
-        const cents = Math.round(Number(milestone.amount) * 100);
-        if (!Number.isFinite(cents) || cents <= 0) return;
-        const status = String(milestone.status || '').toUpperCase();
-        const paid = (quote.payments || []).some((row) => row && String(row.milestone_id) === String(milestone.id) && String(row.payment_status || '').toUpperCase() === 'SUCCEEDED');
-        if (status === 'RELEASED' || status === 'PAID') sums.released += cents;
-        else if (['FUNDED', 'IN_PROGRESS', 'COMPLETED', 'VALIDATED', 'DISPUTED'].includes(status) || paid) sums.secured += cents;
-        else sums.remaining += cents;
-    });
-    if (sums.secured || sums.released) {
+    if (breakdown) {
+        const refunded = breakdown.refunded;
         const progress = document.createElement('dl');
         progress.className = 'chat-dossier-money-rows chat-dossier-money-progress';
-        if (sums.secured) addRow(progress, 'Déjà sécurisé (prestation)', dossierEuros(sums.secured));
-        if (sums.released) addRow(progress, 'Déjà libéré au Lyanneur (prestation)', dossierEuros(sums.released));
-        addRow(progress, 'Reste à financer (prestation)', dossierEuros(sums.remaining));
-        section.appendChild(progress);
+        let shown = 0;
+        if (breakdown.secured.serviceCents) { addRow(progress, 'Déjà sécurisé (prestation)', dossierEuros(breakdown.secured.serviceCents)); shown += 1; }
+        if (breakdown.released.serviceCents) { addRow(progress, 'Déjà libéré au Lyanneur (prestation)', dossierEuros(breakdown.released.serviceCents)); shown += 1; }
+        if (refunded.count && refunded.totalCents) {
+            addRow(progress, 'Déjà remboursé', dossierEuros(refunded.totalCents)); shown += 1;
+        }
+        if (refunded.unknownCount) { addRow(progress, 'Remboursement enregistré', 'montant à confirmer'); shown += 1; }
+        if (shown && breakdown.remaining.count) {
+            addRow(progress, 'Reste à financer (prestation)', dossierEuros(breakdown.remaining.serviceCents));
+            addRow(progress, 'Reste à payer, frais inclus', dossierEuros(breakdown.remaining.totalCents), 'is-strong');
+        } else if (shown) {
+            addRow(progress, 'Reste à financer', dossierEuros(0));
+        }
+        if (shown) section.appendChild(progress);
+        if (hasCancelled) {
+            const details = document.createElement('details');
+            details.className = 'chat-dossier-cancelled';
+            const summary = document.createElement('summary');
+            summary.textContent = 'Jalons annulés (' + breakdown.cancelled.length + ') · historique conservé';
+            details.appendChild(summary);
+            breakdown.cancelled.forEach((line) => {
+                const item = document.createElement('p');
+                item.className = 'chat-dossier-cancelled-line';
+                const title = document.createElement('strong');
+                title.textContent = line.title + (line.amount != null ? ' · ' + line.amount + ' €' : '');
+                const state = document.createElement('span');
+                if (!line.paid) {
+                    state.textContent = 'Annulé avant tout paiement : aucun montant n’a été payé.';
+                } else {
+                    const paid = line.paidTotalCents != null ? 'Payé ' + dossierEuros(line.paidTotalCents) : 'Paiement effectué';
+                    let refund;
+                    if (line.refundedTotalCents != null && line.refundedTotalCents > 0) {
+                        const kept = line.feeCents != null && line.refundedFeeCents != null ? line.feeCents - line.refundedFeeCents : 0;
+                        refund = 'remboursé ' + dossierEuros(line.refundedTotalCents) + (kept > 0 ? ' (frais de protection de ' + dossierEuros(kept) + ' conservés)' : '');
+                    } else if (line.refundRecorded) {
+                        refund = 'remboursement enregistré, montant à confirmer';
+                    } else {
+                        refund = 'remboursement non encore confirmé (traité par l’assistance LYANN)';
+                    }
+                    state.textContent = 'Annulé · ' + paid + ' · ' + refund + '.';
+                }
+                item.append(title, state);
+                details.appendChild(item);
+            });
+            section.appendChild(details);
+        }
     }
     return section;
 }
@@ -6593,9 +6637,12 @@ function paintActiveDossierCard() {
         const line = document.createElement('p');
         line.className = 'chat-timeline-meta';
         const paymentRow = (quote.payments || []).find((row) => row && String(row.milestone_id) === String(milestone.id) && ['SUCCEEDED', 'FAILED', 'CREATED', 'PROCESSING'].includes(String(row.payment_status || '').toUpperCase()));
-        const payState = paymentRow && String(paymentRow.payment_status).toUpperCase() === 'SUCCEEDED'
-            ? 'paiement sécurisé'
-            : (paymentRow && String(paymentRow.payment_status).toUpperCase() === 'FAILED' ? 'paiement refusé' : milestoneStatusLabel(milestone.status));
+        const paymentOk = paymentRow && String(paymentRow.payment_status).toUpperCase() === 'SUCCEEDED';
+        const mStatus = String(milestone.status || '').toUpperCase();
+        // « Paiement sécurisé » seulement tant que le jalon n'a pas avancé ; ensuite l'état réel du jalon (en cours, validé, libéré…).
+        const payState = paymentOk && (!mStatus || mStatus === 'PENDING' || mStatus === 'FUNDED')
+            ? 'Paiement sécurisé'
+            : (paymentRow && String(paymentRow.payment_status).toUpperCase() === 'FAILED' ? 'Paiement refusé' : milestoneStatusLabel(milestone.status));
         // Affichage seulement (aucune règle de paiement) : titre, montant et état lisibles, en trois blocs distincts.
         line.className = 'chat-timeline-meta chat-dossier-milestone';
         line.dataset.milestoneStatus = String(milestone.status || '').toUpperCase();
@@ -6635,15 +6682,25 @@ function paintActiveDossierCard() {
         button.type = 'button';
         button.className = action.tone === 'secondary' ? 'btn btn-outline chat-todo-action' : 'btn btn-primary chat-todo-action';
         button.textContent = action.label;
-        // Paiement d'un jalon : sous le libellé, le montant réellement réglé pour CE jalon (prestation + frais de protection), jamais le total du dossier.
-        const payMilestone = action.id === 'pay' ? liveMilestoneById(quote, action.milestoneId) : null;
-        const payCharge = payMilestone && policy && typeof policy.forecastMilestoneCharge === 'function' ? policy.forecastMilestoneCharge(payMilestone.amount) : null;
-        if (payCharge) {
+        // Paiement d'un jalon : le bouton annonce le TOTAL à payer pour ce jalon (prestation + frais de protection), calculé par la logique
+        // financière existante. Si ce total ne peut pas être déterminé, rien n'est inventé : le total est annoncé « confirmé avant validation ».
+        if (action.id === 'pay') {
+            const payMilestone = liveMilestoneById(quote, action.milestoneId);
+            const payable = payMilestone && policy && typeof policy.payableTotalForMilestone === 'function' ? policy.payableTotalForMilestone(payMilestone) : null;
+            const step = /\bsur\b/.test(String(action.stepLabel || '')) ? ' · ' + String(action.stepLabel).toLowerCase().replace(/ /g, '\u00a0') : '';
+            const main = document.createElement('span');
+            main.className = 'chat-todo-action-main';
             const hint = document.createElement('span');
             hint.className = 'chat-todo-action-hint';
-            hint.textContent = 'Montant de ce jalon, frais inclus : ' + dossierEuros(payCharge.customerTotalCents);
+            if (payable) {
+                main.textContent = (/^Réessayer/i.test(action.label) ? 'Réessayer · ' : 'Payer ') + dossierEuros(payable.totalCents) + step;
+                hint.textContent = dossierEuros(payable.serviceCents) + ' de prestation + ' + dossierEuros(payable.feeCents) + ' de frais de protection · total confirmé avant validation';
+            } else {
+                main.textContent = action.label;
+                hint.textContent = 'Total à payer, frais de protection inclus, confirmé avant validation';
+            }
+            button.replaceChildren(main, hint);
             button.classList.add('chat-todo-action-has-hint');
-            button.appendChild(hint);
         }
         button.addEventListener('click', (event) => {
             event.preventDefault();

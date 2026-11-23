@@ -32,6 +32,23 @@ const ROLE_PREFIX = {
     anon: "SET request.jwt.claim.role = 'anon'; SET ROLE anon; "
 };
 
+/**
+ * Arrête le serveur PostgreSQL de test puis supprime son répertoire. L'arrêt (SIGINT = arrêt rapide) est asynchrone : tant que le serveur
+ * n'est pas sorti, il écrit encore dans le répertoire (point de contrôle final). Supprimer le répertoire avant sa sortie provoquait
+ * « ENOTEMPTY » quand la machine était chargée (suite complète), alors que toutes les vérifications étaient passées.
+ * Ici : on attend la sortie réelle du processus (SIGKILL de secours), puis on supprime avec quelques reprises.
+ */
+async function stopAndRemove(server, dir, { graceMs = 20000 } = {}) {
+    if (server && server.exitCode === null && server.signalCode === null) {
+        await new Promise((resolve) => {
+            const timer = setTimeout(() => { try { server.kill('SIGKILL'); } catch (_) { /* déjà arrêté */ } }, graceMs);
+            server.once('exit', () => { clearTimeout(timer); resolve(); });
+            try { server.kill('SIGINT'); } catch (_) { clearTimeout(timer); resolve(); }
+        });
+    }
+    fs.rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 150 });
+}
+
 async function startRealSchemaDb(t) {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'lyann-realschema-'));
     const port = await freePort();
@@ -39,7 +56,7 @@ async function startRealSchemaDb(t) {
     const init = spawnSync(path.join(BIN, 'initdb'), ['-D', path.join(dir, 'data'), '-U', 'postgres', '--auth=trust', '-E', 'UTF8'], { encoding: 'utf8' });
     if (init.status !== 0) throw new Error(init.stderr);
     const server = spawn(path.join(BIN, 'postgres'), ['-D', path.join(dir, 'data'), '-p', String(port), '-c', 'listen_addresses=127.0.0.1', '-c', `unix_socket_directories=${dir}`], { stdio: 'ignore' });
-    t.after(() => { server.kill('SIGINT'); fs.rmSync(dir, { recursive: true, force: true }); });
+    t.after(() => stopAndRemove(server, dir));
     for (let i = 0; i < 60; i += 1) {
         if (spawnSync(path.join(BIN, 'pg_isready'), ['-h', '127.0.0.1', '-p', String(port)]).status === 0) break;
         await new Promise((r) => setTimeout(r, 250));
@@ -65,4 +82,4 @@ async function startRealSchemaDb(t) {
     return { run, value, applyFile };
 }
 
-module.exports = { startRealSchemaDb, SKIP, SCHEMA };
+module.exports = { startRealSchemaDb, stopAndRemove, SKIP, SCHEMA };

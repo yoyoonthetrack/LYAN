@@ -26,18 +26,23 @@ test('les cinq filtres « Missions ensemble » restent visibles : retour à la l
 
 test('la carte dossier distingue prestation, frais de protection, total à payer et avancement par jalon', () => {
     const money = chat.slice(chat.indexOf('function buildDossierMoney'), chat.indexOf('function paintActiveDossierCard'));
-    for (const label of ['Prestation', 'Frais de protection', 'Total à payer', 'Déjà sécurisé (prestation)', 'Déjà libéré au Lyanneur (prestation)', 'Reste à financer (prestation)']) {
+    for (const label of ['Prestation', 'Frais de protection', 'Total à payer', 'Déjà sécurisé (prestation)', 'Déjà libéré au Lyanneur (prestation)', 'Déjà remboursé', 'Reste à financer (prestation)', 'Reste à payer, frais inclus', 'historique conservé']) {
         assert.ok(money.includes(label), label);
     }
     assert.match(money, /forecastQuoteCharges\(liveMilestones\)/, 'les totaux viennent de la fonction existante, sur les jalons non annulés');
+    assert.match(money, /dossierBreakdown\(quote\)/, 'la répartition vient de la lecture seule des jalons et paiements');
     assert.match(money, /chaque paiement ne couvre que son jalon/);
+    assert.match(money, /Annulé avant tout paiement/);
+    assert.match(money, /remboursement non encore confirmé/);
     assert.doesNotMatch(money, /\*\s*0\.0|\* 1\.0|\/ 100 \*|Math\.(floor|ceil)\(.*fee/i, 'aucun nouveau calcul de frais');
     const card = chat.slice(chat.indexOf('function paintActiveDossierCard'), chat.indexOf('async function refreshDealContext'));
     assert.match(card, /À régler pour ce jalon :/);
-    assert.match(card, /Montant de ce jalon, frais inclus :/);
-    assert.match(card, /forecastMilestoneCharge\(payMilestone\.amount\)/);
-    assert.doesNotMatch(card, /Montant de ce jalon[^;]*customerTotalCents\s*\+/, 'le montant du jalon n\'additionne pas les autres jalons');
+    assert.match(card, /policy\.payableTotalForMilestone\(payMilestone\)/);
+    assert.match(card, /de prestation \+ ' \+ dossierEuros\(payable\.feeCents\) \+ ' de frais de protection · total confirmé avant validation/);
+    assert.match(card, /Total à payer, frais de protection inclus, confirmé avant validation/, 'sans total calculable : aucune valeur inventée');
+    assert.match(chat, /Payer & Bloquer ' \+ dossierEuros\(Number\(amounts\.customer_total_cents\)\)/, 'le bouton de validation répète le total confirmé par le serveur');
     assert.match(style, /\.chat-dossier-money-row\.is-total/);
+    assert.match(style, /\.chat-dossier-cancelled/);
 });
 
 test('le libellé du bouton de paiement et les règles de paiement ne sont pas modifiés par la finalisation', () => {

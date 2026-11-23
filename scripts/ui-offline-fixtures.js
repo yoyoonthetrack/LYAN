@@ -90,9 +90,16 @@ const messaging = {
     milestones: [
         { id: 'a1111111-0000-4000-8000-000000000001', quote_id: Q1, title: 'Dépose et préparation', description: 'Dépose du carrelage et des sanitaires', amount: 300, status: 'RELEASED', display_order: 1 },
         { id: 'a1111111-0000-4000-8000-000000000002', quote_id: Q1, title: 'Plomberie et carrelage', description: 'Reprise des arrivées d’eau, pose du carrelage', amount: 450, status: 'FUNDED', display_order: 2 },
-        { id: 'a1111111-0000-4000-8000-000000000003', quote_id: Q1, title: 'Finitions et éclairage', description: 'Joints, peinture, luminaires', amount: 200, status: 'PENDING', display_order: 3 }
+        { id: 'a1111111-0000-4000-8000-000000000003', quote_id: Q1, title: 'Finitions et éclairage', description: 'Joints, peinture, luminaires', amount: 200, status: 'PENDING', display_order: 3 },
+        // Jalons annulés (historique) : l'un payé puis remboursé (prestation rendue, frais conservés), l'autre annulé avant tout paiement.
+        { id: 'a1111111-0000-4000-8000-000000000004', quote_id: Q1, title: 'Option terrasse', description: 'Retirée du devis', amount: 120, status: 'CANCELLED', display_order: 4 },
+        { id: 'a1111111-0000-4000-8000-000000000005', quote_id: Q1, title: 'Peinture du couloir', description: 'Retirée du devis', amount: 80, status: 'CANCELLED', display_order: 5 }
     ],
-    payments: [],
+    payments: [
+        { id: 'a3333333-0000-4000-8000-000000000001', quote_id: Q1, milestone_id: 'a1111111-0000-4000-8000-000000000001', requester_id: ME.id, provider_id: PRO.id, payment_status: 'SUCCEEDED', transfer_status: 'TRANSFERRED', stripe_transfer_id: 'tr_test', service_amount_cents: 30000, customer_fee_cents: 900, customer_total_cents: 30900, provider_fee_cents: 900, provider_net_cents: 29100, amount_refunded_cents: 0, customer_fee_refunded_cents: 0 },
+        { id: 'a3333333-0000-4000-8000-000000000002', quote_id: Q1, milestone_id: 'a1111111-0000-4000-8000-000000000002', requester_id: ME.id, provider_id: PRO.id, payment_status: 'SUCCEEDED', transfer_status: null, stripe_transfer_id: null, service_amount_cents: 45000, customer_fee_cents: 1350, customer_total_cents: 46350, provider_fee_cents: 1350, provider_net_cents: 43650, amount_refunded_cents: 0, customer_fee_refunded_cents: 0 },
+        { id: 'a3333333-0000-4000-8000-000000000004', quote_id: Q1, milestone_id: 'a1111111-0000-4000-8000-000000000004', requester_id: ME.id, provider_id: PRO.id, payment_status: 'REFUNDED', transfer_status: null, stripe_transfer_id: null, service_amount_cents: 12000, customer_fee_cents: 360, customer_total_cents: 12360, provider_fee_cents: 360, provider_net_cents: 11640, amount_refunded_cents: 12000, customer_fee_refunded_cents: 0 }
+    ],
     quote_amendments: [],
     quote_revisions: [],
     messages: [

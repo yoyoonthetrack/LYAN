@@ -701,6 +701,8 @@
     const revisionsByQuote = new Map();
     const paymentsByQuote = new Map();
     const rich = 'id,quote_id,milestone_id,requester_id,provider_id,payment_status,transfer_status,stripe_transfer_id,service_amount_cents,customer_fee_cents,customer_total_cents,provider_fee_cents,provider_net_cents';
+    // Montants remboursés (lecture seule, mêmes lignes que celles déjà lues) : affichés tels qu'enregistrés. Si la colonne n'est pas lisible, repli sur la lecture précédente.
+    const refundColumns = ',amount_refunded_cents,customer_fee_refunded_cents';
     const [missionResult, amendmentResult, revisionResult, paymentResult] = await Promise.all([
       missionIds.length
         ? client.supabase.from('missions').select('id,status,related_request_id,request_invitation_id').in('id', missionIds)
@@ -712,7 +714,7 @@
         ? client.supabase.from('quote_revisions').select('quote_id, version, description, total_amount, milestones, created_at').in('quote_id', quoteIds).order('version', { ascending: false })
         : Promise.resolve({ data: [], error: null }),
       quoteIds.length
-        ? client.supabase.from('payments').select(rich).in('quote_id', quoteIds)
+        ? client.supabase.from('payments').select(rich + refundColumns).in('quote_id', quoteIds)
         : Promise.resolve({ data: [], error: null })
     ]);
     if (missionResult && !missionResult.error) {
@@ -731,6 +733,9 @@
       });
     }
     let payments = paymentResult;
+    if (quoteIds.length && payments && payments.error) {
+      payments = await client.supabase.from('payments').select(rich).in('quote_id', quoteIds);
+    }
     if (quoteIds.length && payments && payments.error) {
       payments = await client.supabase.from('payments').select('id,quote_id,milestone_id,payment_status').in('quote_id', quoteIds);
     }

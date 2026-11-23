@@ -434,6 +434,94 @@
         }, { lines: [], serviceCents: 0, customerFeeCents: 0, customerTotalCents: 0, minimumCount: 0 });
     }
 
+
+    /* ── Présentation d'un dossier (lecture seule) ─────────────────────────────────────────────────────────────────
+     * Sépare : montants actifs à financer, déjà sécurisés, libérés, remboursés, et historique des jalons annulés.
+     * Aucune règle : les frais viennent de forecastMilestoneCharge (ou du paiement enregistré) ; rien n'est inventé.
+     * Un jalon annulé n'est jamais retiré : s'il a été payé, son paiement et son remboursement restent visibles. */
+    const PAID_STATUSES = ['SUCCEEDED', 'REFUNDED', 'PARTIALLY_REFUNDED', 'DISPUTED'];
+    const wholeCents = (value) => {
+        if (value == null || value === '') return null;
+        const n = Number(value);
+        return Number.isInteger(n) && n >= 0 ? n : null;
+    };
+
+    function paidPaymentFor(quote, milestone) {
+        const rows = ((quote && quote.payments) || []).filter((row) => row && String(row.milestone_id) === String(milestone && milestone.id)
+            && PAID_STATUSES.indexOf(String(row.payment_status || '').toUpperCase()) >= 0);
+        return rows[0] || null;
+    }
+
+    function dossierBreakdown(quote) {
+        const milestones = (quote && quote.milestones) || [];
+        const out = {
+            active: [], cancelled: [],
+            remaining: { serviceCents: 0, feeCents: 0, totalCents: 0, count: 0 },
+            secured: { serviceCents: 0, count: 0 },
+            released: { serviceCents: 0, count: 0 },
+            refunded: { totalCents: 0, feeCents: 0, serviceCents: 0, count: 0, unknownCount: 0 }
+        };
+        milestones.forEach((milestone) => {
+            if (!milestone) return;
+            const status = String(milestone.status || '').toUpperCase();
+            const cancelled = status === 'CANCELLED' || status === 'CANCELED';
+            const pay = paidPaymentFor(quote, milestone);
+            const payStatus = pay ? String(pay.payment_status || '').toUpperCase() : '';
+            const planned = forecastMilestoneCharge(milestone.amount);
+            const serviceCents = (pay && wholeCents(pay.service_amount_cents)) != null ? wholeCents(pay.service_amount_cents) : (planned ? planned.serviceCents : null);
+            const feeCents = (pay && wholeCents(pay.customer_fee_cents)) != null ? wholeCents(pay.customer_fee_cents) : null;
+            const paidTotal = pay ? wholeCents(pay.customer_total_cents) : null;
+            // Remboursement : montants enregistrés seulement. « REFUNDED » sans détail = total payé ; « PARTIALLY_REFUNDED » sans détail = inconnu.
+            let refundedTotal = pay ? wholeCents(pay.amount_refunded_cents) : null;
+            if (pay && refundedTotal == null && payStatus === 'REFUNDED' && paidTotal != null) refundedTotal = paidTotal;
+            let refundedFee = pay ? wholeCents(pay.customer_fee_refunded_cents) : null;
+            if (pay && refundedTotal != null && refundedFee == null) refundedFee = payStatus === 'REFUNDED' && refundedTotal === paidTotal && feeCents != null ? feeCents : 0;
+            const refundKnown = !!pay && (refundedTotal != null || (payStatus !== 'REFUNDED' && payStatus !== 'PARTIALLY_REFUNDED'));
+            const refundedService = refundedTotal != null ? Math.max(0, refundedTotal - (refundedFee || 0)) : 0;
+            const refundRecorded = !!pay && (payStatus === 'REFUNDED' || payStatus === 'PARTIALLY_REFUNDED' || (refundedTotal != null && refundedTotal > 0));
+            if (refundRecorded) {
+                if (refundedTotal != null) {
+                    out.refunded.totalCents += refundedTotal;
+                    out.refunded.feeCents += refundedFee || 0;
+                    out.refunded.serviceCents += refundedService;
+                    out.refunded.count += 1;
+                } else {
+                    out.refunded.unknownCount += 1;
+                }
+            }
+            const line = { id: milestone.id, title: milestone.title || 'Jalon', amount: milestone.amount, status, paid: !!pay, serviceCents, feeCents, paidTotalCents: paidTotal, refundedTotalCents: refundedTotal, refundedFeeCents: refundedFee, refundKnown, refundRecorded };
+            if (cancelled) {
+                out.cancelled.push(line);
+                return;
+            }
+            out.active.push(line);
+            if (!pay) {
+                if (planned) {
+                    out.remaining.serviceCents += planned.serviceCents;
+                    out.remaining.feeCents += planned.customerFeeCents;
+                    out.remaining.totalCents += planned.customerTotalCents;
+                    out.remaining.count += 1;
+                }
+                return;
+            }
+            const netService = Math.max(0, (serviceCents || 0) - refundedService);
+            if (status === 'RELEASED' || status === 'PAID') {
+                out.released.serviceCents += netService;
+                out.released.count += 1;
+            } else {
+                out.secured.serviceCents += netService;
+                out.secured.count += 1;
+            }
+        });
+        return out;
+    }
+
+    /** Libellé du total à payer pour un jalon : { total, service, fee } en centimes, ou null si les frais ne peuvent pas être déterminés. */
+    function payableTotalForMilestone(milestone) {
+        const charge = forecastMilestoneCharge(milestone && milestone.amount);
+        return charge ? { serviceCents: charge.serviceCents, feeCents: charge.customerFeeCents, totalCents: charge.customerTotalCents } : null;
+    }
+
     const api = {
         cents: cents,
         ledgerLines: ledgerLines,
@@ -441,6 +529,8 @@
         dossierSummary: dossierSummary,
         forecastMilestoneCharge: forecastMilestoneCharge,
         forecastQuoteCharges: forecastQuoteCharges,
+        dossierBreakdown: dossierBreakdown,
+        payableTotalForMilestone: payableTotalForMilestone,
         classifyFinanceDisplay: classifyFinanceDisplay,
         policyCopy: policyCopy,
         fundLabel: fundLabel,
