@@ -21,6 +21,10 @@ const tag = arg('tag', '');
 const SCREEN = {
     discover: { path: 'discover.html', waitFor: () => document.querySelector('#discoverNeeds')?.getAttribute('aria-busy') !== 'true' },
     annonces: { path: 'results.html?mode=annonces', waitFor: () => document.querySelector('#explorerResults')?.getAttribute('aria-busy') !== 'true' },
+    // Messagerie : onglet Messages, puis la conversation de test (deux dossiers de mission). Utiliser --member.
+    messagerie: { path: 'discover.html', waitFor: () => document.querySelector('#discoverNeeds')?.getAttribute('aria-busy') !== 'true', steps: ['#tab-messages', '.chat-contact-item', 'text=Rénovation de la salle de bain'] },
+    'messagerie-bureau': { path: 'discover.html', waitFor: () => document.querySelector('#discoverNeeds')?.getAttribute('aria-busy') !== 'true', steps: ['.nav-msg-btn', '.chat-contact-item', 'text=Rénovation de la salle de bain'] },
+    'messagerie-liste': { path: 'discover.html', waitFor: () => document.querySelector('#discoverNeeds')?.getAttribute('aria-busy') !== 'true', steps: ['#tab-messages'] },
     lyanneurs: { path: 'results.html?mode=lyanneurs', waitFor: () => document.querySelector('#explorerResults')?.getAttribute('aria-busy') !== 'true' }
 };
 
@@ -33,10 +37,11 @@ const SCREEN = {
             const spec = SCREEN[name];
             if (!spec) throw new Error(`écran inconnu : ${name}`);
             for (const member of flag('member') ? [true] : flag('both') ? [false, true] : [false]) {
-                const s = await h.open({ width, height: mobile ? 844 : 900, native: mobile && !flag('web'), member, path: spec.path, waitFor: spec.waitFor });
+                const s = await h.open({ width, height: Number(arg('height', 0)) || (mobile ? 844 : 900), native: mobile && !flag('web'), member, path: spec.path, waitFor: spec.waitFor });
                 const metrics = await s.page.evaluate(() => { const d = document.documentElement; return { overflowX: d.scrollWidth - d.clientWidth, scrollHeight: d.scrollHeight }; });
                 const dir = path.join(out, String(width));
                 fs.mkdirSync(dir, { recursive: true });
+                for (const sel of spec.steps || []) { await s.page.locator(sel).first().click(); await s.page.waitForTimeout(1600); }
                 for (const sel of clicks) { await s.page.locator(sel).first().click(); await s.page.waitForTimeout(450); }
                 if (scrollTo) {
                     await s.page.evaluate((sel) => { const el = document.querySelector(sel); if (el) window.scrollTo(0, Math.max(0, el.getBoundingClientRect().top + window.scrollY - 84)); }, scrollTo);

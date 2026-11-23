@@ -34,13 +34,62 @@ const publicRequests = requests.map((row) => {
         requester: { display_name: `${a.first_name}.${a.last_name[0]}`, avatar_url: null, is_verified: a.is_verified, is_pro_verified: a.is_pro_verified, average_rating: a.average_rating, reviews_count: a.reviews_count } };
 });
 
+
+// ── Messagerie : une conversation, deux dossiers de mission (devis accepté avec jalons, devis envoyé), messages des deux côtés ──
+const CONV = 'cccccccc-0000-4000-8000-000000000001';
+const R1 = 'dddddddd-0000-4000-8000-000000000001';
+const R2 = 'dddddddd-0000-4000-8000-000000000002';
+const INV1 = 'eeeeeeee-0000-4000-8000-000000000001';
+const INV2 = 'eeeeeeee-0000-4000-8000-000000000002';
+const Q1 = 'ffffffff-0000-4000-8000-000000000001';
+const Q2 = 'ffffffff-0000-4000-8000-000000000002';
+const M1 = '99999999-0000-4000-8000-000000000001';
+const M2 = '99999999-0000-4000-8000-000000000002';
+const mineRequests = [
+    { id: R1, requester_id: ME.id, category: 'Rénovation', title: 'Rénovation de la salle de bain', description: 'Dépose du carrelage, reprise de la plomberie, nouvel éclairage.', budget: 950, location: 'Le Gosier (971)', status: 'ASSIGNED', created_at: iso(12), visibility: 'PRIVATE', target_user_id: PRO.id },
+    { id: R2, requester_id: ME.id, category: 'Jardin & extérieur', title: 'Taille de haie et évacuation des déchets verts', description: 'Haie de 25 mètres, évacuation à prévoir.', budget: 180, location: 'Le Gosier (971)', status: 'OPEN', created_at: iso(5), visibility: 'PRIVATE', target_user_id: PRO.id }
+];
+const messaging = {
+    conversation_participants: [{ conversation_id: CONV, user_id: ME.id }, { conversation_id: CONV, user_id: PRO.id }],
+    conversations: [{ id: CONV, mission_id: M1, context_mode: 'MISSION', created_at: iso(12) }],
+    request_invitations: [
+        { id: INV1, conversation_id: CONV, request_id: R1, requester_id: ME.id, recipient_id: PRO.id, status: 'ACCEPTED', created_at: iso(12) },
+        { id: INV2, conversation_id: CONV, request_id: R2, requester_id: ME.id, recipient_id: PRO.id, status: 'ACCEPTED', created_at: iso(5) }
+    ],
+    missions: [
+        { id: M1, status: 'IN_PROGRESS', related_request_id: R1, request_invitation_id: INV1, requester_id: ME.id, provider_id: PRO.id },
+        { id: M2, status: 'PENDING', related_request_id: R2, request_invitation_id: INV2, requester_id: ME.id, provider_id: PRO.id }
+    ],
+    quotes: [
+        { id: Q1, request_id: R1, request_invitation_id: INV1, mission_id: M1, requester_id: ME.id, provider_id: PRO.id, status: 'ACCEPTED', total_amount: 950, description: 'Rénovation complète de la salle de bain', created_at: iso(11) },
+        { id: Q2, request_id: R2, request_invitation_id: INV2, mission_id: null, requester_id: ME.id, provider_id: PRO.id, status: 'SENT', total_amount: 180, description: 'Taille de haie, évacuation comprise', created_at: iso(2) }
+    ],
+    milestones: [
+        { id: 'a1111111-0000-4000-8000-000000000001', quote_id: Q1, title: 'Dépose et préparation', description: 'Dépose du carrelage et des sanitaires', amount: 300, status: 'RELEASED', display_order: 1 },
+        { id: 'a1111111-0000-4000-8000-000000000002', quote_id: Q1, title: 'Plomberie et carrelage', description: 'Reprise des arrivées d’eau, pose du carrelage', amount: 450, status: 'FUNDED', display_order: 2 },
+        { id: 'a1111111-0000-4000-8000-000000000003', quote_id: Q1, title: 'Finitions et éclairage', description: 'Joints, peinture, luminaires', amount: 200, status: 'PENDING', display_order: 3 }
+    ],
+    payments: [],
+    quote_amendments: [],
+    quote_revisions: [],
+    messages: [
+        { id: 'b2222222-0000-4000-8000-000000000001', conversation_id: CONV, sender_id: ME.id, content: 'Bonjour Cédric, merci d’avoir accepté la mission de la salle de bain.', created_at: iso(11), is_read: true, message_type: null },
+        { id: 'b2222222-0000-4000-8000-000000000002', conversation_id: CONV, sender_id: PRO.id, content: 'Bonjour ! Je passe lundi matin pour la dépose, est-ce que l’accès au parking est possible ?', created_at: iso(10.9), is_read: true, message_type: null },
+        { id: 'b2222222-0000-4000-8000-000000000003', conversation_id: CONV, sender_id: ME.id, content: 'Oui, le portail sera ouvert dès 7h30.', created_at: iso(10.8), is_read: true, message_type: null },
+        { id: 'b2222222-0000-4000-8000-000000000004', conversation_id: CONV, sender_id: PRO.id, content: 'Parfait. La dépose est terminée, je prépare le devis pour la suite et je vous envoie les photos.', created_at: iso(8), is_read: true, message_type: null },
+        { id: 'b2222222-0000-4000-8000-000000000005', conversation_id: CONV, sender_id: ME.id, content: 'Merci, les photos sont très claires. Pour la haie du jardin, êtes-vous disponible aussi ?', created_at: iso(5), is_read: true, message_type: null },
+        { id: 'b2222222-0000-4000-8000-000000000006', conversation_id: CONV, sender_id: PRO.id, content: 'Oui, je vous ai envoyé un devis de 180 € pour la taille et l’évacuation des déchets verts.', created_at: iso(2), is_read: false, message_type: null }
+    ]
+};
+
 module.exports = {
     users: { me: ME, pro: PRO },
     publicRequests,
     rpc: {},
     tables: {
         editorial_highlights: [],
-        requests,
+        requests: [...requests, ...mineRequests],
+        ...messaging,
         public_profiles: [
             ...authors,
             { id: PRO.id, first_name: 'Cédric', last_name: 'Bonnaire', avatar_url: null, territory: 'guadeloupe', city: 'Baie-Mahault', is_pro: true, professional_status: 'ACTIVE', created_at: iso(90), is_verified: true, is_pro_verified: true, average_rating: 4.9, reviews_count: 27 },
