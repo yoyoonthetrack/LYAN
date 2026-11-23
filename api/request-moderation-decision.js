@@ -12,7 +12,7 @@
 //  - la mise à jour est conditionnée à l'état lu : une décision concurrente
 //    est refusée (409) au lieu d'être écrasée ;
 //  - un contenu déjà approuvé est retiré par la fonction admin_withdraw_request
-//    (migration 101). Si la base la refuse ou ne l'a pas, la décision est un
+//    (migration 108). Si la base la refuse ou ne l'a pas, la décision est un
 //    échec, jamais un faux succès ;
 //  - le job de vérification est clos après la décision, et aussi lors d'une
 //    répétition, pour qu'un échec partiel se répare en relançant la même décision.
@@ -40,7 +40,7 @@ async function decideRequestModeration({ supabaseAdmin, id, decision, now = () =
 
     if (before === 'approved' && decision === 'rejected' && typeof supabaseAdmin.rpc === 'function') {
         // Retrait d'une annonce déjà visible : le déclencheur annule un simple UPDATE du service, seule la fonction
-        // réservée (migration 101) le permet. Tant qu'elle n'existe pas sur la base, on retombe sur l'UPDATE, refusé en 409.
+        // réservée (migration 108) le permet. Tant qu'elle n'existe pas sur la base, on retombe sur l'UPDATE, refusé en 409.
         const withdrawn = await supabaseAdmin.rpc('admin_withdraw_request', { p_request_id: id });
         if (!withdrawn.error) {
             if (withdrawn.data === 'not_found') return { ok: false, status: 404, error: 'Contenu introuvable.' };
@@ -66,7 +66,7 @@ async function decideRequestModeration({ supabaseAdmin, id, decision, now = () =
                 ok: false,
                 status: 409,
                 error: decision === 'rejected'
-                    ? 'Le retrait d’une annonce déjà visible n’est pas encore activé sur cette base (migration 101 en attente) : la base l’a refusé.'
+                    ? 'Le retrait d’une annonce déjà visible n’est pas encore activé sur cette base (migration 108 en attente) : la base l’a refusé.'
                     : 'La base a refusé la publication de cette annonce.'
             };
         }

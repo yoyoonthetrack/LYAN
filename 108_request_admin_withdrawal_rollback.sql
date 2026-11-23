@@ -1,16 +1,7 @@
--- 101 : retrait par un administrateur d'une annonce déjà approuvée.
---
--- STATUT : PRÉPARÉE, NON APPLIQUÉE. À exécuter sur la base hébergée uniquement après autorisation explicite.
---
--- Constat : `enforce_request_moderation()` annule, pour le rôle service, tout passage de `approved` à `rejected`
--- quand le texte ne change pas. Cette garde protège une annonce visible contre un travailleur automatique, mais elle
--- empêchait aussi un administrateur de retirer une annonce déjà publiée (la décision était annulée sans erreur).
---
--- Principe : la garde reste entière. Un retrait n'est possible que par la fonction `admin_withdraw_request`, réservée
--- au rôle service, qui lève un drapeau limité à la transaction. Le drapeau seul ne suffit pas : la branche du déclencheur
--- qui le lit n'est atteinte que si `lyann_is_service_role()` est vrai.
---
--- Rien d'autre ne change : les branches d'insertion et de modification par un utilisateur sont identiques à l'existant.
+-- Retour arrière de 108 : retire la fonction de retrait et rétablit la garde d'origine du déclencheur.
+-- STATUT : PRÉPARÉ, NON APPLIQUÉ.
+
+DROP FUNCTION IF EXISTS public.admin_withdraw_request(uuid);
 
 CREATE OR REPLACE FUNCTION public.enforce_request_moderation()
  RETURNS trigger
@@ -28,8 +19,7 @@ BEGIN
     IF TG_OP = 'UPDATE' AND public.lyann_is_service_role() THEN
         IF NEW.public_moderation_status = 'rejected' AND OLD.public_moderation_status = 'approved'
            AND NEW.title IS NOT DISTINCT FROM OLD.title
-           AND NEW.description IS NOT DISTINCT FROM OLD.description
-           AND coalesce(current_setting('lyann.admin_request_withdrawal', true), '') <> 'on' THEN
+           AND NEW.description IS NOT DISTINCT FROM OLD.description THEN
             NEW.title := OLD.title;
             NEW.description := OLD.description;
             NEW.public_moderation_status := 'approved';
@@ -66,35 +56,3 @@ BEGIN
     RETURN NEW;
 END;
 $function$;
-
-CREATE OR REPLACE FUNCTION public.admin_withdraw_request(p_request_id uuid)
- RETURNS text
- LANGUAGE plpgsql
- SECURITY DEFINER
- SET search_path TO 'public'
-AS $function$
-DECLARE
-    v_status text;
-BEGIN
-    IF NOT public.lyann_is_service_role() THEN
-        RAISE EXCEPTION 'Retrait réservé au service.' USING ERRCODE = '42501';
-    END IF;
-
-    SELECT public_moderation_status INTO v_status FROM public.requests WHERE id = p_request_id FOR UPDATE;
-    IF NOT FOUND THEN
-        RETURN 'not_found';
-    END IF;
-    IF v_status IS DISTINCT FROM 'approved' THEN
-        RETURN coalesce(v_status, 'pending');
-    END IF;
-
-    PERFORM set_config('lyann.admin_request_withdrawal', 'on', true);
-    UPDATE public.requests SET public_moderation_status = 'rejected' WHERE id = p_request_id;
-    PERFORM set_config('lyann.admin_request_withdrawal', 'off', true);
-    RETURN 'rejected';
-END;
-$function$;
-
-REVOKE ALL ON FUNCTION public.admin_withdraw_request(uuid) FROM PUBLIC;
-REVOKE ALL ON FUNCTION public.admin_withdraw_request(uuid) FROM anon, authenticated;
-GRANT EXECUTE ON FUNCTION public.admin_withdraw_request(uuid) TO service_role;

@@ -1,7 +1,7 @@
 'use strict';
 
 // Preuve sur une vraie base PostgreSQL 17 jetable, chargée avec le schéma réel de la nouvelle Production
-// (production-schema-load.sql) : le retrait d'une annonce approuvée par un administrateur (migration 101),
+// (production-schema-load.sql) : le retrait d'une annonce approuvée par un administrateur (migration 108),
 // sans affaiblir la garde du déclencheur. Aucun accès réseau, aucune base hébergée, données synthétiques.
 //
 // Ignoré (et signalé) si PostgreSQL 17 ou le fichier de schéma est absent.
@@ -79,16 +79,28 @@ test('retrait administrateur d une annonce approuvée : base réelle, garde du d
     assert.equal(sql(`UPDATE public.requests SET public_moderation_status = 'approved' WHERE id = '${REQ}'`, 'service').status, 0);
     assert.equal(status(), 'approved');
 
-    await t.test('avant 101 : le refus d une annonce approuvée est annulé en silence par la base', () => {
+    await t.test('avant 108 : le refus d une annonce approuvée est annulé en silence par la base', () => {
         assert.equal(sql(`UPDATE public.requests SET public_moderation_status = 'rejected' WHERE id = '${REQ}'`, 'service').status, 0);
         assert.equal(status(), 'approved');
         assert.notEqual(sql(`SELECT public.admin_withdraw_request('${REQ}')`, 'service').status, 0, 'la fonction n existe pas encore');
     });
 
-    const apply = runPsql(env, ['-d', 'lyn', '-f', path.join(ROOT, '101_request_admin_withdrawal.sql')]);
+    // Garde d'ordre : une fonction du trigger modifiée par une autre migration arrête 108 sans rien changer.
+    await t.test('garde d ordre : une fonction du trigger différente de l état 107 arrête la migration', () => {
+        assert.equal(sql('ALTER FUNCTION public.enforce_request_moderation() RENAME TO enforce_request_moderation_keep').status, 0);
+        assert.equal(sql("CREATE FUNCTION public.enforce_request_moderation() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RETURN NEW; END $$").status, 0);
+        const blocked = runPsql(env, ['-d', 'lyn', '-f', path.join(ROOT, '108_request_admin_withdrawal.sql')]);
+        assert.notEqual(blocked.status, 0);
+        assert.match(blocked.stderr, /n'est pas dans l'état attendu/);
+        assert.equal(value("SELECT count(*) FROM pg_proc WHERE proname = 'admin_withdraw_request'"), '0', 'rien n a été créé');
+        assert.equal(sql('DROP FUNCTION public.enforce_request_moderation()').status, 0);
+        assert.equal(sql('ALTER FUNCTION public.enforce_request_moderation_keep() RENAME TO enforce_request_moderation').status, 0);
+    });
+
+    const apply = runPsql(env, ['-d', 'lyn', '-f', path.join(ROOT, '108_request_admin_withdrawal.sql')]);
     assert.equal(apply.status, 0, apply.stderr);
 
-    await t.test('après 101 : la garde reste entière pour une mise à jour directe du rôle service', () => {
+    await t.test('après 108 : la garde reste entière pour une mise à jour directe du rôle service', () => {
         assert.equal(sql(`UPDATE public.requests SET public_moderation_status = 'rejected' WHERE id = '${REQ}'`, 'service').status, 0);
         assert.equal(status(), 'approved');
     });
@@ -137,7 +149,7 @@ test('retrait administrateur d une annonce approuvée : base réelle, garde du d
 
     await t.test('retour arrière : la garde d origine est rétablie', () => {
         assert.equal(sql(`UPDATE public.requests SET public_moderation_status = 'approved' WHERE id = '${REQ}'`, 'service').status, 0);
-        const back = runPsql(env, ['-d', 'lyn', '-f', path.join(ROOT, '101_request_admin_withdrawal_rollback.sql')]);
+        const back = runPsql(env, ['-d', 'lyn', '-f', path.join(ROOT, '108_request_admin_withdrawal_rollback.sql')]);
         assert.equal(back.status, 0, back.stderr);
         assert.equal(value(`SELECT count(*) FROM pg_proc WHERE proname = 'admin_withdraw_request'`), '0');
         assert.equal(sql(`UPDATE public.requests SET public_moderation_status = 'rejected' WHERE id = '${REQ}'`, 'service').status, 0);

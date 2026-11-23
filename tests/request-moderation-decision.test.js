@@ -342,7 +342,7 @@ test('no administrative route writes the human lock columns for requests', () =>
     assert.match(read('api/admin-moderation-center.js'), /subject === 'request'\) return applyRequestDecision/);
     assert.match(read('api/content-moderation-routes.js'), /if \(subject === 'request'\) \{[\s\S]{0,200}decideRequestModeration/);
     assert.doesNotMatch(helper, /previous_public_status|\.delete\(|stripe|payment/i);
-    // Un seul appel de fonction est autorisé : le retrait d'une annonce approuvée (migration 101).
+    // Un seul appel de fonction est autorisé : le retrait d'une annonce approuvée (migration 108).
     const rpcCalls = [...helper.matchAll(/rpc\(\s*'([a-z_]+)'/g)].map((m) => m[1]);
     assert.deepEqual(rpcCalls, ['admin_withdraw_request']);
     assert.equal((helper.match(/\.rpc\(/g) || []).length, 1);
@@ -377,7 +377,7 @@ test('withdrawal: function missing on the database falls back to the guarded upd
     const out = await decideRequestModeration({ supabaseAdmin: db, id: ID, decision: 'rejected' });
     assert.equal(out.ok, false);
     assert.equal(out.status, 409);
-    assert.match(out.error, /migration 101/);
+    assert.match(out.error, /migration 108/);
     assert.equal(store.moderation_jobs[0].status, 'queued');
 });
 
