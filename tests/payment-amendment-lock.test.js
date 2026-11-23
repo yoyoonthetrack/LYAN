@@ -7,7 +7,8 @@ const path = require('path');
 const { spawn, spawnSync } = require('child_process');
 const { calculateMilestonePricing, legacyPaymentColumns } = require('../api/stripe-policy');
 
-const PG = '/Users/mac/hb/Cellar/postgresql@17/17.11_1/bin';
+const { startThrowawayPgSync } = require('./helpers/throwaway-pg');
+const PG = require('./helpers/pg-bin').findPgBin();
 const root = path.join(__dirname, '..');
 const quoteId = '10000000-0000-0000-0000-000000000001';
 const missionId = '20000000-0000-0000-0000-000000000002';
@@ -27,21 +28,6 @@ function psqlValue(args, sql) {
     ], { encoding: 'utf8' });
     assert.equal(result.status, 0, result.stderr);
     return result.stdout.trim();
-}
-
-function localTarget() {
-    const listing = spawnSync('ps', ['aux'], { encoding: 'utf8' });
-    const line = listing.stdout.split('\n').find((row) => (
-        row.includes('/postgres ')
-        && row.includes('/var/folders/')
-        && row.includes('lyann-610w-')
-        && row.includes('listen_addresses=127.0.0.1')
-        && row.includes(' -p ')
-    ));
-    if (!line) return null;
-    const port = (line.match(/ -p (\d+)/) || [])[1];
-    if (!port) return null;
-    return ['-h', '127.0.0.1', '-p', port];
 }
 
 function paymentFunctions(migration) {
@@ -79,12 +65,9 @@ function sqlLiteral(row) {
 }
 
 function withDatabase(name, body) {
-    const psql = path.join(PG, 'psql');
-    if (!fs.existsSync(psql)) {
-        assert.fail('PostgreSQL local absent. Le test à deux sessions n’a pas été exécuté.');
-    }
-    const conn = localTarget();
-    assert.ok(conn, 'Aucun Postgres local sur 127.0.0.1. Le test à deux sessions n’a pas été exécuté.');
+    const cluster = startThrowawayPgSync();
+    assert.ok(cluster, 'PostgreSQL local absent (LYANN_PG_BIN). Le test à deux sessions n’a pas été exécuté.');
+    const conn = cluster.conn;
     assert.deepEqual(conn.slice(0, 2), ['-h', '127.0.0.1']);
     const db = 'lyann_99_lock_' + name + '_' + process.pid;
     const created = psqlRun([...conn, '-d', 'postgres'], `CREATE DATABASE ${db};`);

@@ -10,10 +10,9 @@ const path = require('path');
 const net = require('net');
 const { spawnSync, spawn } = require('child_process');
 
-const SCHEMA = process.env.LYANN_PROD_SCHEMA_LOAD
-    || '/Users/mac/Developer/lyann-releases/backups/new-production-schema-prep-107/production-schema-load.sql';
-const BIN = [process.env.LYANN_PG_BIN, '/Users/mac/hb/Cellar/postgresql@17/17.11_1/bin', '/opt/homebrew/opt/postgresql@17/bin']
-    .filter(Boolean).find((dir) => fs.existsSync(path.join(dir, 'postgres')) && fs.existsSync(path.join(dir, 'psql')));
+// Copie versionnée du schéma réel (chargement de la nouvelle Production, Staging + 107, sans donnée) : la CI n'a besoin d'aucun fichier hors dépôt.
+const SCHEMA = process.env.LYANN_PROD_SCHEMA_LOAD || path.join(__dirname, '..', 'fixtures', 'new-production', 'production-schema-load.sql');
+const BIN = require('./pg-bin').findPgBin();
 const SKIP = !BIN ? 'PostgreSQL 17 absent' : !fs.existsSync(SCHEMA) ? 'schéma réel de la nouvelle Production absent' : false;
 
 function freePort() {

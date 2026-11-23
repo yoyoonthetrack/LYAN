@@ -1,0 +1,14 @@
+DO NOT APPLY the initial 6.10X SQL 071.
+
+That version had only five arguments
+(p_step, p_payment_id, p_operation_id, p_stripe_reversal_id, p_next_transfer_status).
+
+It did not bind an ADMIN_APPROVED request, did not require p_server_attested,
+and did not deny auth.role() authenticated/anon.
+
+The 6.10X file on disk was later overwritten with the 6.10Y hardened text.
+Only artifacts/staging-v2/phase610z/install-071.sql may be installed later,
+after a new authorization.
+
+SHA256 of the only allowed install file:
+4b276f6d78db382d7a9f816ebda403ac4dd747ee7999e060f8e01d51ca498462

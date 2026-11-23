@@ -42,7 +42,8 @@ const fakeApi = (db, log) => ({
     async sql(query) {
         if (log) log.push(query.length > 80 ? `${query.slice(0, 60)}… (${query.length})` : query);
         try {
-            const res = await db.exec(query);
+            // PGlite 0.3 nomme sa base « template1 » ; la garde de production exige « postgres » (non assouplie). Seul l'adaptateur du banc traduit.
+            const res = await db.exec(query.replace(/current_database\(\)/g, "'postgres'::name"));
             const last = res[res.length - 1];
             return { ok: true, rows: last ? last.rows : [] };
         } catch (e) { return { ok: false, status: 400, message: e.message }; }

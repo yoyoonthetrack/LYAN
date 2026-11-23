@@ -1,0 +1,47 @@
+name: Unit tests (clean clone)
+
+# Exécute toute la suite tests/*.test.js sur un clone propre : PostgreSQL 17 jetable (schéma réel de la nouvelle Production),
+# PGlite 0.3 (devDependency), Chromium Playwright. Aucun secret, aucun accès à Supabase / Stripe / Vercel.
+on:
+  pull_request:
+  push:
+    branches: [integration/lyann-finalisation]
+
+permissions:
+  contents: read
+
+jobs:
+  unit:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      LYANN_PG_BIN: /usr/lib/postgresql/17/bin
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+
+      - name: PostgreSQL 17 (binaires seulement, aucun service démarré)
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends curl ca-certificates gnupg lsb-release
+          curl -fsSL https://www.postgresql.org/media/keys/ACCC4CF8.asc | sudo gpg --dearmor -o /usr/share/keyrings/pgdg.gpg
+          echo "deb [signed-by=/usr/share/keyrings/pgdg.gpg] https://apt.postgresql.org/pub/repos/apt $(lsb_release -cs)-pgdg main" | sudo tee /etc/apt/sources.list.d/pgdg.list
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends postgresql-17
+          sudo systemctl stop postgresql || true
+          "$LYANN_PG_BIN/postgres" --version
+
+      - run: npm ci
+
+      - name: Chromium (Playwright)
+        run: npx playwright install --with-deps chromium
+
+      - name: Audits d'architecture
+        run: npm test
+
+      - name: Tests unitaires (un processus par fichier, délai par fichier)
+        run: npm run test:unit -- --jobs=3

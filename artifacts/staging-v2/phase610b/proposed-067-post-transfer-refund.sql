@@ -1,0 +1,66 @@
+-- PROPOSAL ONLY — do not apply. Do not edit migrations 001–066.
+-- Staging V2 candidate 067 for post-transfer refund locks and mediation.
+
+-- payments.stripe_reversal_id does NOT exist today (only payment_adjustments.stripe_reversal_id).
+-- transfer_status already allows REVERSAL_PROCESSING / REVERSED / REVERSAL_FAILED (migration 11/29).
+-- PARTIALLY_REVERSED and REVERSAL_PENDING are missing from the CHECK.
+
+-- ALTER TABLE public.payments
+--   ADD COLUMN IF NOT EXISTS stripe_reversal_id text;
+--
+-- ALTER TABLE public.payments DROP CONSTRAINT IF EXISTS chk_payments_transfer_status;
+-- ALTER TABLE public.payments
+--   ADD CONSTRAINT chk_payments_transfer_status
+--   CHECK (transfer_status IN (
+--     'NOT_STARTED',
+--     'PENDING_VALIDATION',
+--     'TRANSFER_PROCESSING',
+--     'TRANSFERRED',
+--     'TRANSFER_FAILED',
+--     'REVERSAL_PENDING',
+--     'REVERSAL_PROCESSING',
+--     'REVERSED',
+--     'PARTIALLY_REVERSED',
+--     'REVERSAL_FAILED'
+--   ));
+--
+-- COMMENT ON COLUMN public.payments.stripe_reversal_id IS
+--   'Latest Stripe transfer reversal id, or pending_rv_<payment_id>. Never treat pending_rv_ as confirmed.';
+--
+-- CREATE UNIQUE INDEX IF NOT EXISTS uq_payment_adjustments_stripe_refund_id
+--   ON public.payment_adjustments (stripe_refund_id)
+--   WHERE stripe_refund_id IS NOT NULL
+--     AND stripe_refund_id NOT LIKE 'pending_re_%';
+--
+-- CREATE UNIQUE INDEX IF NOT EXISTS uq_payment_adjustments_stripe_reversal_id
+--   ON public.payment_adjustments (stripe_reversal_id)
+--   WHERE stripe_reversal_id IS NOT NULL
+--     AND stripe_reversal_id NOT LIKE 'pending_rv_%';
+--
+-- CREATE TABLE IF NOT EXISTS public.post_transfer_refund_requests (
+--     id uuid PRIMARY KEY DEFAULT uuid_generate_v4(),
+--     payment_id uuid NOT NULL REFERENCES public.payments(id) ON DELETE RESTRICT,
+--     milestone_id uuid NOT NULL REFERENCES public.milestones(id) ON DELETE RESTRICT,
+--     requester_id uuid NOT NULL REFERENCES public.profiles(id) ON DELETE RESTRICT,
+--     provider_id uuid NOT NULL REFERENCES public.profiles(id) ON DELETE RESTRICT,
+--     requested_cents bigint NOT NULL CHECK (requested_cents > 0),
+--     reason text,
+--     status text NOT NULL DEFAULT 'OPEN'
+--       CHECK (status IN ('OPEN', 'PROVIDER_REPLIED', 'ADMIN_APPROVED', 'ADMIN_REJECTED', 'CANCELLED')),
+--     provider_response text CHECK (provider_response IS NULL OR provider_response IN ('accept', 'decline')),
+--     decided_by uuid NULL REFERENCES public.profiles(id) ON DELETE RESTRICT,
+--     decided_at timestamptz NULL,
+--     created_at timestamptz DEFAULT timezone('utc'::text, now()),
+--     updated_at timestamptz DEFAULT timezone('utc'::text, now())
+-- );
+--
+-- CREATE UNIQUE INDEX IF NOT EXISTS uq_one_open_post_transfer_refund_request
+--   ON public.post_transfer_refund_requests (payment_id)
+--   WHERE status IN ('OPEN', 'PROVIDER_REPLIED');
+--
+-- ALTER TABLE public.post_transfer_refund_requests ENABLE ROW LEVEL SECURITY;
+-- -- SELECT: requester, provider, service_role
+-- -- INSERT: requester only (no money movement)
+-- -- UPDATE: provider reply or service_role; financial approve stays service_role
+--
+-- -- claim_reversal_lock / claim_post_transfer_refund_lock: service_role only, not in this phase.

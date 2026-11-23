@@ -22,6 +22,10 @@ const projection = require('../scripts/taxonomy-v2/build-legacy-projection');
 const GENERATED = path.join(ROOT, 'docs', 'taxonomy', 'generated');
 const matrixJson = JSON.parse(fs.readFileSync(path.join(GENERATED, 'legacy-compat-matrix.json'), 'utf8'));
 const TF16 = 'TestFlight 1.0-16';
+// L'archive du build TestFlight 1.0-16 (artifacts/testflight-16, binaire iOS) n'est pas versionnée : sans elle, les deux tests qui exécutent le vrai code
+// de l'ancien client sont ignorés AVEC cette raison écrite (jamais en silence). Ils tournent partout où l'archive est présente.
+const TF16_ARCHIVE = compat.availableBuilds().includes(TF16);
+const NEEDS_TF16 = TF16_ARCHIVE ? {} : { skip: 'archive artifacts/testflight-16 absente (binaire non versionné) : exécution du code de l\'ancien client TestFlight 1.0-16 impossible' };
 const summary = matrixJson.summary.byBuild[TF16];
 
 // ---------------------------------------------------------------------------------------------------------------------
@@ -39,7 +43,7 @@ test('matrice : 516 nœuds, 382 retrouvables par les filtres d\'un ancien build,
     assert.equal(matrixJson.summary.none, 133);
 });
 
-test('matrice : aucun faux positif de FEUILLE ; le bruit de catégorie est celui de l\'ancien code lui-même', () => {
+test('matrice : aucun faux positif de FEUILLE ; le bruit de catégorie est celui de l\'ancien code lui-même', NEEDS_TF16, () => {
     assert.deepEqual(summary.annoncesBridgeFalsePositives, [], 'aucun filtre de feuille ne doit accrocher un nœud hors pont');
     assert.equal(summary.legacyHeuristicNoise.length, 33);
     // Ce bruit vient des recoupements de mots de matchesTaxonomy (« Déménagement » ↔ « Ménage »), pas du pont : on le prouve en l'obtenant sur des
@@ -106,7 +110,7 @@ const { bridges } = compat.buildBridge();
 const allCodes = [...bridges.keys()];
 const SAMPLE = new Set([...allCodes.filter((_, i) => i % 23 === 0), 'plomberie', 'plomberie_fuite', 'demenagement', 'garde_enfants', 'peinture', 'coiffure_afro', 'video_captation_live', 'autre_demande'].filter((c) => bridges.has(c)));
 
-test('direct : chaque nœud de l\'échantillon reste retrouvable par le filtre de sa catégorie (et de sa feuille quand elle existe)', { timeout: 120000 }, () => {
+test('direct : chaque nœud de l\'échantillon reste retrouvable par le filtre de sa catégorie (et de sa feuille quand elle existe)', { timeout: 120000, ...NEEDS_TF16 }, () => {
     const live = matrix.analyse({ builds: [TF16], only: SAMPLE });
     assert.ok(live.rows.length >= 20);
     for (const row of live.rows) {

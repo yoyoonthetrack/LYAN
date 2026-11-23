@@ -5,7 +5,6 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 
-const DEFAULT_BIN = '/Users/mac/hb/Cellar/postgresql@17/17.11_1/bin';
 const SCHEMA = path.join(__dirname, '../../artifacts/staging-v2/phase610w/local-schema.sql');
 const SQL069 = path.join(__dirname, '../../artifacts/staging-v2/phase610k/proposed-069.sql');
 
@@ -19,21 +18,7 @@ const IDS = {
     B: 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb'
 };
 
-function findPgBin() {
-    const candidates = [
-        process.env.LYANN_PG_BIN,
-        process.env.LYANN_610W_PG_BIN,
-        DEFAULT_BIN,
-        '/opt/homebrew/opt/postgresql@17/bin',
-        '/opt/homebrew/bin',
-        '/usr/local/opt/postgresql@17/bin',
-        '/usr/lib/postgresql/17/bin'
-    ].filter(Boolean);
-    for (const dir of candidates) {
-        if (fs.existsSync(path.join(dir, 'psql')) && fs.existsSync(path.join(dir, 'postgres'))) return dir;
-    }
-    return null;
-}
+const findPgBin = require('./pg-bin').findPgBin;
 
 function literal(value) {
     if (value == null) return 'NULL';
@@ -255,11 +240,16 @@ async function startIsolatedPg610w(options) {
     }
     const bin = findPgBin();
     if (!bin) return null;
-    const port = process.env.LYANN_610W_START_PORT || '55441';
+    // Port libre par cluster : plusieurs fichiers de test peuvent tourner en parallèle sans se partager (ni se couper) un serveur.
+    const port = process.env.LYANN_610W_START_PORT || String(await new Promise((resolve, reject) => {
+        const probe = require('net').createServer();
+        probe.on('error', reject);
+        probe.listen(0, '127.0.0.1', () => { const { port: free } = probe.address(); probe.close(() => resolve(free)); });
+    }));
     const db = 'lyann610w';
     const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'lyann-610w-'));
     const logFile = path.join(dataDir, 'pg.log');
-    const user = process.env.USER || 'mac';
+    const user = require('os').userInfo().username;
     spawnSync(path.join(bin, 'initdb'), ['-D', dataDir, '--auth-local=trust', '--auth-host=trust', '-U', user], { encoding: 'utf8' });
     const child = spawn(path.join(bin, 'postgres'), [
         '-D', dataDir, '-p', String(port), '-c', 'listen_addresses=127.0.0.1'

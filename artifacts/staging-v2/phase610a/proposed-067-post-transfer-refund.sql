@@ -1,0 +1,28 @@
+-- PROPOSAL ONLY — do not apply without authorization.
+-- New Staging V2 migration candidate (do not edit 001–066).
+-- Adds explicit reversal lock + ledger columns used by a future
+-- POST /v1/payments/refund-after-transfer (admin / mediated only).
+
+-- ALTER TABLE public.payments
+--   ADD COLUMN IF NOT EXISTS stripe_reversal_id text,
+--   ADD COLUMN IF NOT EXISTS reversal_status text NOT NULL DEFAULT 'NOT_REQUIRED';
+--
+-- -- reversal_status:
+-- --   NOT_REQUIRED | PENDING | REVERSAL_PROCESSING | REVERSED | PARTIALLY_REVERSED | REVERSAL_FAILED
+--
+-- ALTER TABLE public.payments DROP CONSTRAINT IF EXISTS chk_payments_reversal_status;
+-- ALTER TABLE public.payments
+--   ADD CONSTRAINT chk_payments_reversal_status
+--   CHECK (reversal_status IN (
+--     'NOT_REQUIRED', 'PENDING', 'REVERSAL_PROCESSING',
+--     'REVERSED', 'PARTIALLY_REVERSED', 'REVERSAL_FAILED'
+--   ));
+--
+-- COMMENT ON COLUMN public.payments.stripe_reversal_id IS
+--   'Stripe transfer reversal id, or pending_rv_<payment_id> reservation. Never treat pending_rv_ as confirmed.';
+
+-- Optional service_role RPC (not client-callable):
+-- claim_post_transfer_refund_lock(p_payment_id, p_intent)  -- 'reversal' | 'refund'
+--   reversal: SUCCEEDED or PARTIALLY_REFUNDED, transfer TRANSFERRED, stripe_transfer_id NOT NULL,
+--             stripe_reversal_id IS NULL, reversal_status IN ('NOT_REQUIRED','PENDING','REVERSAL_FAILED')
+--   refund after reversal: stripe_reversal_id is a real trr_ / reversal id, or Connect debit confirmed.
