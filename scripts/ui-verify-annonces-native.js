@@ -55,6 +55,8 @@ const LYA = { path: 'results.html?mode=lyanneurs', waitFor: () => document.query
                             const header = appHeader ? (() => { const b = appHeader.getBoundingClientRect(); return { top: Math.round(b.top), bottom: Math.round(b.bottom), height: Math.round(b.height), left: Math.round(b.left), right: Math.round(b.right), el: appHeader.tagName.toLowerCase() + (appHeader.id ? '#' + appHeader.id : '') + '.' + String(appHeader.className).trim().split(/\s+/).slice(0, 3).join('.') }; })() : null;
                             const hero = document.querySelector('main#explorer > header.lyann-universe-header');
                             const heroB = hero ? hero.getBoundingClientRect() : null;
+                            const photoEl = [...document.querySelectorAll('main#explorer .results-v3-photo')].find((n) => getComputedStyle(n).display !== 'none');
+                            const photo = photoEl ? (() => { const b = photoEl.getBoundingClientRect(); const c = getComputedStyle(photoEl); return { w: b.width, h: b.height, nw: photoEl.naturalWidth, nh: photoEl.naturalHeight, fit: c.objectFit, pos: c.objectPosition }; })() : null;
                             const main = document.querySelector('main#explorer') || document.querySelector('main');
                             const cs = (n) => { const c = getComputedStyle(n); return { pt: c.paddingTop, mt: c.marginTop }; };
                             const chain = []; for (let n = hero; n && n !== document.body.parentElement; n = n.parentElement) { const b = n.getBoundingClientRect(); const c = getComputedStyle(n); chain.push({ el: n.tagName.toLowerCase() + (n.id ? '#' + n.id : '') + (n.className && typeof n.className === 'string' ? '.' + n.className.trim().split(/\s+/).slice(0, 3).join('.') : ''), top: Math.round(b.top), pt: c.paddingTop, mt: c.marginTop, pos: c.position }); }
@@ -80,7 +82,7 @@ const LYA = { path: 'results.html?mode=lyanneurs', waitFor: () => document.query
                             });
                             const people = [...document.querySelectorAll('.explorer-card .explorer-person-name')].map((n) => ({ w: Math.round(n.getBoundingClientRect().width), t: n.textContent.trim() }));
                             const peopleCards = [...document.querySelectorAll('.explorer-card')].map((n) => Math.round(n.getBoundingClientRect().height));
-                            return { people, peopleCards, header, heroTop: heroB ? Math.round(heroB.top) : null, heroH: heroB ? Math.round(heroB.height) : null, heroClass: hero ? hero.className : null, chain: chain.slice(0, 6), mainPt: main ? cs(main).pt : null, nav: navB ? { top: Math.round(navB.top), bottom: Math.round(navB.bottom), height: Math.round(navB.height) } : null, innerH: innerHeight, overflow: document.documentElement.scrollWidth - innerWidth, cards, bodyClass: document.body.className.slice(0, 160), safeTop: getComputedStyle(document.documentElement).getPropertyValue('--safe-area-top') || '', navText: nav ? nav.textContent.replace(/\s+/g, ' ').trim() : '' };
+                            return { photo, people, peopleCards, header, heroTop: heroB ? Math.round(heroB.top) : null, heroH: heroB ? Math.round(heroB.height) : null, heroClass: hero ? hero.className : null, chain: chain.slice(0, 6), mainPt: main ? cs(main).pt : null, nav: navB ? { top: Math.round(navB.top), bottom: Math.round(navB.bottom), height: Math.round(navB.height) } : null, innerH: innerHeight, overflow: document.documentElement.scrollWidth - innerWidth, cards, bodyClass: document.body.className.slice(0, 160), safeTop: getComputedStyle(document.documentElement).getPropertyValue('--safe-area-top') || '', navText: nav ? nav.textContent.replace(/\s+/g, ' ').trim() : '' };
                         });
                         if (measureOnly) console.log(tag, JSON.stringify({ header: m.header, heroTop: m.heroTop, heroClass: m.heroClass, gap: m.header && m.heroTop != null ? m.heroTop - m.header.bottom : null, chain: m.chain, cards: m.cards.slice(0, 3).map((c) => ({ name: c.name, nameW: c.nameW, nameLines: c.nameLines, cardH: c.cardH, pillW: c.pillW, top: c.top })) }));
                         if (shots) {
@@ -93,6 +95,9 @@ const LYA = { path: 'results.html?mode=lyanneurs', waitFor: () => document.query
                             }
                         }
                         if (!measureOnly) {
+                            // Photo du bandeau : ENTIÈRE. Les proportions affichées sont celles du fichier (aucune hauteur fixe, aucun recadrage).
+                            check(`${tag} : photo du bandeau entière (proportions du fichier)`, m.photo && m.photo.nw > 0 && Math.abs(m.photo.w / m.photo.h - m.photo.nw / m.photo.nh) < 0.02, m.photo);
+                            check(`${tag} : photo du bandeau pleine largeur (≥ 40 % de la largeur en hauteur)`, m.photo && m.photo.h >= m.photo.w * 0.4, m.photo);
                             if (m.header && m.heroTop != null) {
                                 const gap = m.heroTop - m.header.bottom;
                                 check(`${tag} : bandeau directement sous l'en-tête (écart ≤ 16 px)`, gap >= 0 && gap <= 16, `écart=${gap}`);

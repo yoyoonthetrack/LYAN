@@ -552,13 +552,7 @@ body.is-native-app main#explorer[data-mode="annonces"] .results-v3-header {
     overflow: hidden;
     margin-bottom: 8px;
 }
-body.is-native-app main#explorer[data-mode="annonces"] .results-v3-photo.is-annonces {
-    /* L'image porte déjà le titre et le sous-titre, dans sa moitié basse.
-       Le cadrage reste en bas pour que le texte ne soit jamais coupé. */
-    height: 84px;
-    aspect-ratio: auto;
-    object-position: center 100%;
-}
+/* La photo du bandeau est affichée ENTIÈRE (proportions du fichier, définies dans results-v3.css) : aucune hauteur fixe, aucun recadrage. */
 body.is-native-app main#explorer[data-mode="annonces"] .explorer-annonce-compact {
     position: relative;
     z-index: 1;

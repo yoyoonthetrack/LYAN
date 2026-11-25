@@ -29,14 +29,14 @@ test('Honey tokens are the validated soft values, never saturated yellows', () =
     }
 });
 
-test('Both headers are the supplied artwork: full width, 24px radius, 2.4:1, no overlay text', () => {
+test('Both headers are the supplied artwork: full width, 24px radius, exact file ratio 1024:438 (never cropped), no overlay text', () => {
     const header = rule(css, 'main#explorer .results-v3-header');
     assert.match(header, /box-shadow: none;/);
     assert.match(header, /filter: none;/);
     assert.match(header, /border-radius: 24px/);
     assert.doesNotMatch(header, /gradient/);
     const photo = rule(css, 'main#explorer .results-v3-photo');
-    assert.match(photo, /aspect-ratio: 2\.4 \/ 1/);
+    assert.match(photo, /aspect-ratio: 1024 \/ 438/);
     assert.match(photo, /object-fit: cover/);
     assert.match(photo, /filter: none;/);
     assert.match(photo, /border-radius: 24px/);

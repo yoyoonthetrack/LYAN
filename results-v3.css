@@ -28,23 +28,18 @@ main#explorer #explorerResults .lyann-skel-annonce {
 }
 main#explorer #explorerResults .lyann-skel-profile { min-height: 168px; box-sizing: border-box; }
 
-/* Header : l'image fournie contient déjà le titre, le sous-titre et le décor. Pleine largeur, coins 24 px, proportions conservées. */
+/* Header : l'image fournie contient déjà le titre, le sous-titre et le décor. Pleine largeur, coins 24 px, proportions exactes du fichier (1024 × 438) : l'image est TOUJOURS entière, sur le web comme dans l'app. */
 main#explorer .results-v3-header {
     position: relative; display: block; width: 100%; margin: 0 0 14px; padding: 0; overflow: hidden;
     background: transparent; border-radius: 24px; box-shadow: none; filter: none;
 }
 main#explorer .results-v3-photo {
-    display: none; width: 100%; height: auto; aspect-ratio: 2.4 / 1; object-fit: cover; object-position: center; border-radius: 24px;
+    display: none; width: 100%; height: auto; aspect-ratio: 1024 / 438; object-fit: cover; object-position: center; border-radius: 24px;
     filter: none; box-shadow: none; -webkit-mask-image: none; mask-image: none;
 }
 main#explorer[data-mode="lyanneurs"] .results-v3-photo.is-lyanneurs,
 main#explorer[data-mode="annonces"] .results-v3-photo.is-annonces { display: block; }
 body.is-native-app[data-explorer-mode] main#explorer #explorerPanel { margin-top: 0; }
-body.is-native-app main#explorer[data-mode="annonces"] .results-v3-photo.is-annonces {
-    height: 84px;
-    aspect-ratio: auto;
-    object-position: center 100%;
-}
 
 /* Recherche : une ligne pleine largeur, puis territoire + filtres juste dessous */
 main#explorer .explorer-search-row { display: block; margin: 0 0 10px; }

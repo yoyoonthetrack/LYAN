@@ -51,12 +51,12 @@ test('on iPhone the "Poster une annonce" button stays visible in the Annonces ta
     assert.match(ui, /publishBtn\.hidden = mode === 'lyanneurs'/);
 });
 
-test('the Annonces photo banner on iPhone keeps its baked-in title readable', () => {
+test('the Annonces photo banner on iPhone is shown whole: no fixed height, no crop', () => {
     const results = fs.readFileSync(path.join(root, 'results-v3.css'), 'utf8');
     for (const source of [css, results]) {
-        const rule = source.slice(source.indexOf('main#explorer[data-mode="annonces"] .results-v3-photo.is-annonces {', source.indexOf('is-native-app main#explorer[data-mode="annonces"] .results-v3-photo.is-annonces')));
-        assert.match(rule, /object-position: center 100%;/);
+        assert.doesNotMatch(source, /results-v3-photo\.is-annonces \{[^}]*(height: \d+px|object-position: center 100%)/);
     }
+    assert.match(results, /main#explorer \.results-v3-photo \{[^}]*aspect-ratio: 1024 \/ 438/);
 });
 
 test('a signed-in person without a first name is still greeted', () => {
