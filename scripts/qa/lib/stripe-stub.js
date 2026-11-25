@@ -49,6 +49,8 @@ async function startStripeStub() {
     const route = (method, pattern, fn) => handlers.push({ method, pattern: new RegExp(`^${pattern}$`), fn });
 
     route('POST', '/v1/payment_intents', ({ body }) => {
+        const armed = failIfArmed('payment_intent');
+        if (armed) return [armed.status || 500, { error: { type: 'api_error', message: armed.message || 'panne simulée de Stripe' } }];
         const pi = {
             id: id('pi'), object: 'payment_intent', amount: Number(body.amount), currency: body.currency || 'eur', status: 'requires_payment_method',
             metadata: body.metadata || {}, livemode: false, latest_charge: null, last_payment_error: null, created: now(),

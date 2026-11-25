@@ -2368,6 +2368,11 @@ function paymentWritePaths() {
 }
 
 function applyPaymentSucceeded(payment, intent) {
+    // Défense en profondeur : un événement « succeeded » dont l'objet porte un autre statut n'a pas été confirmé par Stripe.
+    // Un événement authentique est toujours « succeeded » ; l'absence de champ (objets réduits des tests) reste admise.
+    if (intent && typeof intent.status === 'string' && intent.status !== 'succeeded') {
+        return { ok: false, code: 'INTENT_NOT_SUCCEEDED' };
+    }
     const charged = Number(intent?.amount);
     const expected = Number(payment?.customer_total_cents);
     if (!Number.isFinite(charged) || charged !== expected) return { ok: false, code: 'AMOUNT_MISMATCH' };

@@ -49,3 +49,13 @@ test('the webhook handler only writes FUNDED over a milestone waiting for paymen
     const guard = server.slice(at, at + 400);
     assert.match(guard, /\.in\('status', \['PENDING', 'FUNDED'\]\)/);
 });
+
+test('un événement « succeeded » dont le PaymentIntent n est pas succeeded ne finance rien (Stripe n a pas confirmé)', () => {
+    const created = { payment_status: 'CREATED', customer_total_cents: 3149, milestone_status: 'PENDING' };
+    for (const status of ['requires_payment_method', 'requires_action', 'processing', 'canceled', 'requires_confirmation']) {
+        const decision = applyPaymentSucceeded(created, { ...intent, status });
+        assert.equal(decision.ok, false, status);
+        assert.equal(decision.code, 'INTENT_NOT_SUCCEEDED', status);
+    }
+    assert.equal(applyPaymentSucceeded(created, { ...intent, status: 'succeeded' }).milestone_status, 'FUNDED');
+});
