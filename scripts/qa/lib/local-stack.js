@@ -358,7 +358,7 @@ async function startLocalStack(options = {}) {
         async startApi(extraEnv = {}) {
             assertLocalOnly(extraEnv);
             if (api) throw new Error('API déjà lancée');
-            apiPort = await freePort();
+            apiPort = Number(extraEnv.PORT) || await freePort();
             const empty = path.join(dir, 'empty.env');
             fs.writeFileSync(empty, '');
             api = spawn(process.execPath, [path.join(ROOT, 'api', 'server.js')], {
