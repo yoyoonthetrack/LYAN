@@ -197,10 +197,10 @@ test('the Affiner panel is an accessible bottom sheet with swipe, expand, Escape
 
 // ── 1. Headers ───────────────────────────────────────────────────────────────────────────────────────────────────
 
-test('headers: supplied artwork, full width, 2.4:1, no HTML title over the image', () => {
+test('headers: supplied artwork, full width, exact file ratio 1024:438, no HTML title over the image', () => {
     const block = resultsCss.slice(resultsCss.indexOf('main#explorer .results-v3-header {'), resultsCss.indexOf('body.is-native-app[data-explorer-mode]'));
     assert.doesNotMatch(block, /gradient\(|mask-image: linear|rgba\(22, 61, 45/);
-    assert.match(block, /aspect-ratio: 2\.4 \/ 1/);
+    assert.match(block, /aspect-ratio: 1024 \/ 438/);
     assert.match(block, /object-fit: cover/);
     assert.match(block, /border-radius: 24px/);
     assert.doesNotMatch(results, /results-v3-overlay/);

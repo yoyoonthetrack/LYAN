@@ -24,8 +24,8 @@ for (const re of forbidden) {
 }
 assert.doesNotMatch(html, /editorial-highlights/, 'the editorial module is Découvrir-only');
 
-// Header: the supplied artwork already includes title and subtitle. Full width, 24px radius, 2.4:1, no overlay.
-assert.match(css, /aspect-ratio: 2\.4 \/ 1/);
+// Header: the supplied artwork already includes title and subtitle. Full width, 24px radius, exact file ratio 1024:438 (never cropped), no overlay.
+assert.match(css, /aspect-ratio: 1024 \/ 438/);
 assert.match(css, /object-fit: cover/);
 assert.match(css, /border-radius: 24px/);
 assert.doesNotMatch(css.slice(css.indexOf('main#explorer .results-v3-header {'), css.indexOf('body.is-native-app[data-explorer-mode]')), /gradient\(|mask-image: linear|filter: (?!none)/, 'no gradient, veil or filter on the header');

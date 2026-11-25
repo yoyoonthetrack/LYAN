@@ -53,7 +53,7 @@ test('Map summary is one short line', () => {
 
 test('Headers, cards and back-office layout keep the validated direction', () => {
     const css = fs.readFileSync('results-v3.css', 'utf8');
-    assert.match(css, /aspect-ratio: 2\.4 \/ 1/);
+    assert.match(css, /aspect-ratio: 1024 \/ 438/);
     assert.match(css, /object-fit: cover/);
     assert.match(css, /\.explorer-annonce\.explorer-card \{ background: var\(--lyann-white\);/);
     assert.doesNotMatch(css, /\.results-v3-overlay/);
