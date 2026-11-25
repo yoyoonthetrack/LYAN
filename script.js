@@ -7096,7 +7096,7 @@ safeDomReady(() => {
                     <i class="ph ph-broadcast"></i> Annonces (${reqCount})
                 </button>
                 <button type="button" class="activity-tab-chip ${activeTab === 'missions' ? 'active' : ''}" onclick="window.switchActivityTab('missions', '${currentUserId}')">
-                    <i class="ph ph-hand-heart"></i> Missions (${missCount})
+                    <i class="ph ph-hand-heart"></i> ${myDossiers.length ? 'Dossiers' : 'Missions'} (${missCount})
                 </button>
                 <button type="button" class="activity-tab-chip ${activeTab === 'offers' ? 'active' : ''}" onclick="window.switchActivityTab('offers', '${currentUserId}')">
                     <i class="ph ph-paper-plane-tilt"></i> Propositions (${offCount})
@@ -11235,9 +11235,12 @@ safeDomReady(() => {
                 first.checked = true;
                 applyWizardTitle(choices[0], { picked: true });
             }
+            // Sans service de propositions, le titre ne vient que des mots de l'auteur : on le dit au lieu de le faire passer pour une suggestion.
             setWizardTitleStatus(result?.error === 'RATE'
                 ? 'Trop de propositions demandées. Le premier titre est retenu : vous pouvez le modifier.'
-                : 'Ce titre est proposé. Vous pouvez le modifier.');
+                : (result?.error === 'UNAVAILABLE'
+                    ? 'Les propositions de titre sont indisponibles. Ce titre reprend vos mots : vous pouvez le modifier.'
+                    : 'Ce titre est proposé. Vous pouvez le modifier.'));
             if (titleSuggestBtn) titleSuggestBtn.hidden = false;
             return;
         }
@@ -11499,7 +11502,7 @@ safeDomReady(() => {
                             banner.style.background = "#FFF9EC";
                             banner.style.borderColor = "rgba(229, 179, 69, 0.4)";
                             banner.style.color = "#8A6405";
-                            banner.innerHTML = `<i class="ph-fill ph-info" style="color: #E5B345; font-size: 1.25rem; flex-shrink: 0; margin-top: 2px;"></i> <div style="flex: 1; min-width: 0; white-space: normal; word-break: break-word; overflow-wrap: anywhere;"><b>Demande enregistrée :</b> ${window.escapeSearchHtml(result ? result.title : desc)} <span style="font-size:0.85rem; color: var(--text-muted); font-weight:400; display: block; margin-top:2px;">Vous pouvez adapter le domaine ci-dessous si souhaité.</span></div>`;
+                            banner.innerHTML = `<i class="ph-fill ph-info" style="color: #E5B345; font-size: 1.25rem; flex-shrink: 0; margin-top: 2px;"></i> <div style="flex: 1; min-width: 0; white-space: normal; word-break: break-word; overflow-wrap: anywhere;"><b>Catégorie à préciser :</b> ${window.escapeSearchHtml(result ? result.title : desc)} <span style="font-size:0.85rem; color: var(--text-muted); font-weight:400; display: block; margin-top:2px;">Nous n'avons pas pu classer cette demande automatiquement. Choisissez le domaine qui convient ci-dessous ; sinon elle sera publiée comme « Autre besoin · Demande à classer ».</span></div>`;
                         }
                     }
 

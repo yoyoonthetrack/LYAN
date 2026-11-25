@@ -64,7 +64,7 @@ test('6.33B chat only links a dossier when resolveEventDossier is ok', () => {
     assert.match(chat, /return window\.LYANN_MISSION_SURFACES\.openDossier/);
 });
 
-test('web and iOS hide the old mission banner in favor of Missions (n)', () => {
+test('web and iOS hide the old mission banner in favor of Dossiers (n)', () => {
     const css = src('style.css');
     const chat = src('chat-logic.js');
     const surfaces = src('mission-surfaces.js');
@@ -72,7 +72,7 @@ test('web and iOS hide the old mission banner in favor of Missions (n)', () => {
     assert.match(css, /#chatModal #chatFinanceStrip/);
     assert.match(chat, /paintTogetherButton/);
     assert.doesNotMatch(chat.slice(chat.indexOf('function paintThreadBusinessBanner'), chat.indexOf('window.isUserBlocked')), /paintCompactThreadBanner/);
-    assert.match(surfaces, /Missions \(' \+ count \+ '\)/);
+    assert.match(surfaces, /Dossiers \(' \+ count \+ '\)/);
     const feed = src('feed.html');
     assert.match(feed, /id="chatHeaderActions"/);
     assert.match(feed, /id="chatToggleFavoriteBtn"/);

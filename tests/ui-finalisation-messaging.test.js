@@ -14,7 +14,7 @@ const rule = (css, selector) => {
     return css.slice(at, css.indexOf('}', at));
 };
 
-test('les cinq filtres « Missions ensemble » restent visibles : retour à la ligne, pas de défilement horizontal caché', () => {
+test('les cinq filtres « Dossiers ensemble » restent visibles : retour à la ligne, pas de défilement horizontal caché', () => {
     const filters = rule(style, '.chat-mission-picker-filters');
     assert.match(filters, /flex-wrap:\s*wrap/);
     assert.doesNotMatch(filters, /overflow-x:\s*auto/);

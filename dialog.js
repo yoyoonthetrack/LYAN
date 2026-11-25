@@ -80,6 +80,34 @@ window.lyannSanitizeUserMessage = function(message) {
 const LYANN_TOAST_ICONS = { success: 'ph-check-circle', warning: 'ph-warning-circle', error: 'ph-x-circle', info: 'ph-info' };
 const LYANN_TOAST_COLORS = { success: '#7FC79A', warning: '#F2C14E', error: '#F28B82', info: '#FAF7F2' };
 
+// A toast must stay fully readable above whatever bar sits at the bottom of the screen: the native tab bar, or the
+// sticky footer of a modal (publication, devis, paiement). The offset follows the highest visible bar instead of a fixed number.
+const LYANN_TOAST_BASE_OFFSET = 88;
+const LYANN_TOAST_BAR_SELECTORS = [
+    '.mobile-bottom-nav',
+    '.modal-overlay.active .modal-footer',
+    '.chat-overlay-pane .chat-footer',
+    '#lyannDialogOverlay.active .lyann-dialog-actions'
+];
+window.lyannToastBottomOffset = function() {
+    const viewportHeight = window.innerHeight || document.documentElement.clientHeight || 0;
+    let offset = 0;
+    if (!viewportHeight) return `calc(${LYANN_TOAST_BASE_OFFSET}px + env(safe-area-inset-bottom, 0px))`;
+    LYANN_TOAST_BAR_SELECTORS.forEach((selector) => {
+        document.querySelectorAll(selector).forEach((bar) => {
+            if (!bar.getClientRects().length) return;
+            const style = window.getComputedStyle(bar);
+            if (style.visibility === 'hidden' || style.display === 'none') return;
+            const rect = bar.getBoundingClientRect();
+            // Only a bar docked in the lower part of the screen counts.
+            if (rect.height <= 0 || rect.top < viewportHeight * 0.4 || rect.bottom < viewportHeight - 4) return;
+            offset = Math.max(offset, Math.ceil(viewportHeight - rect.top) + 12);
+        });
+    });
+    // A measured bar already spans the safe area; the default offset still has to add it.
+    return offset ? `${offset}px` : `calc(${LYANN_TOAST_BASE_OFFSET}px + env(safe-area-inset-bottom, 0px))`;
+};
+
 window.lyannToast = function(message, type = 'info') {
     if (!message || !document.body) return;
     if (/devis actif\s*\(SENT|existe déjà pour cette invitation/i.test(String(message))) return;
@@ -93,6 +121,7 @@ window.lyannToast = function(message, type = 'info') {
         container.style.cssText = 'position:fixed;left:50%;transform:translateX(-50%);bottom:calc(88px + env(safe-area-inset-bottom, 0px));z-index:' + window.LYANN_LAYER.toast + ';display:flex;flex-direction:column;align-items:center;gap:8px;pointer-events:none;width:min(92vw,420px);';
         document.body.appendChild(container);
     }
+    container.style.bottom = window.lyannToastBottomOffset();
     while (container.children.length >= 3) container.firstChild.remove();
 
     const toast = document.createElement('div');

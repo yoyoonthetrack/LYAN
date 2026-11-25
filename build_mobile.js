@@ -107,7 +107,8 @@ for (const file of rootFiles) {
   copyFileBuilt(path.join(srcDir, file), path.join(sharedDist, file));
 }
 
-for (const dir of ['vendor', 'assets']) {
+// 'sounds' : le carillon de notification (sounds/lyann-notif.mp3) est chargé par chemin relatif ; sans ce dossier le natif répond 404.
+for (const dir of ['vendor', 'assets', 'sounds']) {
   const source = path.join(srcDir, dir);
   if (fs.existsSync(source)) fs.cpSync(source, path.join(sharedDist, dir), { recursive: true, force: true });
 }

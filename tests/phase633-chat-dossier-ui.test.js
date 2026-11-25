@@ -92,7 +92,7 @@ test('6.33 dossier sheet is a visual card with next-step box', () => {
     assert.match(surfaces, /chat-dossier-card-head/);
     assert.match(surfaces, /Prochaine étape/);
     assert.match(surfaces, /Historique et jalons/);
-    assert.match(surfaces, /Missions \('/);
+    assert.match(surfaces, /Dossiers \('/);
     assert.match(css, /chat-todo-panel/);
     assert.match(css, /chat-dossier-next/);
     assert.match(css, /chat-notice-compact/);

@@ -55,7 +55,7 @@
             '<div class="chat-mission-picker-head">',
             '  <button type="button" class="chat-mission-picker-back" data-picker-back aria-label="Retour au chat"><i class="ph ph-arrow-left"></i></button>',
             '  <div>',
-            '    <h4 class="chat-mission-picker-title">Missions ensemble</h4>',
+            '    <h4 class="chat-mission-picker-title">Dossiers ensemble</h4>',
             '    <p class="chat-mission-picker-sub" data-picker-count></p>',
             '  </div>',
             '</div>',
@@ -170,8 +170,10 @@
             host.insertBefore(button, host.firstChild);
         }
         button.hidden = false;
-        button.innerHTML = '<i class="ph ph-briefcase" aria-hidden="true"></i> Missions (' + count + ')';
-        button.setAttribute('aria-label', 'Missions, ' + count);
+        // Un dossier est un fil rattaché à une annonce (discussion, devis, mission). Seuls ceux qui portent une mission sont des missions.
+        const missions = dossiers.filter((row) => row && row.missionId).length;
+        button.innerHTML = '<i class="ph ph-briefcase" aria-hidden="true"></i> Dossiers (' + count + ')';
+        button.setAttribute('aria-label', 'Dossiers, ' + count + (missions ? ', dont ' + missions + (missions > 1 ? ' missions' : ' mission') : ', aucune mission'));
         return count;
     }
 

@@ -10,7 +10,7 @@ test('6.27 surfaces keep picker and dossier out of the thread', () => {
     const chat = fs.readFileSync(path.join(__dirname, '..', 'chat-logic.js'), 'utf8');
     const css = fs.readFileSync(path.join(__dirname, '..', 'style.css'), 'utf8');
     const ui = fs.readFileSync(path.join(__dirname, '..', 'messaging-ui.js'), 'utf8');
-    assert.match(surfaces, /Missions ensemble/);
+    assert.match(surfaces, /Dossiers ensemble/);
     assert.match(surfaces, /chatMissionPickerOverlay/);
     assert.match(surfaces, /openDossier/);
     assert.match(surfaces, /filterDossiers/);

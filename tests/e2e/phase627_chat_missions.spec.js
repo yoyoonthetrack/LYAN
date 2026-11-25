@@ -17,7 +17,7 @@ test.describe('6.27 chat missions UX', () => {
   test('C: six missions stay behind one compact button', async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 });
     await page.goto(file(6));
-    await expect(page.locator('#chatMissionsTogetherBtn')).toHaveText(/Missions ensemble \(6\)/);
+    await expect(page.locator('#chatMissionsTogetherBtn')).toHaveText(/Dossiers \(6\)/);
     await expect(page.locator('.chat-dossier-chip')).toHaveCount(0);
     await page.locator('#chatMissionsTogetherBtn').click();
     await expect(page.locator('#chatMissionPickerOverlay')).toBeVisible();
@@ -28,7 +28,7 @@ test.describe('6.27 chat missions UX', () => {
   test('D+E+F+H+I: 27 missions, inverted R2, dossier then back to chat', async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 });
     await page.goto(file(27));
-    await expect(page.locator('#chatMissionsTogetherBtn')).toHaveText(/Missions ensemble \(27\)/);
+    await expect(page.locator('#chatMissionsTogetherBtn')).toHaveText(/Dossiers \(27\)/);
     await page.locator('#chatMissionsTogetherBtn').click();
     await expect(page.locator('.chat-mission-pick')).toHaveCount(27);
     await page.locator('#chatMissionPickerSearch').fill('terrasse');

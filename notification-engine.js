@@ -82,10 +82,17 @@
     let knownNotificationIds = new Set();
     const hydratedUsers = new Set();
 
+    // Missing or undecodable chime: stay silent. Never retry the download, never raise an error, never block a notification.
+    let notificationSoundUnavailable = false;
+
     function ensureNotificationAudio() {
-        if (typeof window === 'undefined' || typeof Audio === 'undefined') return null;
+        if (typeof window === 'undefined' || typeof Audio === 'undefined' || notificationSoundUnavailable) return null;
         if (!notificationAudio) {
             notificationAudio = new Audio(SOUND_URL);
+            notificationAudio.addEventListener('error', () => {
+                notificationSoundUnavailable = true;
+                notificationAudio = null;
+            });
             notificationAudio.preload = 'auto';
             notificationAudio.setAttribute('playsinline', '');
             notificationAudio.volume = 0.85;

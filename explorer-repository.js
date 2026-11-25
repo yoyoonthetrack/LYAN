@@ -75,6 +75,11 @@
         return data || [];
     }
 
+    // A row without the column (database before the moderation migration) keeps the previous behaviour.
+    function isPubliclyApproved(row) {
+        return !row || row.public_moderation_status == null || row.public_moderation_status === 'approved';
+    }
+
     async function loadRequests(options = {}) {
         // Resolve identity before choosing the cache namespace and data boundary.
         await window.LYANN_AUTH_STATE?.ready?.();
@@ -95,7 +100,10 @@
                 if (client()?.decoratePlanBadges) await client().decoratePlanBadges(rows.map(r => r.profiles).filter(Boolean));
                 return rows;
             }
-            const requests = await readAll('requests', q => q.eq('visibility', 'PUBLIC').eq('status', 'OPEN').eq('safety_status', 'SAFE').is('target_user_id', null).in('classification_status', ['CLASSIFIED', 'UNCLASSIFIED']));
+            // RLS lets an author read their own announcement while it awaits moderation. The public explorer (list AND map)
+            // shows approved announcements only, exactly like the visitor endpoint; the author finds a pending one in their own space.
+            const requests = (await readAll('requests', q => q.eq('visibility', 'PUBLIC').eq('status', 'OPEN').eq('safety_status', 'SAFE').is('target_user_id', null).in('classification_status', ['CLASSIFIED', 'UNCLASSIFIED'])))
+                .filter(isPubliclyApproved);
             const ids = [...new Set(requests.map(r => r.requester_id).filter(Boolean))];
             const profiles = new Map();
             for (let offset = 0; offset < ids.length; offset += 100) {
@@ -190,5 +198,5 @@
 
     function invalidate() { window.LYANN_DATA_CACHE?.invalidate('explorer'); }
     window.addEventListener('lyann_request_created', invalidate);
-    window.LYANN_EXPLORER_REPOSITORY = { load, loadRequests, taxonomy, discover, invalidate, mapProfile };
+    window.LYANN_EXPLORER_REPOSITORY = { load, loadRequests, isPubliclyApproved, taxonomy, discover, invalidate, mapProfile };
 })();
