@@ -136,6 +136,7 @@ test('nettoyage QA : ne touche que account_origin = lyann_qa, jamais le support 
 
 test('backend de test local : préalable (Live, Staging, adresse publique, clés) et démarrage en mode rebuild isolé', async () => {
     const { preflight, buildServerEnv, SUPABASE_URL } = require('../scripts/qa/hosted-qa-server');
+    const base0 = { serviceKey: 'sb_secret_fakefakefake' };
     const base = { stripe: GOOD, serviceKey: 'sb_secret_fakefakefake', anonKey: 'sb_publishable_fake', bind: '127.0.0.1' };
     assert.deepEqual(preflight(base), []);
     assert.ok(preflight({ ...base, stripe: { ...GOOD, STRIPE_SECRET_KEY: 'sk_live_abc' } }).length > 0);
@@ -154,7 +155,7 @@ test('backend de test local : préalable (Live, Staging, adresse publique, clés
     // Démarrage réel en mode rebuild (clés factices, aucune requête sortante déclenchée) : l'identité annonce l'isolation.
     const { spawn } = require('child_process');
     const port = 20000 + Math.floor(Math.random() * 20000);
-    const child = spawn(process.execPath, [path.join(__dirname, '..', 'api', 'server.js')], {
+    const child = spawn(process.execPath, [path.join(__dirname, '..', 'scripts', 'qa', 'gateway-entry.js')], {
         cwd: path.join(__dirname, '..'), stdio: 'ignore', env: { ...buildServerEnv({ stripe: GOOD, serviceKey: base.serviceKey, anonKey: base.anonKey, port, bind: '127.0.0.1', empty: '/dev/null' }) }
     });
     try {
@@ -167,6 +168,59 @@ test('backend de test local : préalable (Live, Staging, adresse publique, clés
         assert.equal(identity.rebuild, true);
         assert.equal(identity.production, false);
         assert.equal(identity.staging, false);
+
+        // Frontière réelle de la passerelle (requêtes qui ne déclenchent aucun appel sortant).
+        const base = `http://127.0.0.1:${port}`;
+        const call = async (p, init = {}) => { const r = await fetch(base + p, init); return { status: r.status, text: await r.text() }; };
+        const all = [];
+        const note = (r) => { all.push(r.text); return r; };
+        // Porte réduite : pas de statique, pas de remontée de dossier, pas de réécriture par en-tête.
+        for (const p of ['/package.json', '/api/server.js', '/scripts/sql/production-qa-purge.sql', '/v1/../package.json', '/v1/%2e%2e/package.json', '/v1//x', '/index.html', '/']) {
+            assert.equal(note(await call(p)).status, 404, p);
+        }
+        assert.equal(note(await call('/v1/runtime/identity', { headers: { 'x-original-url': '/package.json' } })).status, 200);
+        // Origines : l'origine native est admise, tout navigateur tiers est refusé.
+        assert.equal(note(await call('/v1/runtime/identity', { headers: { origin: 'capacitor://localhost' } })).status, 200);
+        for (const origin of ['https://evil.example', 'https://lyann.app', 'http://192.168.1.27:8787', 'null']) {
+            const r = note(await call('/v1/runtime/identity', { headers: { origin } }));
+            assert.equal(r.status, 403, origin);
+            assert.match(r.text, /REBUILD_ORIGIN_NOT_ALLOWED/);
+        }
+        // Administration : jeton exigé ; aucune écriture administrateur hors modération QA.
+        assert.equal(note(await call('/v1/admin/me')).status, 401);
+        assert.equal(note(await call('/v1/admin/ops/summary')).status, 401);
+        for (const [m, p] of [['POST', '/v1/admin/moderation-center/users/b6869f7a-6071-46e0-9a5e-f28b9df65a30/sanction'], ['PUT', '/v1/admin/team/x'], ['DELETE', '/v1/admin/anything'],
+            ['POST', '/v1/admin/moderation-center/content/request/3a11a22e-91d4-4dbf-ab70-38184d8f692c'], ['POST', '/v1/admin/moderation-center/content/request/c02361df-02a1-4724-8898-fa0d9ba84ec4']]) {
+            assert.equal(note(await call(p, { method: m })).status, 403, m + ' ' + p);
+        }
+        // Routes historiques coupées, webhook sans signature refusé, aucune création de paiement sans jeton.
+        for (const [m, p] of [['POST', '/v1/auth/login'], ['GET', '/v1/members'], ['POST', '/v1/deals/lyanner'], ['POST', '/v1/payments/create-intent'], ['POST', '/v1/payments/validate-and-transfer'], ['POST', '/v1/payments/dispute']]) {
+            assert.equal(note(await call(p, { method: m })).status, 410, m + ' ' + p);
+        }
+        for (const p of ['/v1/payments/webhook', '/v1/webhooks/stripe']) assert.equal(note(await call(p, { method: 'POST', body: '{}', headers: { 'content-type': 'application/json' } })).status, 400, p);
+        // Balayage : toute route sensible, sans jeton, doit refuser (jamais 2xx) ; les travailleurs internes se ferment faute de secret.
+        const protectedRoutes = [
+            ['GET', '/v1/payments/finance-snapshot'], ['POST', '/v1/notifications/devices'], ['POST', '/v1/notifications/devices/deactivate'],
+            ['GET', '/v1/notifications/push-drain'], ['POST', '/v1/notifications/push-drain'], ['POST', '/v1/notifications/push-test'],
+            ['POST', '/v1/payments/connect/account'], ['POST', '/v1/payments/connect/onboarding-link'], ['POST', '/v1/payments/connect/express-dashboard-link'],
+            ['GET', '/v1/payments/connect/status'], ['GET', '/v1/payments/connect/peer-status'], ['GET', '/v1/payments/saved-cards'],
+            ['DELETE', '/v1/payments/saved-cards/pm_x'], ['POST', '/v1/payments/customer-session'], ['POST', '/v1/payments/create-milestone-intent'],
+            ['POST', '/v1/milestones/start-work'], ['POST', '/v1/milestones/submit-completion'], ['POST', '/v1/milestones/release-payment'],
+            ['POST', '/v1/milestones/claim-transfer'], ['POST', '/v1/milestones/raise-dispute'], ['POST', '/v1/milestones/request-cancel'],
+            ['POST', '/v1/milestones/decide-cancel'], ['POST', '/v1/payments/post-transfer-refund-requests'], ['GET', '/v1/payments/post-transfer-refund-requests'],
+            ['GET', '/v1/payments/post-transfer-refund-requests/x'], ['POST', '/v1/payments/post-transfer-refund-requests/x/reply'],
+            ['POST', '/v1/payments/refund-untransferred'], ['PUT', '/v1/requests/x/location'], ['POST', '/v1/auth/delete-account'], ['POST', '/v1/auth/continue-signup'],
+            ['GET', '/v1/editorial/collect'], ['GET', '/v1/editorial/collect/scheduled'], ['GET', '/v1/internal/bokantaj/media-sweep'], ['POST', '/v1/internal/moderation/run'],
+            ['GET', '/v1/admin/moderation-center'], ['GET', '/v1/admin/finance'], ['GET', '/v1/admin/users']
+        ];
+        for (const [m, p] of protectedRoutes) {
+            const r = note(await call(p, { method: m }));
+            assert.ok([400, 401, 403, 404, 410, 503].includes(r.status) && !/"success":true/.test(r.text), m + ' ' + p + ' -> ' + r.status);
+            assert.notEqual(r.status, 404, m + ' ' + p + ' : route inconnue du balayage');
+        }
+        // Aucun secret dans aucune réponse.
+        const dump = all.join('\n');
+        for (const secret of [base0.serviceKey, GOOD.STRIPE_SECRET_KEY, GOOD.STRIPE_WEBHOOK_SECRET]) assert.equal(dump.includes(secret), false);
     } finally { child.kill('SIGTERM'); }
 });
 

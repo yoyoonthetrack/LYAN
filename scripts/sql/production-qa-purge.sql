@@ -8,6 +8,11 @@
 -- désactivée, aucun déclencheur non plus : si un déclencheur ou une contrainte refuse une suppression, TOUT est annulé (transaction).
 -- Garde-fous, vérifiés dans la transaction avant validation :
 --   * jamais un administrateur, le compte support ni le propriétaire ;
+--   * HISTORIQUE FINANCIER : la purge supprime les lignes `payments` du périmètre alors que les objets Stripe Test (PaymentIntent, charge,
+--     transfert, compte Connect) subsistent côté Stripe. Elle est donc refusée (exécution seulement) : (a) toujours, si un paiement du
+--     périmètre n'est pas soldé (ni FAILED/CANCELLED/REFUNDED, ni SUCCEEDED+TRANSFERRED/REVERSED) ou si un litige / une demande de
+--     remboursement après transfert est ouvert ; (b) sinon, tant que -v financial_ack=on n'est pas fourni, ce que fait seulement
+--     scripts/qa/purge-qa-perimeter.sh après export du registre (scripts/qa/export-qa-ledger.sh). Jamais de purge automatique ;
 --   * toute table dont aucune ligne n'est dans le périmètre garde exactement le même nombre de lignes ;
 --   * pour les autres tables, avant - après = lignes du périmètre ;
 --   * les comptes (auth.users) supprimés sont exactement ceux du périmètre.
@@ -17,7 +22,11 @@
 \else
 \set execute off
 \endif
-SELECT set_config('lyann.qa_purge_execute', :'execute', true);
+\if :{?financial_ack}
+\else
+\set financial_ack off
+\endif
+SELECT set_config('lyann.qa_purge_execute', :'execute', true), set_config('lyann.qa_financial_ack', :'financial_ack', true);
 
 -- Expression de clé primaire d'une table (les ctid ne sont pas stables : une action ON DELETE SET NULL réécrit les lignes).
 CREATE FUNCTION pg_temp.qa_pk(p_tbl regclass, p_alias text) RETURNS text LANGUAGE plpgsql AS $f$
@@ -63,6 +72,22 @@ BEGIN
     END IF;
     IF EXISTS (SELECT 1 FROM auth.users u JOIN public.lyann_runtime_config c ON c.key = 'owner_signup_email' AND lower(c.value) = lower(u.email) WHERE u.id = ANY (v_qa)) THEN
         RAISE EXCEPTION 'purge QA refusée : le propriétaire est dans le périmètre';
+    END IF;
+
+    -- Historique financier : voir l'en-tête. Contrôlé aussi en simulation (la simulation signale ce qui bloquerait l'exécution).
+    SELECT count(*) INTO v_n FROM public.payments WHERE requester_id = ANY (v_qa) OR provider_id = ANY (v_qa);
+    IF v_n > 0 THEN
+        IF EXISTS (SELECT 1 FROM public.payments p WHERE (p.requester_id = ANY (v_qa) OR p.provider_id = ANY (v_qa))
+                   AND NOT (p.payment_status IN ('FAILED', 'CANCELLED', 'REFUNDED') OR (p.payment_status = 'SUCCEEDED' AND p.transfer_status IN ('TRANSFERRED', 'REVERSED')))) THEN
+            RAISE EXCEPTION 'purge QA refusée : % paiement(s) du périmètre, dont au moins un non soldé (fonds en cours, retenus ou litige) : régler côté Stripe Test et Supabase avant toute purge', v_n;
+        END IF;
+        IF EXISTS (SELECT 1 FROM public.disputes d WHERE d.status NOT IN ('RESOLVED_CLIENT', 'RESOLVED_PROVIDER', 'RESOLVED_PARTIAL', 'CANCELLED') AND (d.requester_id = ANY (v_qa) OR d.provider_id = ANY (v_qa))) THEN
+            RAISE EXCEPTION 'purge QA refusée : un litige du périmètre est ouvert';
+        END IF;
+        IF v_exec AND coalesce(current_setting('lyann.qa_financial_ack', true), 'off') <> 'on' THEN
+            RAISE EXCEPTION 'purge QA refusée : % paiement(s) de test dans le périmètre ; la purge les effacerait de Supabase sans toucher à Stripe Test. Exporter le registre (scripts/qa/export-qa-ledger.sh) puis utiliser purge-qa-perimeter.sh --execute --ledger <fichier>', v_n;
+        END IF;
+        RAISE NOTICE 'historique financier : % paiement(s) de test soldé(s) dans le périmètre (les objets Stripe Test correspondants subsisteront : voir le registre)', v_n;
     END IF;
 
     CREATE TEMP TABLE _qa_rows (tbl regclass NOT NULL, pk text NOT NULL, PRIMARY KEY (tbl, pk)) ON COMMIT DROP;

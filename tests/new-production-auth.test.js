@@ -67,6 +67,18 @@ test('origines navigateur de la cible rebuild : son déploiement seulement, jama
     assert.equal(isolation.rebuildBrowserOriginAllowed('https://lyann.app', { LYANN_REBUILD_PUBLIC_ORIGIN: 'https://lyann.app' }), false);
 });
 
+test('coque native : refusée par défaut, admise seulement sur demande explicite et seulement ces deux origines exactes', () => {
+    const on = { LYANN_REBUILD_NATIVE_ORIGINS: 'enabled' };
+    for (const origin of ['capacitor://localhost', 'ionic://localhost']) {
+        assert.equal(isolation.rebuildBrowserOriginAllowed(origin, {}), false, origin + ' refusée par défaut');
+        assert.equal(isolation.rebuildBrowserOriginAllowed(origin, { LYANN_REBUILD_NATIVE_ORIGINS: 'on' }), false);
+        assert.equal(isolation.rebuildBrowserOriginAllowed(origin, on), true, origin + ' admise sur demande');
+    }
+    for (const bad of ['capacitor://evil', 'capacitor://localhost:3000', 'file://', 'null', 'http://localhost', 'https://lyann.app', 'https://evil.example', 'http://192.168.1.27:8787']) {
+        assert.equal(isolation.rebuildBrowserOriginAllowed(bad, on), false, bad);
+    }
+});
+
 test('passerelle : sur la cible rebuild, aucun paiement, administration protégée, origine contrôlée', async (t) => {
     let gateway;
     const saved = { ...process.env };

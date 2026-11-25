@@ -96,3 +96,13 @@ Publication → `pending` → décision par ton compte OWNER (centre de modérat
 - Notifications : seules les notifications dans l'application sont testées ; les notifications push restent coupées (aucune variable `PUSH_*`).
 - OAuth Google côté iPhone et e-mails de confirmation : validés seulement sur l'hébergé, pendant ton passage.
 - Android : bloqué (pas de JDK).
+
+## Préflight avant les tests iPhone (backend local, annonces, historique financier)
+
+- **Backend** : `scripts/qa/hosted-qa-server.js` lance `scripts/qa/gateway-entry.js` = la passerelle `api/index.js` devant l'application (jamais `api/server.js` seul).
+  Seules les routes `/v1/*` répondent (pas de statique), origines : `capacitor://localhost`/`ionic://localhost` (opt-in `LYANN_REBUILD_NATIVE_ORIGINS=enabled`) et rien d'autre ;
+  écritures `/v1/admin/**` refusées sauf décision de modération d'une annonce d'auteur QA hors liste protégée ; webhook signé exigé ; routes historiques 410 ; journal sans secret.
+- **Annonces** : `node scripts/qa/qa-requests.js list` (identifiants exacts + auteurs) ; `approve|reject <id> [--execute]` seulement pour un auteur QA, annonce postérieure au compte, hors liste protégée
+  (`3a11a22e-…`, `c02361df-…` jamais modifiables, même titrées « [QA] »).
+- **Historique financier** : aucune purge automatique. `scripts/qa/export-qa-ledger.sh` (registre 0600 hors dépôt) puis `scripts/qa/purge-qa-perimeter.sh --execute --ledger <fichier>`.
+  La purge refuse toujours un paiement non soldé ou un litige ouvert ; les objets Stripe Test (PaymentIntent, charge, transfert, compte Connect) subsistent : à rapprocher avec le registre.

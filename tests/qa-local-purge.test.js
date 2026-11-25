@@ -65,16 +65,36 @@ test('purge QA : simulation sans effet, exécution limitée au périmètre, comp
         assert.deepEqual(snapshot(), before);
     });
 
-    await t.test('simulation : détaille le périmètre et ne change rien', async () => {
+    await t.test('historique financier : un paiement non soldé bloque la purge, en simulation comme en exécution, sans rien changer', async () => {
+        for (const vars of [{}, { execute: 'on' }, { execute: 'on', financial_ack: 'on' }]) {
+            const r = db.applyFileWith(PURGE, vars);
+            assert.notEqual(r.status, 0, JSON.stringify(vars));
+            assert.match(String(r.stderr), /non soldé/);
+            assert.deepEqual(snapshot(), before);
+        }
+    });
+
+    // Paiement soldé : encaissé puis transféré (état final d'un parcours terminé).
+    db.query(`UPDATE public.payments SET payment_status = 'SUCCEEDED', transfer_status = 'TRANSFERRED'`);
+
+    await t.test('simulation : détaille le périmètre, signale l\'historique financier et ne change rien', async () => {
         const r = db.applyFileWith(PURGE, {});
         assert.equal(r.status, 0, String(r.stderr));
         assert.match(String(r.stderr), /SIMULATION/);
         assert.match(String(r.stderr), /périmètre payments : 1 ligne/);
+        assert.match(String(r.stderr), /historique financier : 1 paiement/);
         assert.deepEqual(snapshot(), before);
     });
 
-    await t.test('exécution : seuls les comptes QA et leurs dépendances disparaissent', async () => {
+    await t.test('exécution sans accusé de registre : refusée, rien ne change', async () => {
         const r = db.applyFileWith(PURGE, { execute: 'on' });
+        assert.notEqual(r.status, 0);
+        assert.match(String(r.stderr), /export-qa-ledger/);
+        assert.deepEqual(snapshot(), before);
+    });
+
+    await t.test('exécution avec accusé : seuls les comptes QA et leurs dépendances disparaissent', async () => {
+        const r = db.applyFileWith(PURGE, { execute: 'on', financial_ack: 'on' });
         assert.equal(r.status, 0, String(r.stderr));
         const after = snapshot();
         assert.equal(after.payments, '0');

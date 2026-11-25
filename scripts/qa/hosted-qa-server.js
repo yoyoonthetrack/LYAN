@@ -17,6 +17,9 @@
  * Garde-fous (tous vérifiés avant le démarrage) : mode rebuild de la nouvelle Production uniquement ; clés Stripe sk_test_/pk_test_ et
  * whsec_ ; aucun Live ; pas de clé OpenAI/IA ni de secret de worker de modération (le worker automatique reste inactif) ;
  * pas de .env implicite ; le serveur refuse lui-même (assertHostedIsolation) toute autre cible.
+ *
+ * Le processus lancé est scripts/qa/gateway-entry.js : la passerelle de sécurité api/index.js DEVANT l'application (jamais api/server.js
+ * seul), routes /v1/* uniquement, écritures administrateur clôturées aux annonces des comptes QA.
  */
 
 const fs = require('fs');
@@ -39,6 +42,7 @@ function buildServerEnv({ stripe, serviceKey, anonKey, port, bind, empty }) {
         PORT: String(port), LYANN_API_BIND: bind,
         SUPABASE_URL, SUPABASE_ANON_KEY: anonKey, SUPABASE_SERVICE_ROLE_KEY: serviceKey,
         LYANN_REBUILD_STRIPE_TEST: 'enabled',
+        LYANN_REBUILD_NATIVE_ORIGINS: 'enabled', // capacitor://localhost et ionic://localhost seulement
         STRIPE_SECRET_KEY: stripe.STRIPE_SECRET_KEY,
         STRIPE_PUBLISHABLE_KEY: stripe.STRIPE_PUBLISHABLE_KEY,
         STRIPE_WEBHOOK_SECRET: stripe.STRIPE_WEBHOOK_SECRET
@@ -78,7 +82,7 @@ async function main(argv = process.argv.slice(2)) {
 
     const empty = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'lyann-hosted-qa-')), 'empty.env');
     fs.writeFileSync(empty, '');
-    const child = spawn(process.execPath, [path.join(ROOT, 'api', 'server.js')], { cwd: ROOT, stdio: 'inherit', env: buildServerEnv({ stripe, serviceKey, anonKey, port, bind, empty }) });
+    const child = spawn(process.execPath, [path.join(__dirname, 'gateway-entry.js')], { cwd: ROOT, stdio: 'inherit', env: buildServerEnv({ stripe, serviceKey, anonKey, port, bind, empty }) });
     const stop = () => child.kill('SIGTERM');
     process.on('SIGINT', stop); process.on('SIGTERM', stop);
     console.log('Backend de test lancé : http://' + bind + ':' + port + ' (Ctrl-C pour arrêter). Webhooks : scripts/qa/stripe-listen.sh ' + port);
