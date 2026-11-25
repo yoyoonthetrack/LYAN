@@ -12,6 +12,19 @@
 --
 -- Les adresses QA ne sont jamais écrites dans le dépôt : elles sont insérées à l'exécution (scripts/qa/qa-signup-window.sh).
 
+-- Garde d'ordre : on ne remplace que le crochet OWNER-only d'origine (empreinte hébergée contrôlée en lecture seule). Une fonction
+-- différente (ou déjà étendue) arrête l'installation sans rien changer.
+DO $guard$
+BEGIN
+    IF to_regprocedure('public.hook_before_user_created_owner_only(jsonb)') IS NULL THEN
+        RAISE EXCEPTION 'installation refusée : le crochet OWNER-only est absent';
+    END IF;
+    IF md5(pg_get_functiondef('public.hook_before_user_created_owner_only(jsonb)'::regprocedure)) <> '89a1a6dbb18dd186ef35e280494196fd' THEN
+        RAISE EXCEPTION 'installation refusée : le crochet n''est pas dans l''état OWNER-only attendu';
+    END IF;
+END
+$guard$;
+
 CREATE TABLE IF NOT EXISTS public.lyann_qa_signup_allowlist (
     email       text        PRIMARY KEY,
     label       text        NOT NULL DEFAULT 'qa',

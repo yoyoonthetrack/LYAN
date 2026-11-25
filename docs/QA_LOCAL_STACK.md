@@ -59,3 +59,5 @@ Inscription d'un nouvel utilisateur : à tester avec une adresse listée, fenêt
 L'application native parle directement à Supabase hébergé (`bmbmdnytctdxktwjmmqn`, verrouillé) et son backend est désactivé. La pile locale ne peut donc pas servir l'iPhone. Pour tester LYANN sur iPhone avec transactions, il faut un backend joignable (Preview protégée ou autre) et des comptes QA hébergés : voir la demande d'autorisation groupée. Aucune exception globale de protection Vercel n'est proposée ; au plus une exception étroite pour la seule route du webhook Stripe Test, sur accord explicite.
 
 Apple Sign-In : à préparer côté Apple/Supabase sans l'activer ; le crochet refuse déjà le fournisseur Apple.
+
+Procédure des actions hébergées (Phase B) : `docs/QA_PHASE_B_PROCEDURE.md`.

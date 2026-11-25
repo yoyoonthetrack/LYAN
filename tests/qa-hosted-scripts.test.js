@@ -133,3 +133,44 @@ test('nettoyage QA : ne touche que account_origin = lyann_qa, jamais le support 
     assert.deepEqual(real.results.map((r) => r.state), ['DELETED']);
     await assert.rejects(cleanupQaAccounts({ projectUrl: 'https://tdktfbtqceldlaeqjtow.supabase.co', key: 'x', execute: true, fetchImpl }), /refusé/);
 });
+
+test('backend de test local : préalable (Live, Staging, adresse publique, clés) et démarrage en mode rebuild isolé', async () => {
+    const { preflight, buildServerEnv, SUPABASE_URL } = require('../scripts/qa/hosted-qa-server');
+    const base = { stripe: GOOD, serviceKey: 'sb_secret_fakefakefake', anonKey: 'sb_publishable_fake', bind: '127.0.0.1' };
+    assert.deepEqual(preflight(base), []);
+    assert.ok(preflight({ ...base, stripe: { ...GOOD, STRIPE_SECRET_KEY: 'sk_live_abc' } }).length > 0);
+    assert.ok(preflight({ ...base, bind: '0.0.0.0' }).some((p) => /bind/.test(p)));
+    assert.ok(preflight({ ...base, bind: '8.8.8.8' }).some((p) => /bind/.test(p)));
+    assert.deepEqual(preflight({ ...base, bind: '192.168.1.20' }), []);
+    assert.ok(preflight({ ...base, serviceKey: 'sb_publishable_x' }).length > 0, 'une clé publiable n\'est pas une clé de service');
+    assert.ok(preflight({ ...base, anonKey: '' }).length > 0);
+    assert.equal(SUPABASE_URL, URL_OK);
+
+    // L'environnement donné au serveur n'embarque aucun travailleur automatique ni clé IA.
+    const env = buildServerEnv({ stripe: GOOD, serviceKey: base.serviceKey, anonKey: base.anonKey, port: 0, bind: '127.0.0.1', empty: '/dev/null' });
+    for (const name of ['OPENAI_API_KEY', 'LYANN_AI_API_KEY', 'MODERATION_WORKER_SECRET', 'CRON_SECRET', 'PUSH_CRON_SECRET', 'STRIPE_LIVE_ENABLED']) assert.equal(name in env, false, name);
+    assert.equal(env.LYANN_RUNTIME, 'rebuild');
+
+    // Démarrage réel en mode rebuild (clés factices, aucune requête sortante déclenchée) : l'identité annonce l'isolation.
+    const { spawn } = require('child_process');
+    const port = 20000 + Math.floor(Math.random() * 20000);
+    const child = spawn(process.execPath, [path.join(__dirname, '..', 'api', 'server.js')], {
+        cwd: path.join(__dirname, '..'), stdio: 'ignore', env: { ...buildServerEnv({ stripe: GOOD, serviceKey: base.serviceKey, anonKey: base.anonKey, port, bind: '127.0.0.1', empty: '/dev/null' }) }
+    });
+    try {
+        let identity = null;
+        for (let i = 0; i < 60 && !identity; i += 1) {
+            try { identity = await (await fetch(`http://127.0.0.1:${port}/v1/runtime/identity`)).json(); } catch (_) { await new Promise((r) => setTimeout(r, 250)); }
+        }
+        assert.ok(identity, 'le serveur répond');
+        assert.equal(identity.isolation, 'REBUILD_ISOLATED');
+        assert.equal(identity.rebuild, true);
+        assert.equal(identity.production, false);
+        assert.equal(identity.staging, false);
+    } finally { child.kill('SIGTERM'); }
+});
+
+test('Info.plist versionné : aucune ouverture du réseau local (réservée au build QA, réversible)', () => {
+    const plist = fs.readFileSync(path.join(__dirname, '..', 'ios', 'App', 'App', 'Info.plist'), 'utf8');
+    assert.equal(/NSAllowsLocalNetworking|NSAllowsArbitraryLoads|NSLocalNetworkUsageDescription/.test(plist), false);
+});

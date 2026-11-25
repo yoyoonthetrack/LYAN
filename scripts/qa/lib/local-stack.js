@@ -348,7 +348,7 @@ async function startLocalStack(options = {}) {
     let apiLog = '';
     const stack = {
         dir, url, anonKey, serviceKey, jwtSecret, ownerEmail: OWNER_EMAIL, dbPort,
-        db: { query, value, rows, applyFile: (f) => applyFile(f), run: (sql) => psqlRaw(['-d', 'lyn'], sql) },
+        db: { query, value, rows, applyFile: (f) => applyFile(f), applyFileWith: (f, vars = {}, singleTransaction = true) => psqlRaw(['-d', 'lyn', ...(singleTransaction ? ['-1'] : []), ...Object.entries(vars).flatMap(([k, v]) => ['-v', `${k}=${v}`]), '-f', f]), run: (sql) => psqlRaw(['-d', 'lyn'], sql) },
         createUser, signIn, hookVerdict,
         // Session pour un compte sans mot de passe (Google) : l'OAuth lui-même n'est pas simulé.
         sessionFor: (userId) => mintSession(userById(userId), 'oauth'), signJwt: (p) => signJwt(p, jwtSecret),

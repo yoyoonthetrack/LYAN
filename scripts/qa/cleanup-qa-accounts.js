@@ -6,8 +6,10 @@
  * Ne supprime QUE les comptes dont les métadonnées portent account_origin = 'lyann_qa' (posées par create-qa-accounts.js).
  * Aucun autre compte, aucune annonce hors de ces comptes, jamais le propriétaire ni le support. SIMULATION par défaut.
  *   node scripts/qa/cleanup-qa-accounts.js [--execute]
- * Avant : scripts/new-production-psql.sh -f scripts/sql/production-qa-perimeter-report.sql (paiements/litiges = suppression bloquée
- * par conception : ces comptes sont alors signalés « BLOCKED » et conservés, jamais forcés).
+ * Ce chemin ne convient qu'à des comptes SANS activité (aucun message, devis ni paiement : les protections de la base refusent la
+ * suppression, et le compte est alors signalé « BLOCKED » et conservé). Pour des comptes qui ont servi à un parcours complet :
+ * scripts/qa/purge-qa-perimeter.sh (suppression transactionnelle de tout le périmètre, testée sur une base réelle locale).
+ * Avant : scripts/new-production-psql.sh -f scripts/sql/production-qa-perimeter-report.sql
  * Après : fermer la fenêtre (qa-signup-window.sh close, clear) et relancer le rapport.
  */
 

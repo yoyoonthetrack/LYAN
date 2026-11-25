@@ -131,3 +131,16 @@ test('la fenêtre QA ne contient aucune adresse réelle ni secret', () => {
         assert.doesNotMatch(sql, /sk_(live|test)_|whsec_|service_role_key|eyJ[A-Za-z0-9_-]{20,}/, name);
     }
 });
+
+test('installation : refusée sans rien changer si le crochet n est pas exactement le crochet OWNER-only d origine', { skip: SKIP, timeout: 180000 }, async (t) => {
+    const db = await startRealSchemaDb(t);
+    withGate(db);
+    // Une fonction modifiée à la main : l'empreinte ne correspond plus.
+    assert.equal(db.run("CREATE OR REPLACE FUNCTION public.hook_before_user_created_owner_only(event jsonb) RETURNS jsonb LANGUAGE sql AS $$ SELECT '{}'::jsonb $$").status, 0);
+    const before = db.value(`SELECT md5(pg_get_functiondef('public.hook_before_user_created_owner_only(jsonb)'::regprocedure))`);
+    const applied = db.applyFile(SQL('production-qa-signup-allowlist.sql'));
+    assert.notEqual(applied.status, 0);
+    assert.match(String(applied.stderr), /installation refusée/);
+    assert.equal(db.value(`SELECT md5(pg_get_functiondef('public.hook_before_user_created_owner_only(jsonb)'::regprocedure))`), before);
+    assert.equal(db.value("SELECT to_regclass('public.lyann_qa_signup_allowlist') IS NULL"), 't', 'aucune table créée');
+});
