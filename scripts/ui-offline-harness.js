@@ -38,10 +38,17 @@ function toMobileHtml(text) {
     return mobileBuild.injectMobileAuthGate(mobileBuild.buildHtml(text));
 }
 
-function serve(fixtures, safeArea, mobile) {
+function serve(fixtures, safeArea, mobile, live) {
     return new Promise((resolve) => {
         const server = http.createServer((req, res) => {
             const url = new URL(req.url, 'http://x');
+            // Mode pile locale : /v1/* est relayé vers le vrai api/server.js local (127.0.0.1 uniquement).
+            if (live && live.apiUrl && url.pathname.startsWith('/v1/')) {
+                const target = new URL(live.apiUrl);
+                const upstream = http.request({ host: target.hostname, port: target.port, method: req.method, path: req.url, headers: { ...req.headers, host: target.host } }, (r) => { res.writeHead(r.statusCode, r.headers); r.pipe(res); });
+                upstream.on('error', () => { res.writeHead(502); res.end('{}'); });
+                return req.pipe(upstream);
+            }
             if (url.pathname === '/v1/explorer/requests') {
                 res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
                 return res.end(JSON.stringify({ requests: fixtures.publicRequests || [], nextOffset: null }));
@@ -93,15 +100,18 @@ function restResponse(route, fixtures, log) {
     return route.fulfill({ status: 200, contentType: 'application/json', headers: { 'content-range': `0-${Math.max(rows.length - 1, 0)}/${rows.length}` }, body: JSON.stringify(rows) });
 }
 
-async function startHarness({ engine = 'webkit', fixtures = require('./ui-offline-fixtures'), safeArea = null, mobile = false } = {}) {
-    const server = await serve(fixtures, safeArea, mobile);
+// live : { stackUrl, anonKey, apiUrl } = pile QA locale (scripts/qa/lib/local-stack.js). Les requêtes que le navigateur croit adresser au projet
+// verrouillé sont servies par la pile locale ; rien ne sort de la machine.
+async function startHarness({ engine = 'webkit', fixtures = require('./ui-offline-fixtures'), safeArea = null, mobile = false, live = null } = {}) {
+    if (live) for (const value of Object.values(live)) if (!/^https?:\/\/127\.0\.0\.1(:\d+)?$/.test(String(value)) && !/^eyJ/.test(String(value))) throw new Error('mode pile locale : 127.0.0.1 uniquement');
+    const server = await serve(fixtures, safeArea, mobile, live);
     const origin = `http://127.0.0.1:${server.address().port}`;
     const browser = await (engine === 'chromium' ? chromium : webkit).launch();
     const forbidden = [];
     const external = [];
     const log = [];
 
-    async function open({ width = 390, height = 844, native = false, member = false, path: pagePath = 'discover.html', colorScheme = 'light', waitFor = null, settle = 1500, fakeNow = null, platform = 'ios', localStorageInit = null, initScript = null } = {}) {
+    async function open({ width = 390, height = 844, native = false, member = false, path: pagePath = 'discover.html', colorScheme = 'light', waitFor = null, settle = 1500, fakeNow = null, platform = 'ios', localStorageInit = null, liveSession = null, initScript = null } = {}) {
         const mobile = width < 700;
         const device = mobile && engine === 'webkit' ? { userAgent: devices['iPhone 13'].userAgent } : {};
         const context = await browser.newContext({ viewport: { width, height }, deviceScaleFactor: 2, hasTouch: mobile, isMobile: mobile && engine === 'chromium', colorScheme, ...device });
@@ -119,10 +129,10 @@ async function startHarness({ engine = 'webkit', fixtures = require('./ui-offlin
                 window.Date = FakeDate;
             }, fakeNow);
         }
-        await context.addInitScript(({ ref, native: isNative, session: sess, platform: plat, storage }) => {
+        await context.addInitScript(({ ref, native: isNative, session: sess, platform: plat, storage, liveAnon }) => {
             try { sessionStorage.setItem('lyann_boot_splash_seen', '1'); } catch (_) {}
             window.LYANN_SUPABASE_URL = `https://${ref}.supabase.co`;
-            window.LYANN_SUPABASE_ANON_KEY = 'ui-offline-anon-placeholder';
+            window.LYANN_SUPABASE_ANON_KEY = liveAnon || 'ui-offline-anon-placeholder';
             window.LYANN_SUPABASE_LOCK = ref;
             window.LYANN_BACKEND_ORIGIN = '';
             // Le jeton de départ n'est semé qu'UNE fois par contexte : une déconnexion ou une expiration doit rester effective après navigation.
@@ -133,7 +143,7 @@ async function startHarness({ engine = 'webkit', fixtures = require('./ui-offlin
             // Retours de lien profond (OAuth, confirmation) : les écouteurs « appUrlOpen » sont conservés pour que le banc les déclenche.
             window.__appUrlHandlers = [];
             if (isNative) window.Capacitor = { isNativePlatform: () => true, getPlatform: () => plat, Plugins: { App: { addListener: (name, fn) => { if (name === 'appUrlOpen') window.__appUrlHandlers.push(fn); return Promise.resolve({ remove() {} }); } } } };
-        }, { ref: REBUILD_REF, native, session, platform, storage: localStorageInit });
+        }, { ref: REBUILD_REF, native, session: liveSession || session, platform, storage: localStorageInit, liveAnon: live ? live.anonKey : null });
         if (initScript) await context.addInitScript(initScript);
         await context.route('**/*', (route) => {
             const url = route.request().url();
@@ -141,6 +151,10 @@ async function startHarness({ engine = 'webkit', fixtures = require('./ui-offlin
             if (FORBIDDEN_REFS.some((ref) => url.includes(ref))) { forbidden.push(url); return route.abort(); }
             let host = '';
             try { host = new URL(url).hostname; } catch (_) { return route.abort(); }
+            if (live && host === `${REBUILD_REF}.supabase.co`) {
+                const u = new URL(url);
+                return route.fetch({ url: live.stackUrl + u.pathname + u.search }).then((response) => route.fulfill({ response }), () => route.abort());
+            }
             if (host === `${REBUILD_REF}.supabase.co`) {
                 const pathname = new URL(url).pathname;
                 if (pathname.startsWith('/rest/v1/')) return restResponse(route, fixtures, log);
