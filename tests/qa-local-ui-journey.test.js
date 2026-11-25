@@ -92,6 +92,10 @@ for (const engine of ['chromium', 'webkit']) {
         });
 
         await t.test('la session du Lyanneur est isolée de celle du demandeur (en-tête connecté, aucune erreur JavaScript)', async () => {
+            // Les notifications se chargent désormais au démarrage : laisser finir les requêtes avant de quitter la page,
+            // sinon WebKit signale la requête interrompue par la navigation comme une erreur.
+            await requester.page.waitForLoadState('networkidle').catch(() => {});
+            await provider.page.waitForLoadState('networkidle').catch(() => {});
             await requester.page.goto(`${harness.origin}/discover.html`, { waitUntil: 'domcontentloaded' });
             await requester.page.waitForTimeout(1500);
             const state = await requester.page.evaluate(() => ({ loggedIn: document.querySelectorAll('.logged-in-only').length > 0, out: [...document.querySelectorAll('.logged-out-only')].filter((e) => e.offsetParent !== null).length }));
