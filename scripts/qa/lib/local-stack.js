@@ -136,7 +136,7 @@ async function startLocalStack(options = {}) {
     };
     const value = (sql, vars, as) => query(sql, vars, as).split('\n').filter(Boolean).pop() || '';
     const rows = (sql, vars, as) => {
-        const out = query(`WITH t AS (${sql}) SELECT coalesce(json_agg(t), '[]'::json) FROM t`, vars, as);
+        const out = query(`WITH t AS (${sql}) SELECT coalesce(jsonb_agg(t), '[]'::jsonb) FROM t`, vars, as);
         return JSON.parse(out.split('\n').filter(Boolean).pop() || '[]');
     };
 
@@ -197,7 +197,9 @@ async function startLocalStack(options = {}) {
         if (userByEmail(email)) { const err = new Error('User already registered'); err.status = 422; throw err; }
         const row = rows(`INSERT INTO auth.users (instance_id, aud, role, email, encrypted_password, email_confirmed_at, raw_app_meta_data, raw_user_meta_data, last_sign_in_at)
             VALUES ('00000000-0000-0000-0000-000000000000', 'authenticated', 'authenticated', lower(btrim(:'e')), :'p', CASE WHEN :'c' = 'true' THEN now() END, (:'am')::jsonb, (:'um')::jsonb, NULL)
-            RETURNING *`, { e: email, p: hashPassword(password), c: String(Boolean(confirm)), am: { provider, providers: [provider], ...appMetadata }, um: userMetadata })[0];
+            RETURNING *`, { e: email, p: password ? hashPassword(password) : '', c: String(Boolean(confirm)), am: { provider, providers: [provider], ...appMetadata }, um: userMetadata })[0];
+        // Comme GoTrue : une identité par fournisseur (Google : aucun mot de passe, identité « google »).
+        query("INSERT INTO auth.identities (user_id, provider, identity_data) VALUES (:'i'::uuid, :'pr', jsonb_build_object('email', lower(btrim(:'e'))))", { i: row.id, pr: provider, e: email });
         return row;
     }
 
@@ -347,7 +349,9 @@ async function startLocalStack(options = {}) {
     const stack = {
         dir, url, anonKey, serviceKey, jwtSecret, ownerEmail: OWNER_EMAIL, dbPort,
         db: { query, value, rows, applyFile: (f) => applyFile(f), run: (sql) => psqlRaw(['-d', 'lyn'], sql) },
-        createUser, signIn, hookVerdict, signJwt: (p) => signJwt(p, jwtSecret),
+        createUser, signIn, hookVerdict,
+        // Session pour un compte sans mot de passe (Google) : l'OAuth lui-même n'est pas simulé.
+        sessionFor: (userId) => mintSession(userById(userId), 'oauth'), signJwt: (p) => signJwt(p, jwtSecret),
         get apiUrl() { return apiPort ? `http://127.0.0.1:${apiPort}` : null; },
         get apiLog() { return apiLog; },
         reloadSchema() { query("NOTIFY pgrst, 'reload schema'"); },
