@@ -3,12 +3,12 @@
 #   scripts/qa/android-qa-lan-config.sh apply  <copie-qa> <ip-privée>     écrit android/app/src/debug/{AndroidManifest.xml,res/xml/lyann_qa_network_security.xml}
 #   scripts/qa/android-qa-lan-config.sh revert <copie-qa>                  les retire
 #   scripts/qa/android-qa-lan-config.sh status <copie-qa>
-# Garde-fous : la copie doit être un worktree git (.git est un fichier, jamais le dépôt de référence) ; l'adresse doit être privée ;
+# Garde-fous : la copie doit être un worktree git balisé par un fichier .lyann-qa-copy (créé à la main, absent du dépôt de référence) ; l'adresse doit être privée ;
 # le HTTP en clair est refusé pour toute autre destination (base-config). Rien n'est écrit dans src/main : l'APK release n'est pas concerné.
 set -eu
 MODE="${1:-}"; ROOT="${2:-}"; HOST="${3:-}"
 [ -n "$ROOT" ] && [ -d "$ROOT/android/app/src" ] || { echo "usage : $0 apply|revert|status <copie-qa> [ip]" >&2; exit 2; }
-[ -f "$ROOT/.git" ] || { echo "refusé : $ROOT n'est pas une copie (worktree) git ; le dépôt de référence n'est jamais modifié" >&2; exit 2; }
+[ -f "$ROOT/.git" ] && [ -f "$ROOT/.lyann-qa-copy" ] || { echo "refusé : $ROOT n'est pas une copie QA balisée (worktree git + fichier .lyann-qa-copy) ; le dépôt de référence n'est jamais modifié" >&2; exit 2; }
 DEBUG="$ROOT/android/app/src/debug"; XML="$DEBUG/res/xml/lyann_qa_network_security.xml"; MAN="$DEBUG/AndroidManifest.xml"
 case "$MODE" in
   apply)

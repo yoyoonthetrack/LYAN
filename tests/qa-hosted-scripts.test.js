@@ -238,11 +238,15 @@ test('Android : AndroidManifest versionné sans HTTP en clair ; le correctif QA 
     assert.equal(fs.existsSync(path.join(__dirname, '..', 'android', 'app', 'src', 'debug')), false);
     const script = path.join(__dirname, '..', 'scripts', 'qa', 'android-qa-lan-config.sh');
     const run = (...args) => spawnSync('/bin/zsh', [script, ...args], { encoding: 'utf8' });
-    // Le dépôt de référence (.git est un dossier) est refusé.
+    // Le dépôt de référence (aucun marqueur .lyann-qa-copy) est refusé, même si son .git est un fichier de worktree.
+    assert.equal(fs.existsSync(path.join(__dirname, '..', '.lyann-qa-copy')), false);
     assert.notEqual(run('apply', path.join(__dirname, '..'), '192.168.1.27').status, 0);
+    assert.equal(fs.existsSync(path.join(__dirname, '..', 'android', 'app', 'src', 'debug')), false);
     const copy = fs.mkdtempSync(path.join(os.tmpdir(), 'lyann-android-copy-'));
     fs.mkdirSync(path.join(copy, 'android', 'app', 'src', 'main'), { recursive: true });
     fs.writeFileSync(path.join(copy, '.git'), 'gitdir: /x');
+    assert.notEqual(run('apply', copy, '192.168.1.27').status, 0, 'sans marqueur : refusé');
+    fs.writeFileSync(path.join(copy, '.lyann-qa-copy'), '');
     for (const bad of ['8.8.8.8', '', 'example.com', '192.168.1.27/x']) assert.notEqual(run('apply', copy, bad).status, 0, bad);
     assert.equal(run('apply', copy, '192.168.1.27').status, 0);
     const xml = fs.readFileSync(path.join(copy, 'android', 'app', 'src', 'debug', 'res', 'xml', 'lyann_qa_network_security.xml'), 'utf8');
