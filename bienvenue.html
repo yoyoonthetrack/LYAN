@@ -27,10 +27,9 @@
     <meta name="twitter:description" content="Le réseau de confiance qui relie les habitants aux talents de leur quartier dans les DOM.">
     <meta name="theme-color" content="#4A7C59">
     
-    <!-- Google Fonts -->
-    <link rel="preconnect" href="https://fonts.googleapis.com">
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700;800;900&display=swap" rel="stylesheet">
+    <!-- Polices auto-hébergées (Outfit, Newsreader) : aucune requête vers Google Fonts -->
+    <link rel="preload" href="vendor/fonts/outfit-latin.woff2" as="font" type="font/woff2" crossorigin>
+    <link rel="stylesheet" href="vendor/fonts/lyann-fonts.css">
     
     <!-- Phosphor Icons -->
     <link rel="stylesheet" href="vendor/phosphor/phosphor.css?v=2.1.2">
@@ -3295,7 +3294,7 @@
     <script src="deal-notification-policy.js?v=20261014e6"></script>
     <script src="notification-engine.js"></script>
     <script src="notifications-service.js"></script>
-    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+    <script src="vendor/supabase/supabase.js"></script>
     <script src="matching-engine.js"></script>
     <script src="sentry-init.js?v=20260916"></script>
     <script src="surface-manager.js?v=20261015j"></script>

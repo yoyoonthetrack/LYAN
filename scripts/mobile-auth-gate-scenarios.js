@@ -303,14 +303,14 @@ const scenarios = {
         await page.close();
         // SDK blocked (offline cold start): with a stored session -> held; without -> welcome flow
         const withToken = await context.newPage();
-        await context.route('**/cdn.jsdelivr.net/**', (route) => route.abort());
+        await context.route('**/vendor/supabase/**', (route) => route.abort());
         await withToken.goto(`${origin}/discover.html`, { waitUntil: 'domcontentloaded' });
         await wait(withToken, 8000);
         const held = await withToken.evaluate(() => ({ url: location.pathname.split('/').pop(), panel: !!document.getElementById('lyannGatePanel'), token: Object.keys(localStorage).some((k) => /auth-token/.test(k)) }));
         check('network-failure', 'SDK unreachable with a stored session: held on the page with a retry panel (not logged out)', held.url === 'discover.html' && held.panel && held.token, held);
         await context.close();
         const guest = await newPhone(browser);
-        await guest.context.route('**/cdn.jsdelivr.net/**', (route) => route.abort());
+        await guest.context.route('**/vendor/supabase/**', (route) => route.abort());
         await guest.page.goto(`${origin}/discover.html`, { waitUntil: 'domcontentloaded' });
         await wait(guest.page, 9000);
         check('network-failure', 'SDK unreachable without any stored session: Découvrir stays open', /discover\.html/.test(guest.page.url()), guest.page.url());

@@ -206,6 +206,99 @@ async function shareNative(title, text, url) {
     return false;
 }
 
+// 🔙 Retour système Android
+// Ordre : boîte de dialogue, formulaire d'annonce, panneaux de l'explorateur (Affiner, Carte),
+// messagerie et fenêtres, tiroir. Sans surface ouverte, la navigation suit l'usage Android :
+// un onglet secondaire revient à Découvrir (sans empiler l'historique des onglets),
+// Découvrir quitte l'application, une page de détail revient en arrière.
+const LYANN_NATIVE_ROOT_PAGES = new Set(['', 'index.html', 'discover.html', 'bienvenue.html']);
+const LYANN_NATIVE_TAB_PAGES = new Set(['results.html']);
+
+function nativeBackPageName() {
+    const last = String(window.location.pathname || '').split('/').pop() || '';
+    return last.toLowerCase();
+}
+
+// Renvoie true quand une surface ouverte a absorbé le retour.
+async function dismissTopSurfaceForBack() {
+    const dialog = document.getElementById('lyannDialogOverlay');
+    if (dialog && dialog.classList.contains('active')) {
+        const buttons = dialog.querySelectorAll('#lyannDialogActions button');
+        if (buttons.length) buttons[0].click();
+        return true;
+    }
+    if (document.querySelector('#modal-request-help.active') && typeof window.lyannWizardBack === 'function') {
+        return window.lyannWizardBack();
+    }
+    if (typeof window.lyannExplorerBack === 'function' && window.lyannExplorerBack()) return true;
+    const drawer = document.querySelector('#mobileHamburgerDrawerOverlay.active, .mobile-menu-overlay.active, .hamburger-drawer-overlay.active');
+    if (drawer && typeof window.closeLyannHamburgerDrawer === 'function') {
+        window.closeLyannHamburgerDrawer();
+        return true;
+    }
+    const surfaces = window.LYANN_SURFACES;
+    const top = surfaces && typeof surfaces.current === 'function' ? surfaces.current() : null;
+    if (top && top.name === 'messaging') {
+        // Conversation ouverte : retour à la liste ; liste : fermeture de la messagerie.
+        if (document.body.classList.contains('chat-conversation-open') && typeof window.backToChatContacts === 'function') window.backToChatContacts();
+        else if (typeof window.closeLyannChatModal === 'function') window.closeLyannChatModal();
+        else surfaces.closeTop();
+        return true;
+    }
+    if (top && surfaces.closeTop()) return true;
+    const activeModal = document.querySelector('.modal-overlay.active');
+    if (activeModal) {
+        if (activeModal.id === 'chatModal' && document.body.classList.contains('chat-conversation-open') && typeof window.backToChatContacts === 'function') {
+            window.backToChatContacts();
+        } else if (activeModal.id === 'chatModal' && typeof window.closeLyannChatModal === 'function') {
+            window.closeLyannChatModal();
+        } else if (activeModal.id === 'lyannDetailModal' && typeof window.closeLyannDetailSurface === 'function') {
+            window.closeLyannDetailSurface('back');
+        } else {
+            activeModal.classList.remove('active');
+            activeModal.style.display = 'none';
+            document.body.style.overflow = '';
+        }
+        return true;
+    }
+    return false;
+}
+
+async function handleNativeBackButton(appPlugin) {
+    if (await dismissTopSurfaceForBack()) return;
+    const page = nativeBackPageName();
+    if (LYANN_NATIVE_ROOT_PAGES.has(page)) {
+        appPlugin.exitApp();
+        return;
+    }
+    if (LYANN_NATIVE_TAB_PAGES.has(page)) {
+        // replace : le retour depuis un onglet ne laisse pas de trace dans l'historique.
+        window.location.replace('discover.html');
+        return;
+    }
+    if (window.history.length > 1) window.history.back();
+    else window.location.replace('discover.html');
+}
+
+function registerNativeBackButton() {
+    if (window.__lyannNativeBackRegistered) return;
+    const appPlugin = window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.App;
+    if (!appPlugin || typeof appPlugin.addListener !== 'function') return;
+    window.__lyannNativeBackRegistered = true;
+    appPlugin.addListener('backButton', () => {
+        handleNativeBackButton(appPlugin).catch(() => {});
+    });
+}
+
+// Sur Android, l'origine de la coque est https://localhost : le démarrage natif historique
+// (capacitor://, http://localhost) ne s'exécute pas. Le retour système est donc installé ici,
+// sans activer le reste du démarrage natif (notifications push, barre d'état).
+(function installAndroidBackButton() {
+    const cap = window.Capacitor;
+    if (!cap || typeof cap.getPlatform !== 'function' || cap.getPlatform() !== 'android') return;
+    registerNativeBackButton();
+})();
+
 // 📲 initialisation des plugins et gestion Android Back Button / Status Bar
 function initializeNativeFeatures() {
     console.log("⚡ Initializing native features...");
@@ -218,26 +311,8 @@ function initializeNativeFeatures() {
         statusBar.setBackgroundColor({ color: '#4A7C59' }).catch(() => {});
     }
 
-    // Android Back Button listener
-    const appPlugin = getNativePlugin('App');
-    if (appPlugin) {
-        appPlugin.addListener('backButton', (data) => {
-            const activeModal = document.querySelector('.modal-overlay.active');
-            if (activeModal) {
-                if (activeModal.id === 'chatModal' && document.body.classList.contains('chat-conversation-open') && typeof window.backToChatContacts === 'function') {
-                    window.backToChatContacts();
-                } else if (activeModal.id === 'chatModal' && typeof window.closeLyannChatModal === 'function') {
-                    window.closeLyannChatModal();
-                } else {
-                    activeModal.classList.remove('active');
-                    activeModal.style.display = 'none';
-                    document.body.style.overflow = '';
-                }
-            } else {
-                appPlugin.exitApp();
-            }
-        });
-    }
+    // Android Back Button listener (une seule installation, voir registerNativeBackButton)
+    registerNativeBackButton();
 
     // Keyboard accessory bar: it carries the arrows and the Done button, the
     // only way to close the keyboard on a page with no free space to tap.

@@ -1,0 +1,3 @@
+Outfit (The Outfit Project Authors) et Newsreader (The Newsreader Project Authors)
+sont distribuées sous SIL Open Font License, Version 1.1 : https://openfontlicense.org
+Fichiers récupérés depuis Google Fonts (fonts.gstatic.com), sans modification.

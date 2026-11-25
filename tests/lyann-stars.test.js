@@ -35,8 +35,10 @@ test('the three universe titles share one Newsreader cut', () => {
     // Phase 3.1A: Lyanneurs / Annonces use one compact photo header; the visible title is #explorerTitle (copy set by explorer-ui.js).
     assert.match(results, /<h1 id="explorerTitle" class="sr-only">Lyanneurs<\/h1>/);
     assert.match(fs.readFileSync(path.join(__dirname, '../explorer-ui.js'), 'utf8'), /title: 'Annonces', subtitle: 'Des besoins réels autour de vous'/);
-    assert.match(feed, /family=Newsreader:opsz,wght@72,700/);
-    assert.match(results, /family=Newsreader:opsz,wght@72,700/);
+    // Newsreader 700 est servie par l'application (vendor/fonts), plus par Google Fonts.
+    assert.match(feed, /href="vendor\/fonts\/lyann-fonts\.css"/);
+    assert.match(results, /href="vendor\/fonts\/lyann-fonts\.css"/);
+    assert.match(fs.readFileSync(path.join(__dirname, '../vendor/fonts/lyann-fonts.css'), 'utf8'), /font-family: 'Newsreader';\s*font-style: normal;\s*font-weight: 700;/);
     assert.match(feed, /Territoire :/);
     assert.match(feed, /<option value="all">Tous<\/option>/);
 });

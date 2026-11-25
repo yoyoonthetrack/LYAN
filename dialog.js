@@ -209,7 +209,9 @@ window.alert = function(message) {
     window.lyannAlert(String(message == null ? '' : message));
 };
 
-window.lyannConfirm = function(message, type = 'warning', title) {
+window.lyannConfirm = function(message, type = 'warning', title, labels) {
+    const cancelText = (labels && labels.cancel) || 'Annuler';
+    const confirmText = (labels && labels.confirm) || 'Confirmer';
     return new Promise((resolve) => {
         showDialog({
             type: type,
@@ -217,8 +219,8 @@ window.lyannConfirm = function(message, type = 'warning', title) {
             message: message,
             showInput: false,
             buttons: [
-                { text: 'Annuler', style: 'btn-outline', onClick: () => resolve(false) },
-                { text: 'Confirmer', style: 'btn-primary', onClick: () => resolve(true) }
+                { text: cancelText, style: 'btn-outline', onClick: () => resolve(false) },
+                { text: confirmText, style: 'btn-primary', onClick: () => resolve(true) }
             ]
         });
     });

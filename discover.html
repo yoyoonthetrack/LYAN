@@ -12,10 +12,9 @@
     <meta property="og:description" content="Découvrez tous les artisans et professionnels recommandés dans les DOM.">
     <meta name="theme-color" content="#4A7C59">
     
-    <!-- Google Fonts -->
-    <link rel="preconnect" href="https://fonts.googleapis.com">
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Newsreader:opsz,wght@72,700&family=Outfit:wght@300;400;500;600;700;800;900&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
+    <!-- Polices auto-hébergées (Outfit, Newsreader) : aucune requête vers Google Fonts -->
+    <link rel="preload" href="vendor/fonts/outfit-latin.woff2" as="font" type="font/woff2" crossorigin>
+    <link rel="stylesheet" href="vendor/fonts/lyann-fonts.css">
     
     <!-- Phosphor Icons -->
     <link rel="stylesheet" href="vendor/phosphor/phosphor.css?v=2.1.2">
@@ -1025,7 +1024,7 @@
 
             <div class="account-modal-header">
                 <div class="account-user-profile-summary">
-                    <img src="https://api.dicebear.com/7.x/bottts/svg?seed=LyannUser" alt="Avatar Utilisateur" id="accountModalAvatar" class="account-avatar-lg">
+                    <img src="lyann-avatar-placeholder.svg" alt="Avatar Utilisateur" id="accountModalAvatar" class="account-avatar-lg">
                     <div>
                         <h3 class="account-user-name" id="accountModalName">Mon Compte LYANN</h3>
                         <div class="account-user-meta">
@@ -1266,7 +1265,7 @@
 
     <script src="payment-script.js"></script>
     <script src="notifications-service.js"></script>
-    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+    <script src="vendor/supabase/supabase.js"></script>
     <script src="safety-disputes-engine.js"></script>
     <script src="search-engine.js"></script>
     <script src="matching-engine.js"></script>

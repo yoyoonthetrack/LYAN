@@ -1108,6 +1108,13 @@
         $('explorerCategory').addEventListener('change', () => { filters.category = $('explorerCategory').value; filters.family = ''; filters.service = ''; search(); });
         // Panneau Affiner : fermeture (Échap, fond, clic extérieur sur ordinateur), piège de focus en feuille, glissé vers le bas pour fermer / vers le haut pour agrandir.
         $('explorerRefineBackdrop')?.addEventListener('click', () => closeRefine());
+        // Retour système Android : referme d'abord le panneau Affiner, puis revient de la Carte à la Liste.
+        // Renvoie true quand le retour a été consommé ici ; sinon la navigation reprend la main.
+        window.lyannExplorerBack = () => {
+            if (refineOpen) { closeRefine(); return true; }
+            if (mode === 'annonces' && view === 'map') { setView('list'); return true; }
+            return false;
+        };
         document.addEventListener('keydown', event => {
             if (!refineOpen) return;
             const host = $('explorerRefine');

@@ -4508,7 +4508,7 @@ safeDomReady(() => {
     window.renderBokantajCommentRow = function(comment, targetId) {
         const author = comment.profiles;
         const name = author ? window.formatPublicName(author, null, 'Lyanneur') : 'Lyanneur';
-        const avatar = window.getLyannAvatarUrl(author?.avatar_url) || `https://api.dicebear.com/7.x/avataaars/svg?seed=${comment.author_id}`;
+        const avatar = window.getLyannAvatarUrl(author?.avatar_url) || window.getLyannDefaultAvatar();
         const date = new Date(comment.created_at).toLocaleDateString('fr-FR', { day: 'numeric', month: 'short' });
         const isChild = !!comment.parent_comment_id;
         const me = window.LYANN_AUTH_STATE?.getSnapshot?.()?.userId || window.CURRENT_USER_ID || '';
@@ -10729,6 +10729,7 @@ safeDomReady(() => {
             const resumeStep = window._lyannPublishResumeStep;
             window._lyannPublishResumeStep = null;
             const keepDraft = resumeStep && document.getElementById('wizardDescInput')?.value?.trim().length >= 10;
+            if (!keepDraft) wizardDirty = false;
             if (!keepDraft) {
                 window.wizardSelectedPhotos = [];
                 if (typeof window.renderWizardPhotoPreviews === 'function') window.renderWizardPhotoPreviews();
@@ -10770,11 +10771,61 @@ safeDomReady(() => {
         }, 300);
     }
 
-    if(closeBtn) {
-        closeBtn.addEventListener('click', () => {
-            modalRequestHelp.classList.remove('active');
-            document.body.style.overflow = '';
+    // --- Fermeture du formulaire d'annonce : jamais de perte silencieuse de saisie ---
+    // `wizardDirty` ne s'allume que sur une saisie réelle (isTrusted) : un texte prérempli
+    // par le code, ou un formulaire seulement ouvert, se ferme sans question.
+    let wizardDirty = false;
+    const markWizardDirty = (event) => { if (event.isTrusted) wizardDirty = true; };
+    modalRequestHelp.addEventListener('input', markWizardDirty, true);
+    modalRequestHelp.addEventListener('change', markWizardDirty, true);
+    window.addEventListener('lyann_request_created', () => { wizardDirty = false; });
+
+    function wizardIsOpen() { return modalRequestHelp.classList.contains('active'); }
+    function wizardShowsPostPublish() {
+        const done = modalRequestHelp.querySelector('.wizard-step[data-step="post-publish"]');
+        return Boolean(done) && done.style.display === 'block';
+    }
+    function closeWizardNow() {
+        modalRequestHelp.classList.remove('active');
+        document.body.style.overflow = '';
+    }
+    function discardWizardDraft() {
+        wizardDirty = false;
+        window.wizardSelectedPhotos = [];
+        if (typeof window.renderWizardPhotoPreviews === 'function') window.renderWizardPhotoPreviews();
+        ['wizardDescInput', 'wizardTitleInput'].forEach((id) => {
+            const field = document.getElementById(id);
+            if (!field) return;
+            field.value = '';
+            field.dispatchEvent(new Event('input', { bubbles: true }));
         });
+        window._lyannEditingRequestId = null;
+    }
+    window.lyannWizardHasUnsavedChanges = () => wizardIsOpen() && !wizardShowsPostPublish() && wizardDirty;
+    // Ferme le formulaire ; demande une confirmation quand il reste des saisies non publiées.
+    window.lyannWizardRequestClose = async function () {
+        if (!wizardIsOpen()) return false;
+        if (!window.lyannWizardHasUnsavedChanges()) { closeWizardNow(); return true; }
+        const leave = typeof window.lyannConfirm === 'function'
+            ? await window.lyannConfirm(
+                'Vous avez commencé à remplir cette annonce. Si vous quittez maintenant, ce que vous avez saisi sera perdu.',
+                'warning', 'Quitter sans publier ?', { cancel: 'Continuer', confirm: 'Quitter' })
+            : true;
+        if (!leave) return true;
+        discardWizardDraft();
+        closeWizardNow();
+        return true;
+    };
+    // Retour système : étape précédente d'abord, fermeture (avec confirmation si besoin) à la première.
+    window.lyannWizardBack = async function () {
+        if (!wizardIsOpen()) return false;
+        const prev = modalRequestHelp.querySelector('#wizardBtnPrev');
+        if (!wizardShowsPostPublish() && currentStep > 1 && prev) { prev.click(); return true; }
+        return window.lyannWizardRequestClose();
+    };
+
+    if(closeBtn) {
+        closeBtn.addEventListener('click', () => { window.lyannWizardRequestClose(); });
     }
 
     function goToStep(step) {
@@ -11763,7 +11814,12 @@ safeDomReady(() => {
                 const legacyText = privateOnly
                     ? 'Demande envoyée uniquement à cette personne.'
                     : (directId ? 'Demande envoyée à cette personne et publiée dans les Annonces.' : 'Votre besoin a été publié.');
-                if (typeof window.showPublicationNotice === 'function') {
+                // Une annonce n'est visible qu'après approbation réelle : tant que le
+                // statut n'est pas « approved », on annonce l'attente de validation.
+                const awaitingValidation = !privateOnly && requestAwaitsValidation(createdRequest);
+                if (awaitingValidation && window.NotificationService) {
+                    window.NotificationService.showToast('success', REQUEST_AWAITING_VALIDATION_MESSAGE);
+                } else if (typeof window.showPublicationNotice === 'function') {
                     window.showPublicationNotice({ status: createdRequest && createdRequest.public_moderation_status }, legacyText);
                 } else if (window.NotificationService) {
                     window.NotificationService.showToast('success', legacyText);
@@ -11783,7 +11839,7 @@ safeDomReady(() => {
             } catch (afterErr) {
                 console.error("Annonce enregistrée, confirmation interrompue:", afterErr);
                 if (window.NotificationService) {
-                    window.NotificationService.showToast('success', 'Votre besoin a été publié.');
+                    window.NotificationService.showToast('success', requestAwaitsValidation(createdRequest) ? REQUEST_AWAITING_VALIDATION_MESSAGE : 'Votre besoin a été publié.');
                 }
                 try { await showWizardPostPublishStep(createdRequest, insertedCount); } catch (_) {}
             }
@@ -11828,6 +11884,14 @@ async function fetchCandidatesForPostPublishMatching() {
     return list;
 }
 
+// --- MODÉRATION DES ANNONCES : le texte annonce l'état réel, jamais une visibilité prématurée ---
+const REQUEST_AWAITING_VALIDATION_MESSAGE = 'Votre annonce a été envoyée et attend sa validation.';
+// Seul « approved » signifie visible publiquement. Tout autre état (pending, absent) attend.
+function requestAwaitsValidation(request) {
+    return !request || request.public_moderation_status !== 'approved';
+}
+window.requestAwaitsValidation = requestAwaitsValidation;
+
 // --- ÉCRAN APRÈS PUBLICATION V2 : RÉSUMÉ & STATUT INVITATIONS REAL BDD ---
 async function showWizardPostPublishStep(createdRequest, insertedCount = 0) {
     const wizardModal = document.getElementById('modal-request-help') || document.getElementById('wizardModal');
@@ -11858,17 +11922,25 @@ async function showWizardPostPublishStep(createdRequest, insertedCount = 0) {
     const locStr = createdRequest.location || 'Guadeloupe';
 
     const countNum = Number(insertedCount) || 0;
+    const awaitingValidation = requestAwaitsValidation(createdRequest);
     const notificationMsg = countNum > 0
         ? `Nous l'avons également partagé à <strong>${countNum} Lyanneur${countNum > 1 ? 's' : ''}</strong> correspondant à votre besoin.`
-        : `Votre besoin est maintenant visible dans Annonces. Aucun Lyanneur n'a encore été prévenu.`;
+        : (awaitingValidation
+            ? `Elle sera visible dans Annonces dès sa validation. Aucun Lyanneur n'a encore été prévenu.`
+            : `Votre besoin est maintenant visible dans Annonces. Aucun Lyanneur n'a encore été prévenu.`);
+    const publishTitle = awaitingValidation ? 'Annonce envoyée' : 'Votre Lyann est publié !';
+    const publishSubtitle = awaitingValidation
+        ? REQUEST_AWAITING_VALIDATION_MESSAGE
+        : 'Votre besoin est maintenant visible dans Annonces.';
+    const statusLabel = awaitingValidation ? 'En attente de validation' : (createdRequest.status || 'OPEN');
 
     stepPost.innerHTML = `
         <div style="text-align: center; padding: 10px 0;">
             <div style="width: 60px; height: 60px; background: rgba(74, 124, 89, 0.14); border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; margin-bottom: 14px;">
                 <i class="ph-fill ph-check-circle" style="font-size: 36px; color: var(--primary);"></i>
             </div>
-            <h3 style="font-size: 1.35rem; font-weight: 800; color: var(--primary-dark); margin: 0 0 6px 0;">Votre Lyann est publié !</h3>
-            <p style="font-size: 0.88rem; color: var(--text-muted); margin: 0 0 20px 0;">Votre besoin est maintenant visible dans Annonces.</p>
+            <h3 style="font-size: 1.35rem; font-weight: 800; color: var(--primary-dark); margin: 0 0 6px 0;">${publishTitle}</h3>
+            <p style="font-size: 0.88rem; color: var(--text-muted); margin: 0 0 20px 0;">${publishSubtitle}</p>
             
             <div style="background: #FFFFFF; border: 1.5px solid #E2E8F0; border-radius: 16px; padding: 18px; text-align: left; margin-bottom: 20px; box-shadow: 0 4px 12px rgba(0,0,0,0.03);">
                 <div style="display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 8px;">
@@ -11877,7 +11949,7 @@ async function showWizardPostPublishStep(createdRequest, insertedCount = 0) {
                 </div>
                 <div style="font-size: 0.84rem; color: #64748B; display: flex; gap: 14px; align-items: center;">
                     <span><i class="ph ph-map-pin"></i> ${escapeSearchHtml(locStr)}</span>
-                    <span class="status-pill" style="font-weight: 700; color: var(--primary);">● ${createdRequest.status || 'OPEN'}</span>
+                    <span class="status-pill" style="font-weight: 700; color: var(--primary);">● ${statusLabel}</span>
                 </div>
             </div>
 

@@ -59,8 +59,8 @@ function staticServer() {
     });
 }
 
-async function publishFromSummary(page, { noticeThrows = false, holdCreate = false } = {}) {
-    await page.evaluate(({ noticeThrows, holdCreate }) => {
+async function publishFromSummary(page, { noticeThrows = false, holdCreate = false, moderation = 'pending' } = {}) {
+    await page.evaluate(({ noticeThrows, holdCreate, moderation }) => {
         window.__publishCalls = 0;
         window.__createRelease = null;
         window.LYANN_AUTH_STATE = window.LYANN_AUTH_STATE || {};
@@ -81,7 +81,7 @@ async function publishFromSummary(page, { noticeThrows = false, holdCreate = fal
                 location: payload.location,
                 status: 'OPEN',
                 budget: null,
-                public_moderation_status: 'pending'
+                public_moderation_status: moderation
             };
             if (!holdCreate) return Promise.resolve(row);
             return new Promise((resolve) => { window.__createRelease = () => resolve(row); });
@@ -100,7 +100,7 @@ async function publishFromSummary(page, { noticeThrows = false, holdCreate = fal
         if (noticeThrows) {
             window.showPublicationNotice = () => { throw new Error('notice down'); };
         }
-    }, { noticeThrows, holdCreate });
+    }, { noticeThrows, holdCreate, moderation });
 
     await page.evaluate(() => window.openLyannWizard());
     await page.locator('#wizardDescInput').fill('Besoin d aide pour poser une terrasse en bois dans le jardin.');
@@ -148,7 +148,17 @@ async function publishFromSummary(page, { noticeThrows = false, holdCreate = fal
     } else {
         await page.locator('#wizardBtnSubmit').click();
     }
-    await page.locator('#modal-request-help').getByText('Votre Lyann est publié').waitFor();
+    // Une annonce en attente de modération ne se dit jamais publiée ni visible ; seule l'approbation réelle le permet.
+    const done = moderation === 'approved' ? 'Votre Lyann est publié' : 'Annonce envoyée';
+    await page.locator('#modal-request-help').getByText(done).waitFor();
+    const confirmation = await page.locator('#modal-request-help').innerText();
+    if (moderation === 'approved') {
+        assert.match(confirmation, /Votre besoin est maintenant visible dans Annonces/);
+    } else {
+        assert.match(confirmation, /Votre annonce a été envoyée et attend sa validation\./);
+        assert.match(confirmation, /En attente de validation/);
+        assert.doesNotMatch(confirmation, /est publié|maintenant visible/i);
+    }
     const calls = await page.evaluate(() => window.__publishCalls);
     assert.equal(calls, 1);
 }
@@ -175,9 +185,16 @@ test('publishing an announcement confirms the saved request on desktop and mobil
         await page.waitForFunction(() => typeof window.showPublicationNotice === 'function');
         await publishFromSummary(page, { noticeThrows: true, holdCreate: true });
         const body = await page.locator('#modal-request-help').innerText();
-        assert.match(body, /Votre Lyann est publié/);
+        assert.match(body, /Annonce envoyée/);
         assert.doesNotMatch(body, /Erreur lors de la publication/);
         await page.close();
+        const approvedPage = await browser.newPage({ viewport: { width: 390, height: 844 } });
+        approvedPage.on('pageerror', (err) => errors.push(err.message));
+        approvedPage.on('dialog', (dialog) => dialog.accept());
+        await approvedPage.goto(`${origin}/results.html?mode=annonces`, { waitUntil: 'domcontentloaded' });
+        await approvedPage.waitForFunction(() => typeof window.showPublicationNotice === 'function');
+        await publishFromSummary(approvedPage, { moderation: 'approved' });
+        await approvedPage.close();
     } finally {
         await browser.close();
         await new Promise((resolve) => server.close(resolve));

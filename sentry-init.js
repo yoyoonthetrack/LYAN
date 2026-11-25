@@ -149,12 +149,21 @@
   }
 
   // 5. SDK Loader Guard
+  // Le SDK est lu depuis le CDN Sentry, version figée et vérifiée par empreinte SRI
+  // (sha384 du fichier 8.38.0 bundle.tracing.replay.min.js). Sans DSN (QA, développement),
+  // initSentry ne ferait rien : le SDK n'est alors pas téléchargé.
+  const SENTRY_SDK_URL = 'https://browser.sentry-cdn.com/8.38.0/bundle.tracing.replay.min.js';
+  const SENTRY_SDK_INTEGRITY = 'sha384-FqkckVXWPqPH7BSHdce+qDNA8WW3tw2ahm4J6hx8lacpcZjAC4REnP+jKIG8UKcH';
+
   function loadAndInit() {
     if (window.Sentry && typeof window.Sentry.init === 'function') {
       initSentry(window.Sentry);
+    } else if (!getDsn()) {
+      console.log(`[LYANN SENTRY] Initialized in ${getEnvironment()} mode (DSN not configured).`);
     } else {
       const script = document.createElement('script');
-      script.src = 'https://browser.sentry-cdn.com/8.38.0/bundle.tracing.replay.min.js';
+      script.src = SENTRY_SDK_URL;
+      script.integrity = SENTRY_SDK_INTEGRITY;
       script.crossOrigin = 'anonymous';
       script.onload = () => {
         if (window.Sentry && typeof window.Sentry.init === 'function') {

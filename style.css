@@ -16697,7 +16697,7 @@ body.capacitor-native .nav-msg-btn,
     gap: 6px !important;
     cursor: pointer !important;
     transition: transform 0.15s ease, box-shadow 0.15s ease !important;
-    font-family: 'Plus Jakarta Sans', sans-serif !important;
+    font-family: 'Outfit', sans-serif !important;
     width: 100% !important;
     box-sizing: border-box !important;
 }
@@ -16718,7 +16718,7 @@ body.capacitor-native .nav-msg-btn,
     gap: 6px !important;
     cursor: pointer !important;
     transition: transform 0.15s ease, background 0.15s ease !important;
-    font-family: 'Plus Jakarta Sans', sans-serif !important;
+    font-family: 'Outfit', sans-serif !important;
     width: 100% !important;
     box-sizing: border-box !important;
 }
