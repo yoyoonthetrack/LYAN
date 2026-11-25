@@ -1125,7 +1125,8 @@
             const touch = event.changedTouches && event.changedTouches[0];
             const dx = touch ? touch.clientX - edgeStart : 0;
             edgeStart = null;
-            if (dx > 72) backToList(event);
+            // Écouteur passif : pas d'événement transmis, preventDefault y est interdit (Chromium/Android le signale en erreur).
+            if (dx > 72) backToList();
         }, { passive: true });
     }
 

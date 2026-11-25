@@ -2336,6 +2336,19 @@ body:has(.hero) .feed-preview-section {
     min-height: 44px;
 }
 
+/* Lien rendu par un <button> : sans cela, Android WebView affiche le gabarit natif (fond gris, bordure) autour du texte. */
+button.forgot-link {
+    -webkit-appearance: none;
+    appearance: none;
+    background: none;
+    border: 0;
+    padding: 0;
+    margin: 0;
+    font-family: inherit;
+    font-size: inherit;
+    cursor: pointer;
+}
+
 .forgot-link:hover {
     text-decoration: underline;
 }
