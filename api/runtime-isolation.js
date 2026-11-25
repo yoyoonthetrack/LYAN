@@ -163,10 +163,11 @@ function browserOriginAllowed(origin, env) {
 // Origines navigateur d'une Preview rebuild : son propre déploiement Vercel (hôtes posés par Vercel) et l'origine
 // déclarée explicitement. Jamais lyann.app, ni ses sous-domaines.
 //
-// Coque native (QA uniquement) : Capacitor envoie Origin: capacitor://localhost (iOS) ou http://localhost / https://localhost (Android).
-// Ces origines ne sont pas atteignables par un site web ; elles ne sont admises que sur demande explicite
-// (LYANN_REBUILD_NATIVE_ORIGINS=enabled, posé par le backend de test local) et seulement ces deux valeurs exactes. Par défaut : refusées.
-const NATIVE_SHELL_ORIGINS = new Set(['capacitor://localhost', 'ionic://localhost']);
+// Coque native (QA uniquement) : Capacitor envoie Origin: capacitor://localhost (iOS) ou https://localhost (Android, androidScheme https).
+// Elles ne sont admises que sur demande explicite (LYANN_REBUILD_NATIVE_ORIGINS=enabled, posé par le backend de test local) et seulement
+// ces trois valeurs exactes. Par défaut : refusées. Une origine n'est PAS une preuve d'authentification : les contrôles de session,
+// d'autorisation et de rôle de chaque route restent entiers.
+const NATIVE_SHELL_ORIGINS = new Set(['capacitor://localhost', 'ionic://localhost', 'https://localhost']);
 function rebuildBrowserOriginAllowed(origin, env) {
     if (!origin) return true;
     if (NATIVE_SHELL_ORIGINS.has(String(origin)) && String((env && env.LYANN_REBUILD_NATIVE_ORIGINS) || '') === 'enabled') return true;

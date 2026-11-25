@@ -7,7 +7,7 @@ set -eu
 PORT="${1:-8787}"
 case "$PORT" in ''|*[!0-9]*) echo "port invalide" >&2; exit 2;; esac
 HOST="${2:-$(ipconfig getifaddr en0 2>/dev/null || echo 127.0.0.1)}"
-case "$HOST" in 127.0.0.1|10.*|192.168.*|172.1[6-9].*|172.2[0-9].*|172.3[01].*) ;; *) echo "hôte refusé : adresse locale ou privée seulement" >&2; exit 2;; esac
+[[ "$HOST" =~ '^(127\.0\.0\.1|10(\.[0-9]{1,3}){3}|192\.168(\.[0-9]{1,3}){2}|172\.(1[6-9]|2[0-9]|3[01])(\.[0-9]{1,3}){2})$' ]] || { echo "hôte refusé : adresse IPv4 locale ou privée seulement" >&2; exit 2; }
 command -v stripe >/dev/null || { echo "Stripe CLI absent (brew install stripe/stripe-cli/stripe)" >&2; exit 2; }
 DIR="$HOME/.lyann-qa"; FILE="$DIR/stripe-test.env"
 umask 077; mkdir -p "$DIR"; chmod 700 "$DIR"

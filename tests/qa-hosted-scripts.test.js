@@ -180,7 +180,8 @@ test('backend de test local : préalable (Live, Staging, adresse publique, clés
         }
         assert.equal(note(await call('/v1/runtime/identity', { headers: { 'x-original-url': '/package.json' } })).status, 200);
         // Origines : l'origine native est admise, tout navigateur tiers est refusé.
-        assert.equal(note(await call('/v1/runtime/identity', { headers: { origin: 'capacitor://localhost' } })).status, 200);
+        for (const origin of ['capacitor://localhost', 'ionic://localhost', 'https://localhost']) assert.equal(note(await call('/v1/runtime/identity', { headers: { origin } })).status, 200, origin);
+        assert.equal(note(await call('/v1/runtime/identity', { headers: { origin: 'http://localhost' } })).status, 403);
         for (const origin of ['https://evil.example', 'https://lyann.app', 'http://192.168.1.27:8787', 'null']) {
             const r = note(await call('/v1/runtime/identity', { headers: { origin } }));
             assert.equal(r.status, 403, origin);
@@ -227,4 +228,29 @@ test('backend de test local : préalable (Live, Staging, adresse publique, clés
 test('Info.plist versionné : aucune ouverture du réseau local (réservée au build QA, réversible)', () => {
     const plist = fs.readFileSync(path.join(__dirname, '..', 'ios', 'App', 'App', 'Info.plist'), 'utf8');
     assert.equal(/NSAllowsLocalNetworking|NSAllowsArbitraryLoads|NSLocalNetworkUsageDescription/.test(plist), false);
+});
+
+test('Android : AndroidManifest versionné sans HTTP en clair ; le correctif QA est limité au debug d\'une copie, à une adresse privée', () => {
+    const { spawnSync } = require('child_process');
+    const os = require('os');
+    const manifest = fs.readFileSync(path.join(__dirname, '..', 'android', 'app', 'src', 'main', 'AndroidManifest.xml'), 'utf8');
+    assert.equal(/usesCleartextTraffic|networkSecurityConfig/.test(manifest), false);
+    assert.equal(fs.existsSync(path.join(__dirname, '..', 'android', 'app', 'src', 'debug')), false);
+    const script = path.join(__dirname, '..', 'scripts', 'qa', 'android-qa-lan-config.sh');
+    const run = (...args) => spawnSync('/bin/zsh', [script, ...args], { encoding: 'utf8' });
+    // Le dépôt de référence (.git est un dossier) est refusé.
+    assert.notEqual(run('apply', path.join(__dirname, '..'), '192.168.1.27').status, 0);
+    const copy = fs.mkdtempSync(path.join(os.tmpdir(), 'lyann-android-copy-'));
+    fs.mkdirSync(path.join(copy, 'android', 'app', 'src', 'main'), { recursive: true });
+    fs.writeFileSync(path.join(copy, '.git'), 'gitdir: /x');
+    for (const bad of ['8.8.8.8', '', 'example.com', '192.168.1.27/x']) assert.notEqual(run('apply', copy, bad).status, 0, bad);
+    assert.equal(run('apply', copy, '192.168.1.27').status, 0);
+    const xml = fs.readFileSync(path.join(copy, 'android', 'app', 'src', 'debug', 'res', 'xml', 'lyann_qa_network_security.xml'), 'utf8');
+    assert.match(xml, /<base-config cleartextTrafficPermitted="false"/);
+    assert.deepEqual([...xml.matchAll(/<domain [^>]*>([^<]+)</g)].map((m) => m[1]), ['192.168.1.27', '10.0.2.2']);
+    assert.equal(fs.existsSync(path.join(copy, 'android', 'app', 'src', 'main', 'AndroidManifest.xml')), false, 'rien dans src/main');
+    assert.match(run('status', copy).stdout, /appliqué/);
+    assert.equal(run('revert', copy).status, 0);
+    assert.equal(fs.existsSync(path.join(copy, 'android', 'app', 'src', 'debug')), false);
+    fs.rmSync(copy, { recursive: true, force: true });
 });
