@@ -727,15 +727,35 @@ function unlockLyannNotificationSound() {
     window.LyannNotificationEngine?.primeNotificationSound?.();
 }
 
-document.addEventListener('lyann:auth-state', (event) => {
+// auth-state.js publishes 'lyann:auth-state' on window: a listener on document
+// never receives it, so the hydrate and the live feed would not start at load.
+let lyannNotificationBootUser = null;
+function applyNotificationAuthState(authenticated, userId) {
     mountNotificationPreferenceControls();
-    const authenticated = event.detail?.authenticated === true;
     if (authenticated) {
-        syncLyannNotificationsFromServer().then(() => startLyannNotificationLiveFeed());
+        const key = userId || '';
+        const alreadyBooting = lyannNotificationBootUser === key && (lyannNotificationChannel || lyannNotificationBootPending);
+        if (alreadyBooting) return;
+        lyannNotificationBootUser = key;
+        lyannNotificationBootPending = true;
+        syncLyannNotificationsFromServer()
+            .then(() => startLyannNotificationLiveFeed())
+            .catch(() => {})
+            .finally(() => { lyannNotificationBootPending = false; });
     } else {
+        lyannNotificationBootUser = null;
         void stopLyannNotificationLiveFeed();
     }
+}
+let lyannNotificationBootPending = false;
+window.addEventListener('lyann:auth-state', (event) => {
+    applyNotificationAuthState(event.detail?.authenticated === true, event.detail?.userId || null);
 });
+{
+    // The auth state may already be published when this script runs.
+    const initial = window.LYANN_AUTH_STATE?.getSnapshot?.();
+    if (initial?.authenticated === true && initial.userId) applyNotificationAuthState(true, initial.userId);
+}
 document.addEventListener('lyann_notifications_updated', () => updateHeaderNotificationBadge());
 window.addEventListener('focus', () => updateHeaderNotificationBadge({ messages: false }));
 document.addEventListener('visibilitychange', () => {
