@@ -283,6 +283,9 @@ runOnDomReady(() => {
                             } else {
                                 console.log('[NATIVE_OAUTH] Session established via PKCE code exchange!', sessionData?.session?.user?.id);
                             }
+                        } else if (linkError && /google-auth/i.test(data.url)) {
+                            // Google refused or was cancelled: say so. The e-mail confirmation offer below is for e-mail links only.
+                            showGoogleFailure({ message: linkError });
                         } else if (linkError) {
                             window.__lyannRecoveryPending = false;
                             if (typeof window.lyannOfferConfirmationResend === 'function') window.lyannOfferConfirmationResend('expired');

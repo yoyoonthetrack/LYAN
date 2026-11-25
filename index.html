@@ -8,13 +8,27 @@
     <link rel="canonical" href="/discover">
     <script>
         (function () {
-            // In the app the fallback link is never shown: the next page decides between the welcome flow and Découvrir.
+            // In the app the fallback link is never shown. The launch screen depends on the session:
+            //  · a stored session   -> Découvrir (the gate confirms it, or sends an expired session back to the welcome slides);
+            //  · no stored session  -> the welcome slides (bienvenue.html), which hold the sign-in and sign-up paths.
+            // The website is unchanged: it always continues to Découvrir.
+            var page = 'discover.html';
             try {
                 var cap = window.Capacitor;
-                if (cap && typeof cap.isNativePlatform === 'function' && cap.isNativePlatform()) document.documentElement.style.visibility = 'hidden';
+                var native = (cap && typeof cap.isNativePlatform === 'function' && cap.isNativePlatform()) || window.location.protocol === 'capacitor:';
+                if (native) {
+                    document.documentElement.style.visibility = 'hidden';
+                    // The web fallback (meta refresh to /discover) must not race with the native decision below.
+                    var refresh = document.querySelector('meta[http-equiv="refresh"]');
+                    if (refresh && refresh.parentNode) refresh.parentNode.removeChild(refresh);
+                    var stored = false;
+                    for (var i = 0; i < localStorage.length; i++) {
+                        if (/^sb-.*-auth-token$/.test(localStorage.key(i) || '')) { stored = true; break; }
+                    }
+                    if (!stored) page = 'bienvenue.html';
+                }
             } catch (e) {}
-            var target = 'discover.html' + (window.location.search || '') + (window.location.hash || '');
-            window.location.replace(target);
+            window.location.replace(page + (window.location.search || '') + (window.location.hash || ''));
         })();
     </script>
 </head>

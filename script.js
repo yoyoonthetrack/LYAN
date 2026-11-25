@@ -9492,9 +9492,10 @@ safeDomReady(() => {
                         ? window.LYANN_MOBILE_AUTH.classifyPath(path)
                         : '';
                     const isHome = isLegacyHomePath(path);
-                    // A public page stays put. A private page, including Bokantaj, returns to Découvrir.
-                    if (!isHome && kind !== 'public' && kind !== 'guest-entry' && kind !== 'open') {
-                        window.location.replace('discover.html');
+                    // After a logout the app returns to the welcome slides (the mobile gate does the same for a public
+                    // page). A private page, including Bokantaj, never falls back to Découvrir as a visitor.
+                    if (!isHome && kind !== 'guest-entry' && kind !== 'open') {
+                        window.location.replace('bienvenue.html');
                     }
                 }
 

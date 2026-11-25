@@ -78,7 +78,8 @@ assert.doesNotMatch(oauth, /feed\.html/);
 const initial = script.slice(script.indexOf("if (event === 'INITIAL_SESSION')"), script.indexOf("} else if (event === 'SIGNED_OUT'"));
 assert.doesNotMatch(initial, /feed\.html/);
 const signedOut = script.slice(script.indexOf("} else if (event === 'SIGNED_OUT')"), script.indexOf('Canonical Auth Bootstrap'));
-assert.match(signedOut, /discover\.html/);
+// App native : après une déconnexion, retour aux slides de bienvenue (et non à Découvrir en visiteur).
+assert.match(signedOut, /bienvenue\.html/);
 assert.match(signedOut, /isLegacyHomePath/);
 assert.doesNotMatch(signedOut, /feed\.html/);
 

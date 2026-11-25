@@ -2,14 +2,16 @@
  * LYANN mobile authentication gate (Phase 3.0A).
  *
  * Inside the Capacitor app (iOS and Android) a visitor can read the public Marketplace
- * (Découvrir, Lyanneurs, Annonces, aide, à propos, tarifs). Messages, Profil and the
- * other private pages still require a session. bienvenue.html stays a dedicated route.
+ * (Découvrir, Lyanneurs, Annonces, aide, à propos, tarifs) when they are reached without a session. Messages, Profil
+ * and the other private pages still require a session. bienvenue.html (the welcome slides) is the entry of a
+ * visitor: index.html opens it when no session is stored, and a session that ends (logout, expiry) returns to it.
  * The gate is a small state machine with three exclusive states:
  *
  *   CHECKING_SESSION  the session is being resolved. A private page stays hidden. A public page
  *                     stays hidden only while a stored token makes the answer uncertain.
- *   GUEST             no session. Public pages are shown. A private page returns to bienvenue.html
- *                     and remembers the requested address for after sign-in.
+ *   GUEST             no session. Welcome slides shown. A public page is shown only if no session existed; a private
+ *                     page (or a session that ended) returns to bienvenue.html. A private deep link is remembered
+ *                     for after sign-in.
  *   AUTHENTICATED     a real session. Member pages are visible, the welcome page forwards to Découvrir.
  *
  * Source of truth: LYANN_AUTH_STATE, itself fed by supabase.auth.getSession() / onAuthStateChange. The legacy
@@ -105,6 +107,13 @@
   } catch (_) {}
 
   var kind = classifyPath(location.pathname);
+  // A session was stored when this page opened. If the answer turns out to be "no session", it expired or was revoked.
+  var hadTokenAtStart = false;
+  try {
+    for (var t = 0; t < localStorage.length; t++) {
+      if (/^sb-.*-auth-token$/.test(localStorage.key(t) || '')) { hadTokenAtStart = true; break; }
+    }
+  } catch (_) {}
   var gated = native && kind !== 'open';
   var state = STATES.CHECKING;
   var listeners = [];
@@ -261,7 +270,10 @@
     } else if (state === STATES.GUEST) {
       degraded = false;
       clearRetry();
-      if (kind === 'guest-entry' || kind === 'public') reveal();
+      // The welcome slides are the entry for a visitor. A public page stays readable only when it was reached without a
+      // session. A session that was there (logout, expiry, revoked refresh token) returns to the slides, never to Découvrir.
+      if (kind === 'guest-entry') reveal();
+      else if (kind === 'public' && !wasAuthenticated && !hadTokenAtStart) reveal();
       else toWelcome();
     }
   }

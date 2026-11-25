@@ -30,7 +30,15 @@ function withSafeArea(text, safeArea) {
     return text.replace(/env\(\s*safe-area-inset-(top|bottom|left|right)\s*(?:,\s*[^()]*)?\)/g, (_m, name) => `${side[name]}px`);
 }
 
-function serve(fixtures, safeArea) {
+// Bundle mobile (Capacitor) : mêmes transformations que build_mobile.js pour le HTML (assets partagés + garde d'authentification),
+// appliquées à la volée : aucun fichier www/, ios/ ou android/ n'est écrit.
+let mobileBuild = null;
+function toMobileHtml(text) {
+    if (!mobileBuild) mobileBuild = require('../shared-html-build');
+    return mobileBuild.injectMobileAuthGate(mobileBuild.buildHtml(text));
+}
+
+function serve(fixtures, safeArea, mobile) {
     return new Promise((resolve) => {
         const server = http.createServer((req, res) => {
             const url = new URL(req.url, 'http://x');
@@ -45,6 +53,10 @@ function serve(fixtures, safeArea) {
             if (!fs.existsSync(file) || !fs.statSync(file).isFile()) { res.writeHead(404); return res.end(); }
             const ext = path.extname(file).toLowerCase();
             res.writeHead(200, { 'Content-Type': MIME[ext] || 'application/octet-stream', 'Cache-Control': 'no-store' });
+            if (mobile && ext === '.html') {
+                const html = toMobileHtml(fs.readFileSync(file, 'utf8'));
+                return res.end(safeArea ? withSafeArea(html, safeArea) : html);
+            }
             if (safeArea && ['.css', '.html', '.js'].includes(ext)) return res.end(withSafeArea(fs.readFileSync(file, 'utf8'), safeArea));
             fs.createReadStream(file).pipe(res);
         });
@@ -81,21 +93,23 @@ function restResponse(route, fixtures, log) {
     return route.fulfill({ status: 200, contentType: 'application/json', headers: { 'content-range': `0-${Math.max(rows.length - 1, 0)}/${rows.length}` }, body: JSON.stringify(rows) });
 }
 
-async function startHarness({ engine = 'webkit', fixtures = require('./ui-offline-fixtures'), safeArea = null } = {}) {
-    const server = await serve(fixtures, safeArea);
+async function startHarness({ engine = 'webkit', fixtures = require('./ui-offline-fixtures'), safeArea = null, mobile = false } = {}) {
+    const server = await serve(fixtures, safeArea, mobile);
     const origin = `http://127.0.0.1:${server.address().port}`;
     const browser = await (engine === 'chromium' ? chromium : webkit).launch();
     const forbidden = [];
     const external = [];
     const log = [];
 
-    async function open({ width = 390, height = 844, native = false, member = false, path: pagePath = 'discover.html', colorScheme = 'light', waitFor = null, settle = 1500, fakeNow = null } = {}) {
+    async function open({ width = 390, height = 844, native = false, member = false, path: pagePath = 'discover.html', colorScheme = 'light', waitFor = null, settle = 1500, fakeNow = null, platform = 'ios', localStorageInit = null, initScript = null } = {}) {
         const mobile = width < 700;
         const device = mobile && engine === 'webkit' ? { userAgent: devices['iPhone 13'].userAgent } : {};
         const context = await browser.newContext({ viewport: { width, height }, deviceScaleFactor: 2, hasTouch: mobile, isMobile: mobile && engine === 'chromium', colorScheme, ...device });
+        // member === 'expired' : jeton déjà périmé (le client tente un rafraîchissement, que le scénario peut refuser).
+        const expiresAt = member === 'expired' ? 1700000000 : 4102444800;
         const session = member ? {
-            access_token: fakeJwt({ sub: fixtures.users.me.id, role: 'authenticated', aud: 'authenticated', exp: 4102444800, email: fixtures.users.me.email, ref: REBUILD_REF }),
-            refresh_token: 'ui-offline', token_type: 'bearer', expires_in: 3600, expires_at: 4102444800, user: { id: fixtures.users.me.id, email: fixtures.users.me.email, aud: 'authenticated', role: 'authenticated', app_metadata: {}, user_metadata: {} }
+            access_token: fakeJwt({ sub: fixtures.users.me.id, role: 'authenticated', aud: 'authenticated', exp: expiresAt, email: fixtures.users.me.email, ref: REBUILD_REF }),
+            refresh_token: 'ui-offline', token_type: 'bearer', expires_in: 3600, expires_at: expiresAt, user: { id: fixtures.users.me.id, email: fixtures.users.me.email, aud: 'authenticated', role: 'authenticated', app_metadata: {}, user_metadata: {} }
         } : null;
         if (fakeNow) {
             // Date figée (ex. après la fin d'une campagne saisonnière) : seul Date change, les minuteries restent réelles.
@@ -105,15 +119,22 @@ async function startHarness({ engine = 'webkit', fixtures = require('./ui-offlin
                 window.Date = FakeDate;
             }, fakeNow);
         }
-        await context.addInitScript(({ ref, native: isNative, session: sess }) => {
+        await context.addInitScript(({ ref, native: isNative, session: sess, platform: plat, storage }) => {
             try { sessionStorage.setItem('lyann_boot_splash_seen', '1'); } catch (_) {}
             window.LYANN_SUPABASE_URL = `https://${ref}.supabase.co`;
             window.LYANN_SUPABASE_ANON_KEY = 'ui-offline-anon-placeholder';
             window.LYANN_SUPABASE_LOCK = ref;
             window.LYANN_BACKEND_ORIGIN = '';
-            if (sess) { try { localStorage.setItem(`sb-${ref}-auth-token`, JSON.stringify(sess)); } catch (_) {} }
-            if (isNative) window.Capacitor = { isNativePlatform: () => true, getPlatform: () => 'ios', Plugins: { App: { addListener: () => Promise.resolve({ remove() {} }) } } };
-        }, { ref: REBUILD_REF, native, session });
+            // Le jeton de départ n'est semé qu'UNE fois par contexte : une déconnexion ou une expiration doit rester effective après navigation.
+            let seeded = false;
+            try { seeded = localStorage.getItem('__qa_seeded') === '1'; localStorage.setItem('__qa_seeded', '1'); } catch (_) {}
+            if (sess && !seeded) { try { localStorage.setItem(`sb-${ref}-auth-token`, JSON.stringify(sess)); } catch (_) {} }
+            if (storage && !seeded) { try { for (const [k, v] of Object.entries(storage)) localStorage.setItem(k, v); } catch (_) {} }
+            // Retours de lien profond (OAuth, confirmation) : les écouteurs « appUrlOpen » sont conservés pour que le banc les déclenche.
+            window.__appUrlHandlers = [];
+            if (isNative) window.Capacitor = { isNativePlatform: () => true, getPlatform: () => plat, Plugins: { App: { addListener: (name, fn) => { if (name === 'appUrlOpen') window.__appUrlHandlers.push(fn); return Promise.resolve({ remove() {} }); } } } };
+        }, { ref: REBUILD_REF, native, session, platform, storage: localStorageInit });
+        if (initScript) await context.addInitScript(initScript);
         await context.route('**/*', (route) => {
             const url = route.request().url();
             if (url.startsWith(origin) || url.startsWith('data:') || url.startsWith('blob:')) return route.continue();
@@ -123,6 +144,7 @@ async function startHarness({ engine = 'webkit', fixtures = require('./ui-offlin
             if (host === `${REBUILD_REF}.supabase.co`) {
                 const pathname = new URL(url).pathname;
                 if (pathname.startsWith('/rest/v1/')) return restResponse(route, fixtures, log);
+                if (fixtures.authHandler && pathname.startsWith('/auth/v1/') && fixtures.authHandler(route, pathname, route.request(), { origin, fixtures })) return;
                 if (pathname.startsWith('/auth/v1/user')) return route.fulfill({ status: session ? 200 : 401, contentType: 'application/json', body: JSON.stringify(session ? session.user : { message: 'no session' }) });
                 if (pathname.startsWith('/auth/v1/')) return route.fulfill({ status: session ? 200 : 400, contentType: 'application/json', body: JSON.stringify(session || { error: 'no session' }) });
                 if (pathname.startsWith('/storage/')) return route.fulfill({ status: 404, contentType: 'application/json', body: '{}' });
