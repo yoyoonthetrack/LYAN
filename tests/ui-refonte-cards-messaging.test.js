@@ -26,19 +26,33 @@ test('annonce card: no photo column, identity row on top, title and description 
     assert.match(rule(cardCss, '.explorer-annonce-labels'), /max-width:\s*40%/);
 });
 
-test('annonce card header: neither the author name nor the category is cut with a bare ellipsis', () => {
+test('annonce card header: the author name wraps (never cut, never one letter per line); the category stays compact on the right with an ellipsis', () => {
     const name = rule(cardCss, '.explorer-annonce-identity .explorer-person-name');
     assert.match(name, /white-space:\s*normal/);
     assert.doesNotMatch(name, /white-space:\s*nowrap|-webkit-line-clamp|text-overflow:\s*ellipsis/);
+    const labels = rule(cardCss, '.explorer-annonce-compact .explorer-annonce-labels');
+    assert.match(labels, /flex:\s*0 1 auto/, 'la catégorie ne doit jamais prendre toute la largeur de la ligne');
+    assert.match(labels, /max-width:\s*40%/);
     const tag = rule(cardCss, '.explorer-annonce-compact .explorer-annonce-taxonomy');
-    assert.match(tag, /white-space:\s*normal/);
-    assert.doesNotMatch(tag, /white-space:\s*nowrap|text-overflow:\s*ellipsis/);
+    assert.match(tag, /white-space:\s*nowrap/);
+    assert.match(tag, /text-overflow:\s*ellipsis/);
+    const author = rule(cardCss, '.explorer-annonce-compact .explorer-annonce-author');
+    assert.match(author, /flex:\s*1 1 0/);
+    assert.match(author, /min-width:\s*0/);
     assert.match(cardCss, /minmax\(0,\s*1fr\)\s*auto/);
     const ui = require('node:fs').readFileSync(require('node:path').join(__dirname, '..', 'explorer-ui.js'), 'utf8');
     assert.doesNotMatch(ui, /escape\(authorName\)\}\$\{own \? ' · Votre annonce'/, 'le suffixe « Votre annonce » ne s\'ajoute plus au nom');
     assert.match(ui, /explorer-annonce-own">Votre annonce/);
-    assert.match(ui, /has-long-label/, 'une catégorie longue prend sa propre ligne');
-    assert.match(cardCss, /\.explorer-annonce-top\.has-long-label[^{]*\{[^}]*flex-wrap:\s*wrap/);
+});
+
+test('annonce card header: the stylesheet is well formed and only the small-screen media query reflows the category row', () => {
+    const bare = cardCss.replace(/\/\*[\s\S]*?\*\//g, '');
+    let depth = 0;
+    for (const ch of bare) { depth += ch === '{' ? 1 : ch === '}' ? -1 : 0; assert.ok(depth >= 0, 'accolade fermante orpheline'); }
+    assert.equal(depth, 0, 'accolades équilibrées');
+    // Hors requête média, aucune règle ne donne à la catégorie une base de 100 % (le nom de l'auteur tomberait à 0 px, lettre par lettre).
+    const outsideMedia = bare.replace(/@media[^{]*\{(?:[^{}]*\{[^{}]*\})*[^{}]*\}/g, '');
+    assert.doesNotMatch(outsideMedia, /explorer-annonce-labels[^{]*\{[^}]*flex:\s*1 1 100%/);
     assert.match(cardCss, /@media \(max-width: 360px\)[\s\S]*flex-wrap:\s*wrap/);
 });
 

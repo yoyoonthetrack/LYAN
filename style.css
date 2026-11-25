@@ -22311,6 +22311,12 @@ body.is-native-app .navbar .native-header-actions {
 body.is-native-app .explorer-page.lyann-universe {
     padding-top: calc(96px + env(safe-area-inset-top, 0px)) !important;
 }
+/* Annonces et Lyanneurs (iPhone/Capacitor) : la barre fixe occupe env(safe-area-inset-top) + 72 px (16 de marge haute, 44 de contenu, 12 de marge basse).
+   La zone sûre n'est comptée qu'une fois ; le bandeau démarre 10 px sous la barre, comme l'écart de 10 px qui le sépare de la recherche
+   (96 px laissait 23 px de vide). */
+body.results-page.is-native-app .explorer-page.lyann-universe {
+    padding-top: calc(82px + env(safe-area-inset-top, 0px)) !important;
+}
 /* On a phone the 240px Annonces photo pushes the first Lyanner button under the tab bar. */
 body.is-native-app .lyann-universe[data-universe="annonces"] .lyann-universe-frame {
     height: 112px !important;

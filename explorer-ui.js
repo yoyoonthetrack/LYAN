@@ -117,7 +117,7 @@
             // (largeur plafonnée, « … » si elle est longue : elle n'élargit jamais la carte). Titre, description et infos pratiques
             // occupent ensuite toute la largeur de la carte, sans retrait dû à la photo.
             return `<article class="explorer-card explorer-annonce explorer-annonce-compact" data-request-id="${escape(r.id)}">
-                <div class="explorer-annonce-top${taxonomy && taxonomy.length > 24 ? ' has-long-label' : ''}">
+                <div class="explorer-annonce-top">
                     <div class="explorer-person explorer-person-zone explorer-annonce-author">${profileZoneTrigger(r.requester_id || r.profiles?.id, authorName)}
                         <span class="explorer-annonce-media">${annonceMedia(r)}</span>
                         <span class="explorer-annonce-identity">

@@ -22,7 +22,15 @@ const b64 = (value) => Buffer.from(JSON.stringify(value)).toString('base64url');
 // Jeton factice (non signé) : le client le lit pour savoir qui est connecté, aucun serveur ne l'accepte.
 const fakeJwt = (claims) => `${b64({ alg: 'none', typ: 'JWT' })}.${b64(claims)}.ui-offline`;
 
-function serve(fixtures) {
+// Émulation des zones sûres iPhone (encoche, barre d'accueil) : le navigateur de bureau ne fournit pas env(safe-area-inset-*),
+// les valeurs sont donc substituées dans les feuilles de style, pages et scripts servis (ex. { top: 59, bottom: 34 } pour un iPhone récent).
+function withSafeArea(text, safeArea) {
+    if (!safeArea) return text;
+    const side = { top: safeArea.top || 0, bottom: safeArea.bottom || 0, left: safeArea.left || 0, right: safeArea.right || 0 };
+    return text.replace(/env\(\s*safe-area-inset-(top|bottom|left|right)\s*(?:,\s*[^()]*)?\)/g, (_m, name) => `${side[name]}px`);
+}
+
+function serve(fixtures, safeArea) {
     return new Promise((resolve) => {
         const server = http.createServer((req, res) => {
             const url = new URL(req.url, 'http://x');
@@ -35,7 +43,9 @@ function serve(fixtures) {
             if (!file.startsWith(ROOT)) { res.writeHead(403); return res.end(); }
             if (!fs.existsSync(file) && fs.existsSync(`${file}.html`)) file = `${file}.html`;
             if (!fs.existsSync(file) || !fs.statSync(file).isFile()) { res.writeHead(404); return res.end(); }
-            res.writeHead(200, { 'Content-Type': MIME[path.extname(file).toLowerCase()] || 'application/octet-stream', 'Cache-Control': 'no-store' });
+            const ext = path.extname(file).toLowerCase();
+            res.writeHead(200, { 'Content-Type': MIME[ext] || 'application/octet-stream', 'Cache-Control': 'no-store' });
+            if (safeArea && ['.css', '.html', '.js'].includes(ext)) return res.end(withSafeArea(fs.readFileSync(file, 'utf8'), safeArea));
             fs.createReadStream(file).pipe(res);
         });
         server.listen(0, '127.0.0.1', () => resolve(server));
@@ -71,8 +81,8 @@ function restResponse(route, fixtures, log) {
     return route.fulfill({ status: 200, contentType: 'application/json', headers: { 'content-range': `0-${Math.max(rows.length - 1, 0)}/${rows.length}` }, body: JSON.stringify(rows) });
 }
 
-async function startHarness({ engine = 'webkit', fixtures = require('./ui-offline-fixtures') } = {}) {
-    const server = await serve(fixtures);
+async function startHarness({ engine = 'webkit', fixtures = require('./ui-offline-fixtures'), safeArea = null } = {}) {
+    const server = await serve(fixtures, safeArea);
     const origin = `http://127.0.0.1:${server.address().port}`;
     const browser = await (engine === 'chromium' ? chromium : webkit).launch();
     const forbidden = [];

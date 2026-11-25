@@ -1,5 +1,5 @@
 'use strict';
-/* En-tête des cartes Annonces : nom d'auteur, « Votre annonce », catégorie et favori jamais coupés par « … » ni débordants.
+/* En-tête des cartes Annonces : nom d'auteur jamais coupé par « … », « Votre annonce » entier, catégorie compacte à droite (ellipse si trop longue), favori visible, sans débordement.
  * Banc hors ligne uniquement : node scripts/ui-verify-card-header.js [--engines=webkit,chromium] [--shots=dossier] */
 const fs = require('fs');
 const path = require('path');
@@ -14,7 +14,7 @@ const check = (name, ok, detail = '') => { results.push({ name, ok: Boolean(ok),
 const STRESS = [
     { label: 'cas signalé (Yoann D., catégorie courte, annonce à moi)', name: 'Yoann D.', category: 'Mécanique automobile', own: true, age: 'il y a 22 h' },
     { label: 'prénom composé + annonce à moi', name: 'Jean-Baptiste M.', category: 'Plomberie', own: true, age: 'il y a 3 jours' },
-    { label: 'catégorie très longue', name: 'Marie L.', category: 'Rénovation, électricité, plomberie et petits travaux de finition pour appartement ancien', own: false, age: 'il y a 1 h' },
+    { label: 'catégorie très longue (ellipse)', name: 'Marie L.', category: 'Rénovation, électricité, plomberie et petits travaux de finition pour appartement ancien', own: false, age: 'il y a 1 h' },
     { label: 'prénom composé + catégorie longue + à moi', name: 'Anne-Sophie C.', category: 'Beauté, coiffure et bien-être à domicile', own: true, age: 'il y a 12 jours' }
 ];
 
@@ -35,11 +35,11 @@ const STRESS = [
                     const clippedWidth = (n) => n && n.scrollWidth > n.clientWidth + 1;
                     const lines = (n) => { if (!n) return 0; const cs = getComputedStyle(n); const pad = parseFloat(cs.paddingTop) + parseFloat(cs.paddingBottom) + parseFloat(cs.borderTopWidth) + parseFloat(cs.borderBottomWidth); return Math.round((n.getBoundingClientRect().height - pad) / parseFloat(cs.lineHeight)); };
                     const inside = [...card.querySelectorAll('.explorer-annonce-top > *')].every((n) => { const b = n.getBoundingClientRect(); return b.right <= cr.right + 1 && b.left >= cr.left - 1; });
-                    return { nameClippedW: clippedWidth(name), nameLines: lines(name), tagClippedW: clippedWidth(tagEl), inside, text: name.textContent.trim(), ellipsis: getComputedStyle(name).textOverflow === 'ellipsis' || (tagEl && getComputedStyle(tagEl).textOverflow === 'ellipsis') };
+                    return { nameClippedW: clippedWidth(name), nameLines: lines(name), tagClippedW: clippedWidth(tagEl), inside, text: name.textContent.trim(), ellipsis: getComputedStyle(name).textOverflow === 'ellipsis' };
                 }));
                 check(`${tag} : cartes du banc présentes`, real.length > 0, String(real.length));
-                check(`${tag} : aucun nom ni catégorie coupé horizontalement`, real.every((c) => !c.nameClippedW && !c.tagClippedW), JSON.stringify(real.filter((c) => c.nameClippedW || c.tagClippedW).map((c) => c.text)));
-                check(`${tag} : aucun « text-overflow: ellipsis » dans l'en-tête`, real.every((c) => !c.ellipsis));
+                check(`${tag} : aucun nom d'auteur coupé horizontalement`, real.every((c) => !c.nameClippedW), JSON.stringify(real.filter((c) => c.nameClippedW).map((c) => c.text)));
+                check(`${tag} : nom d'auteur sans « … »`, real.every((c) => !c.ellipsis));
                 check(`${tag} : en-tête contenu dans la carte`, real.every((c) => c.inside));
                 check(`${tag} : nom sur 3 lignes au plus`, real.every((c) => c.nameLines <= 3), JSON.stringify(real.map((c) => c.nameLines)));
                 // 2. Cas limites rejoués dans le vrai rendu : on remplace les textes de la première carte, sans toucher à la structure.
@@ -62,14 +62,14 @@ const STRESS = [
                         const fav = card.querySelector('.explorer-annonce-top > .btn-fav-toggle, .explorer-annonce-top > .lyann-favorite-btn');
                         const L = (n) => { const cs = getComputedStyle(n); const pad = parseFloat(cs.paddingTop) + parseFloat(cs.paddingBottom) + parseFloat(cs.borderTopWidth) + parseFloat(cs.borderBottomWidth); return Math.round((n.getBoundingClientRect().height - pad) / parseFloat(cs.lineHeight)); };
                         const nameFull = name.scrollHeight <= name.clientHeight + 1;
+                        const pillW = pill.getBoundingClientRect().width;
                         const pillFull = pill.scrollHeight <= pill.clientHeight + 1;
                         const parts = [...card.querySelectorAll('.explorer-annonce-top > *')].map((n) => n.getBoundingClientRect());
                         const favBox = fav ? fav.getBoundingClientRect() : null;
-                        return { nameLines: L(name), pillLines: L(pill), nameFull, pillFull, overflow: document.documentElement.scrollWidth - innerWidth, inside: parts.every((b) => b.right <= cr.right + 1 && b.left >= cr.left - 1), favVisible: !favBox || (favBox.right <= cr.right && favBox.width >= 16), ownOk, noOverlap, ownShown: c.own ? Boolean(byline.querySelector('.explorer-annonce-own')) && !name.textContent.includes('Votre annonce') : true, byline: byline.textContent.replace(/\s+/g, ' ').trim(), cardH: Math.round(cr.height) };
+                        return { pillW, cardW: cr.width, nameLines: L(name), pillLines: L(pill), nameFull, pillFull, overflow: document.documentElement.scrollWidth - innerWidth, inside: parts.every((b) => b.right <= cr.right + 1 && b.left >= cr.left - 1), favVisible: !favBox || (favBox.right <= cr.right && favBox.width >= 16), ownOk, noOverlap, ownShown: c.own ? Boolean(byline.querySelector('.explorer-annonce-own')) && !name.textContent.includes('Votre annonce') : true, byline: byline.textContent.replace(/\s+/g, ' ').trim(), cardH: Math.round(cr.height) };
                     }, c);
                     check(`${tag} · ${c.label} : nom entier visible`, m.nameFull && m.nameLines <= 3, JSON.stringify({ lines: m.nameLines, full: m.nameFull }));
-                    const longCategory = c.category.length > 24;
-                    check(`${tag} · ${c.label} : catégorie ${longCategory ? 'sur 3 lignes au plus' : 'entière'}`, m.pillLines <= 3 && (longCategory || m.pillFull), JSON.stringify({ lines: m.pillLines, full: m.pillFull }));
+                    check(`${tag} · ${c.label} : catégorie compacte à droite (une ligne, ≤ 40 % de la carte)`, m.pillLines <= 1 && (width <= 360 || m.pillW <= m.cardW * 0.4 + 1), JSON.stringify({ lines: m.pillLines, w: Math.round(m.pillW), card: Math.round(m.cardW) }));
                     check(`${tag} · ${c.label} : « Votre annonce » séparé du nom`, m.ownShown, m.byline);
                     check(`${tag} · ${c.label} : « Votre annonce » entier, sans chevaucher la catégorie`, m.ownOk && m.noOverlap, JSON.stringify({ ownOk: m.ownOk, noOverlap: m.noOverlap }));
                     check(`${tag} · ${c.label} : en-tête et favori dans la carte, sans débordement`, m.inside && m.favVisible && m.overflow <= 0, JSON.stringify({ inside: m.inside, fav: m.favVisible, overflow: m.overflow }));
