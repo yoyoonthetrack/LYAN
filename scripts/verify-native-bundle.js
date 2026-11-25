@@ -3,7 +3,9 @@
 /*
  * Contrôle d'isolation du paquet natif (www/, identique à ios/…/public et android/…/assets/public), HORS LIGNE.
  *
- *   node scripts/verify-native-bundle.js [--expect-sha=<sha>]
+ *   node scripts/verify-native-bundle.js [--expect-sha=<sha>] [--expect-backend=http://<IP privée>:<port>]
+ *   --expect-backend : build QA uniquement (backend de test local). Seule une adresse privée du réseau local en http est acceptée ;
+ *   sans l'option, le backend natif doit rester vide.
  *
  *  1. Statique : verrou Supabase unique (bmbmdnytctdxktwjmmqn), aucune clé secrète, seule clé « anon » du projet Rebuild injectée
  *     dans les pages, backend natif vide, tampon de build cohérent.
@@ -19,6 +21,11 @@ const { webkit, chromium, devices } = require('playwright');
 const WWW = path.join(__dirname, '..', 'www');
 const REBUILD = 'bmbmdnytctdxktwjmmqn';
 const FORBIDDEN = ['gzispjfoywklpqatjyop', 'tdktfbtqceldlaeqjtow'];
+const expectBackend = ((process.argv.find((a) => a.startsWith('--expect-backend=')) || '').split('=').slice(1).join('=') || '').trim();
+if (expectBackend && !/^http:\/\/(127\.0\.0\.1|192\.168\.\d{1,3}\.\d{1,3}|10\.\d{1,3}\.\d{1,3}\.\d{1,3}|172\.(1[6-9]|2\d|3[01])\.\d{1,3}\.\d{1,3}):\d{2,5}$/.test(expectBackend)) {
+    console.error('--expect-backend refusé : seule une adresse http du réseau local est admise');
+    process.exit(2);
+}
 const expectSha = ((process.argv.find((a) => a.startsWith('--expect-sha=')) || '').split('=')[1] || '').trim();
 const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.json': 'application/json', '.png': 'image/png', '.webp': 'image/webp', '.jpg': 'image/jpeg', '.svg': 'image/svg+xml', '.woff2': 'font/woff2', '.gif': 'image/gif', '.mp4': 'video/mp4' };
 const results = [];
@@ -56,11 +63,11 @@ function staticChecks() {
         }
     }
     check('aucun secret embarqué (sk_*, whsec_*, clé privée, JWT service_role)', secretHits.length === 0, secretHits);
-    check('pages : une seule configuration injectée, verrou Rebuild, backend natif vide', injected.size === 1 && [...injected][0] === JSON.stringify([`https://${REBUILD}.supabase.co`, REBUILD, '']), [...injected]);
+    check('pages : une seule configuration injectée, verrou Rebuild, backend natif vide', injected.size === 1 && [...injected][0] === JSON.stringify([`https://${REBUILD}.supabase.co`, REBUILD, expectBackend]), [...injected]);
     check('pages : seule la clé « anon » du projet Rebuild est injectée', pagesWithKey.size === 1 && pagesWithKey.has(`anon/${REBUILD}`), [...pagesWithKey]);
     const foreign = [...roles.keys()].filter((k) => k !== `anon/${REBUILD}`);
     check('clés présentes dans le code hors Rebuild : uniquement le défaut public « anon » inactif du code partagé', foreign.every((k) => /^anon\/gzispjfoywklpqatjyop$/.test(k)), foreign);
-    check('tampon : backend natif vide, SHA présent', stamp.backend === '' && /^[0-9a-f]{40}$/.test(stamp.sha), stamp);
+    check('tampon : backend natif vide, SHA présent', stamp.backend === expectBackend && /^[0-9a-f]{40}$/.test(stamp.sha), stamp);
     if (expectSha) check(`tampon : SHA embarqué = ${expectSha.slice(0, 7)}`, stamp.sha.startsWith(expectSha), stamp.sha);
     for (const dir of ['ios/App/App/public', 'android/app/src/main/assets/public']) {
         const root = path.join(__dirname, '..', dir);
@@ -122,7 +129,7 @@ async function runtimeChecks(stamp) {
             check(`${tag} : écran de lancement = ${withSession ? 'discover.html' : 'bienvenue.html'}`, final === (withSession ? 'discover.html' : 'bienvenue.html'), final);
             check(`${tag} : le client Supabase pointe sur le projet Rebuild`, info.url === `https://${REBUILD}.supabase.co` && info.lock === REBUILD && (!info.client || info.client.includes(REBUILD)), info);
             check(`${tag} : seul le projet Rebuild est contacté (ni ancienne Production, ni Staging)`, supa.every((h) => h === `${REBUILD}.supabase.co`) && !FORBIDDEN.some((r) => [...hosts].some((h) => h.includes(r))), [...hosts]);
-            check(`${tag} : backend natif désactivé`, info.backend === '', info.backend);
+            check(`${tag} : backend natif désactivé`, info.backend === expectBackend, info.backend);
             if (info.build && !withSession) check(`${tag} : SHA affiché par la page = SHA du tampon`, info.build.sha === stamp.sha, info.build);
             await context.close();
         }

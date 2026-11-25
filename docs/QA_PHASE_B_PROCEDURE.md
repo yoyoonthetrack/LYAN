@@ -1,7 +1,19 @@
 # Phase B — procédure groupée des actions hébergées (QA, Stripe Test)
 
 Cible hébergée unique : nouvelle Production `bmbmdnytctdxktwjmmqn`. Hors de portée : ancienne Production, Staging, DNS, `lyann.app`.
-Rien ci-dessous n'a été exécuté. Les contrôles de l'étape 0 sont faits (lecture seule).
+## Statut d'exécution (25 nov. 2026, après autorisation)
+
+| Étape | Statut |
+| --- | --- |
+| 0. Contrôles en lecture seule | fait |
+| 1. Migration 108 | **appliquée** : empreinte `692bace0…`, `admin_withdraw_request` présente (droits `postgres` et `service_role`), 2 annonces toujours `pending`, aucune donnée touchée |
+| 2a. Comptes QA par l'API d'administration, crochet intact | **faite** : 2 comptes (`qa.demandeur@example.test`, `qa.lyanneur@example.test`, adresses synthétiques non distribuables), confirmés, profils `USER`, aucun administrateur ; connexion par mot de passe vérifiée ; l'empreinte du crochet reste `89a1a6db…`, `disable_signup` reste `true` |
+| 2b. Fenêtre QA restreinte | **non utilisée** : la création par l'API d'administration n'est pas passée par le refus du crochet (sans modification) |
+| 3. Backend de test et Stripe Test | prêt, **non lancé** : attend les clés `sk_test_` / `pk_test_` |
+| 4. Build iOS | **construit** (copie isolée `/Users/mac/Developer/lyann-ios-qa`, simulateur compilé), installation sur l'iPhone à lancer depuis Xcode |
+
+Le reste du document décrit la procédure et le retour arrière de chaque étape.
+
 
 ## 0. Constat hébergé (lecture seule, 25 nov. 2026)
 
