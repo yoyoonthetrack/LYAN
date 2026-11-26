@@ -1,4 +1,4 @@
-#!/bin/zsh
+#!/bin/bash
 # Redirige les webhooks Stripe TEST vers le serveur local (aucune exposition publique, aucun déploiement) avec le Stripe CLI.
 #   scripts/qa/stripe-listen.sh [port] [hôte]   (défaut 8787 ; hôte = l'adresse --bind du backend, par défaut l'adresse Wi-Fi de ce Mac)
 # Le Stripe CLI doit être connecté à un compte en MODE TEST. Le secret whsec_ de la session est écrit (0600) dans
@@ -7,7 +7,8 @@ set -eu
 PORT="${1:-8787}"
 case "$PORT" in ''|*[!0-9]*) echo "port invalide" >&2; exit 2;; esac
 HOST="${2:-$(ipconfig getifaddr en0 2>/dev/null || echo 127.0.0.1)}"
-[[ "$HOST" =~ '^(127\.0\.0\.1|10(\.[0-9]{1,3}){3}|192\.168(\.[0-9]{1,3}){2}|172\.(1[6-9]|2[0-9]|3[01])(\.[0-9]{1,3}){2})$' ]] || { echo "hôte refusé : adresse IPv4 locale ou privée seulement" >&2; exit 2; }
+HOST_RE='^(127\.0\.0\.1|10(\.[0-9]{1,3}){3}|192\.168(\.[0-9]{1,3}){2}|172\.(1[6-9]|2[0-9]|3[01])(\.[0-9]{1,3}){2})$'
+[[ "$HOST" =~ $HOST_RE ]] || { echo "hôte refusé : adresse IPv4 locale ou privée seulement" >&2; exit 2; }
 command -v stripe >/dev/null || { echo "Stripe CLI absent (brew install stripe/stripe-cli/stripe)" >&2; exit 2; }
 # Profil du Stripe CLI DÉDIÉ au sandbox QA (créé par : stripe login -p lyann-qa). Le profil par défaut (ancien sandbox LYANN) n'est jamais utilisé.
 PROFILE="${LYANN_STRIPE_CLI_PROFILE:-lyann-qa}"
