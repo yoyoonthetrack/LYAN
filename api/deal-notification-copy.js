@@ -11,6 +11,30 @@ function eurosFromCents(cents) {
     return (value / 100).toLocaleString('fr-FR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + ' €';
 }
 
+// Stripe confirmed the charge (payment_intent.succeeded applied server-side). The amounts come from the payment row
+// (customer_total_cents for the requester, provider_net_cents for the provider), never from a literal.
+// The provider is told what they will receive "after validation and release": nothing is released yet.
+function paymentSecuredCopy({ role, totalCents, netCents, milestoneTitle } = {}) {
+    const title = String(milestoneTitle == null ? '' : milestoneTitle).replace(/\s+/g, ' ').trim().slice(0, 120);
+    const target = title ? 'le jalon ' + title : 'cette étape';
+    if (role === 'provider') {
+        const net = eurosFromCents(netCents);
+        return {
+            type: 'MISSION_PAYMENT_SECURED',
+            title: 'Fonds sécurisés',
+            body: 'Les fonds ' + (title ? 'du jalon ' + title : 'de cette étape') + ' sont sécurisés.'
+                + (net ? ' Vous recevrez ' + net + ' après validation et libération, sous réserve des conditions applicables.'
+                    : ' Le versement aura lieu après validation et libération, sous réserve des conditions applicables.')
+        };
+    }
+    const total = eurosFromCents(totalCents);
+    return {
+        type: 'MISSION_PAYMENT_SECURED',
+        title: 'Paiement sécurisé',
+        body: 'Votre paiement' + (total ? ' de ' + total : '') + ' est sécurisé pour ' + target + '.'
+    };
+}
+
 // Provider: the transfer to the Connect account is recorded server-side.
 function fundsReleasedCopy({ netCents } = {}) {
     const amount = eurosFromCents(netCents);
@@ -127,4 +151,4 @@ function settlementCopy(phase, role, plan) {
     return null;
 }
 
-module.exports = { eurosFromCents, fundsReleasedCopy, refundConfirmedCopy, disputeDecisionCopy, settlementCopy };
+module.exports = { eurosFromCents, paymentSecuredCopy, fundsReleasedCopy, refundConfirmedCopy, disputeDecisionCopy, settlementCopy };

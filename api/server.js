@@ -87,7 +87,7 @@ const {
     safeStripeReturnUrl,
     postTransferFinancialExecutionEnabled
 } = require('./stripe-policy');
-const { fundsReleasedCopy, refundConfirmedCopy } = require('./deal-notification-copy');
+const { fundsReleasedCopy, refundConfirmedCopy, paymentSecuredCopy } = require('./deal-notification-copy');
 const { chargeWithRefunds, recordExternalRefundFinding, runRefundReconciliation } = require('./refund-reconciliation');
 const { paymentCoveredBySettlement } = require('./dispute-settlement');
 // The customer fee policy is an explicit server setting. Only an explicit "retain" lowers the expected refund.
@@ -6349,10 +6349,12 @@ async function loadMilestoneDeal(milestoneId) {
 
 // In-app alert for a deal event that needs the other party's attention. The id format is the structured
 // one the app already resolves (counterpart:milestone:request). A failed alert never changes the money step.
-async function notifyDealParty({ userId, counterpartId, type, title, body, milestoneId, requestId }) {
+async function notifyDealParty({ userId, counterpartId, type, title, body, milestoneId, requestId, entitySuffix }) {
     try {
         if (!userId || !counterpartId || !milestoneId) return false;
-        const entityId = [counterpartId, milestoneId, requestId].filter(Boolean).join(':');
+        // The optional suffix (a payment id) makes the idempotence key per payment: a replayed webhook finds the same
+        // key and inserts nothing, while a later payment on the same milestone still gets its own notification.
+        const entityId = [counterpartId, milestoneId, requestId, entitySuffix].filter(Boolean).join(':');
         const { error } = await supabaseAdmin.rpc('lyann_insert_notification', {
             p_user_id: userId,
             p_type: type,
@@ -6365,6 +6367,37 @@ async function notifyDealParty({ userId, counterpartId, type, title, body, miles
         return !error;
     } catch (e) {
         console.error('[deal-notification] failed', type, e && e.message ? e.message : e);
+        return false;
+    }
+}
+
+// Stripe confirmed the charge and the payment row now says SUCCEEDED: tell both parties, once per payment.
+// Amounts come from the payment row. Nothing is sent for a cancelled mission or when the row is not settled.
+async function notifyPaymentSecured({ payment }) {
+    try {
+        if (!payment || !payment.id || !payment.milestone_id) return false;
+        const { data: fresh } = await supabaseAdmin
+            .from('payments')
+            .select('id, payment_status, customer_total_cents, provider_net_cents')
+            .eq('id', payment.id)
+            .maybeSingle();
+        if (!fresh || fresh.payment_status !== 'SUCCEEDED') return false;
+        const loaded = await loadMilestoneDeal(payment.milestone_id);
+        if (loaded.error) return false;
+        const { milestone, quote, mission } = loaded;
+        if (missionBlocksMoneyStep(mission)) return false;
+        const requesterId = quote.requester_id || mission.requester_id;
+        const providerId = quote.provider_id || mission.helper_id;
+        if (!requesterId || !providerId || String(requesterId) === String(providerId)) return false;
+        const facts = { totalCents: fresh.customer_total_cents, netCents: fresh.provider_net_cents, milestoneTitle: milestone.title };
+        const toRequester = paymentSecuredCopy({ ...facts, role: 'requester' });
+        const toProvider = paymentSecuredCopy({ ...facts, role: 'provider' });
+        const common = { milestoneId: milestone.id, requestId: quote.request_id, entitySuffix: fresh.id };
+        const first = await notifyDealParty({ ...common, userId: requesterId, counterpartId: providerId, type: toRequester.type, title: toRequester.title, body: toRequester.body });
+        const second = await notifyDealParty({ ...common, userId: providerId, counterpartId: requesterId, type: toProvider.type, title: toProvider.title, body: toProvider.body });
+        return first && second;
+    } catch (e) {
+        console.error('[deal-notification] payment secured failed', e && e.message ? e.message : e);
         return false;
     }
 }
@@ -7205,6 +7238,10 @@ app.post(['/v1/payments/webhook', '/v1/webhooks/stripe', '/payments/webhook', '/
                     }
 
                     await announceAcceptedQuoteInConversation(payment.milestone_id);
+
+                    // Once Stripe has confirmed and the row is SUCCEEDED. A replay finds the same key and sends nothing;
+                    // a refunded or disputed row is preserved above and never announced as "secured".
+                    if (funded.preserve_payment !== true) await notifyPaymentSecured({ payment });
 
                     if (paymentIntent.metadata && paymentIntent.metadata.lyann_save_card === '1') {
                         try {

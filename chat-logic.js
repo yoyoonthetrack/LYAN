@@ -2888,7 +2888,10 @@ function announcePaidMission(intentId) {
     return addMessageToContact(contact.id, {
         type: 'text',
         sender: myId,
-        text: paidMissionText()
+        text: paidMissionText(),
+        // Marks the explanatory chat message so it creates no NEW_MESSAGE alert: the dedicated server notification
+        // (MISSION_PAYMENT_SECURED) already tells the other party the payment is secured.
+        metadata: { kind: 'payment_secured_notice' }
     });
 }
 window.announcePaidMission = announcePaidMission;

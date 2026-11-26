@@ -200,8 +200,12 @@ test('parcours métier local : comptes, annonce, devis, paiement, jalons, versem
         assert.equal(second.body.duplicate, true);
         assert.equal(Number(stack.db.value('SELECT count(*) FROM public.stripe_webhook_events')) - before, 1, 'un seul enregistrement d événement');
         assert.deepEqual(state(d.milestoneId), { milestone: 'FUNDED', payments: ['SUCCEEDED/PENDING_VALIDATION'] });
-        const notifications = stack.db.value(`SELECT count(*) FROM public.notifications WHERE user_id = '${B.user.id}' AND created_at > now() - interval '1 minute' AND (body ILIKE '%financ%' OR title ILIKE '%financ%' OR body ILIKE '%sécuris%' OR title ILIKE '%sécuris%')`);
-        assert.ok(Number(notifications) <= 1, 'pas de notification en double');
+        // Notification dédiée « paiement sécurisé » : exactement une par partie et par paiement, malgré trois livraisons.
+        const secured = (userId) => Number(stack.db.value(`SELECT count(*) FROM public.notifications WHERE user_id = '${userId}' AND type = 'MISSION_PAYMENT_SECURED' AND entity_id LIKE '%:${d.milestoneId}:%'`));
+        assert.equal(secured(B.user.id), 1, 'Lyanneur : une seule notification malgré le rejeu');
+        assert.equal(secured(A.user.id), 1, 'demandeur : une seule notification malgré le rejeu');
+        const generic = stack.db.value(`SELECT count(*) FROM public.notifications WHERE type = 'NEW_MESSAGE' AND created_at > now() - interval '1 minute' AND body ILIKE '%paiement est sécurisé%'`);
+        assert.equal(Number(generic), 0, 'aucun doublon NEW_MESSAGE avec le message système');
         // Signature : absente, fausse, ou d un autre secret = refus 400, rien ne change.
         const fresh = intentEvent('payment_intent.payment_failed', i.body.payment_intent_id);
         for (const probe of [await webhook(fresh, { signature: null }), await webhook(fresh, { signature: 't=1,v1=00' }), await webhook(fresh, { secret: 'whsec_autre_secret' })]) {

@@ -51,6 +51,8 @@
         'Mission annulée'
     ];
 
+    const PAYMENT_SECURED_NOTICE_PREFIX = 'Le paiement est sécurisé. La mission peut commencer.';
+
     const ACTOR_SUCCESS_ALERTS = [
         'Devis accepté. La mission a été créée.',
         'Devis refusé.',
@@ -72,11 +74,14 @@
         const text = String(body || '').trim();
         if (!text) return false;
         if (DEAL_TIMELINE_BODIES.indexOf(text) !== -1) return true;
+        // Explanatory chat message posted after a payment: the dedicated MISSION_PAYMENT_SECURED alert covers it.
+        if (text.indexOf(PAYMENT_SECURED_NOTICE_PREFIX) === 0) return true;
         return text.indexOf('a configuré son compte de versement') !== -1;
     }
 
     function shouldSkipNewMessagePush(event) {
         if (!event || String(event.type || '') !== 'NEW_MESSAGE') return false;
+        if (event.metadata && event.metadata.kind === 'payment_secured_notice') return true;
         return isDealTimelineType(event.messageType || event.message_type) || isDealTimelineBody(event.body);
     }
 
@@ -722,6 +727,7 @@
     function isHumanChatMessage(event) {
         if (!event) return false;
         if (event.metadata && event.metadata.kind === 'payout_ready') return false;
+        if (event.metadata && event.metadata.kind === 'payment_secured_notice') return false;
         const type = messageTypeOf(event);
         if (isDealTimelineType(type) || isVisitType(type)) return false;
         if (isDealTimelineBody(event.body || event.content)) return false;
