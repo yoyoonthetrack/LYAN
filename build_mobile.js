@@ -107,10 +107,11 @@ for (const file of rootFiles) {
   copyFileBuilt(path.join(srcDir, file), path.join(sharedDist, file));
 }
 
-// 'sounds' : le carillon (sounds/lyann-notif.mp3) est chargé par chemin relatif. Sa licence n'est pas établie : il n'est embarqué que sur
-// décision explicite (LYANN_BUNDLE_NOTIFICATION_SOUND=1). Sans ce dossier le natif reste silencieux, sans erreur (voir notification-engine.js).
+// 'sounds' : le carillon de notification (sounds/lyann-notif.mp3, œuvre de l'auteur de LYANN, droits confirmés le 2026-11-26) est chargé
+// par chemin relatif ; sans ce dossier le natif répond 404 et reste silencieux (voir notification-engine.js). Il est embarqué par défaut ;
+// LYANN_BUNDLE_NOTIFICATION_SOUND=0 le retire explicitement (construction silencieuse), =1 le force.
 const bundledDirs = ['vendor', 'assets'];
-if (process.env.LYANN_BUNDLE_NOTIFICATION_SOUND === '1') bundledDirs.push('sounds');
+if (process.env.LYANN_BUNDLE_NOTIFICATION_SOUND !== '0') bundledDirs.push('sounds');
 for (const dir of bundledDirs) {
   const source = path.join(srcDir, dir);
   if (fs.existsSync(source)) fs.cpSync(source, path.join(sharedDist, dir), { recursive: true, force: true });

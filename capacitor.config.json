@@ -21,8 +21,7 @@
       "presentationOptions": [
         "banner",
         "list",
-        "badge",
-        "sound"
+        "badge"
       ]
     },
     "NativePurchases": {

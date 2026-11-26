@@ -10,14 +10,21 @@ const path = require('node:path');
 
 const ROOT = path.join(__dirname, '..');
 
-test('le carillon existe dans le dépôt et la construction native copie le dossier sounds', () => {
+test('le carillon existe, est embarqué par défaut dans les constructions natives et peut être retiré explicitement', () => {
     const file = path.join(ROOT, 'sounds', 'lyann-notif.mp3');
     assert.ok(fs.existsSync(file) && fs.statSync(file).size > 1000);
     const build = fs.readFileSync(path.join(ROOT, 'build_mobile.js'), 'utf8');
-    // Licence non établie : le carillon n'est embarqué que sur décision explicite ; sinon le natif reste silencieux.
-    assert.match(build, /LYANN_BUNDLE_NOTIFICATION_SOUND === '1'\) bundledDirs\.push\('sounds'\)/);
-    assert.doesNotMatch(build, /\['vendor', 'assets', 'sounds'\]/);
-    assert.match(fs.readFileSync(path.join(ROOT, 'scripts', 'verify-native-bundle.js'), 'utf8'), /carillon :/);
+    assert.match(build, /LYANN_BUNDLE_NOTIFICATION_SOUND !== '0'\) bundledDirs\.push\('sounds'\)/);
+    const verifier = fs.readFileSync(path.join(ROOT, 'scripts', 'verify-native-bundle.js'), 'utf8');
+    assert.match(verifier, /carillon :/);
+    assert.match(verifier, /soundShipped === soundWanted/);
+});
+
+test('une notification poussée au premier plan ne rejoue pas le carillon natif (le moteur de l\'application le joue une seule fois)', () => {
+    const config = JSON.parse(fs.readFileSync(path.join(ROOT, 'capacitor.config.json'), 'utf8'));
+    const options = config.plugins.PushNotifications.presentationOptions;
+    assert.equal(options.includes('sound'), false);
+    assert.ok(options.includes('banner') && options.includes('badge'));
 });
 
 test('fichier absent ou illisible : aucun lancement d\'erreur, aucun nouveau téléchargement', () => {
@@ -41,4 +48,62 @@ test('fichier absent ou illisible : aucun lancement d\'erreur, aucun nouveau té
     assert.doesNotThrow(() => engine.primeNotificationSound());
     assert.equal(created.length, 1, 'pas de nouvel essai de téléchargement');
     delete global.Audio;
+});
+
+function freshEngine({ hidden = false } = {}) {
+    const store = new Map();
+    const created = [];
+    const plays = [];
+    global.window = {
+        localStorage: { getItem: (k) => (store.has(k) ? store.get(k) : null), setItem: (k, v) => store.set(k, String(v)), removeItem: (k) => store.delete(k) },
+        dispatchEvent() {},
+        CustomEvent: class {}
+    };
+    global.CustomEvent = class {};
+    global.document = { hidden, body: { classList: { contains: () => false } }, addEventListener() {} };
+    global.Audio = class {
+        constructor(url) { this.url = url; this.listeners = {}; this.muted = false; this.volume = 1; this.currentTime = 0; created.push(this); }
+        addEventListener(type, fn) { this.listeners[type] = fn; }
+        setAttribute() {}
+        play() { plays.push({ muted: this.muted }); return Promise.resolve(); }
+        pause() {}
+    };
+    delete require.cache[require.resolve('../notification-engine.js')];
+    const engine = require('../notification-engine.js');
+    return { engine, created, plays, document: global.document };
+}
+
+const row = (id, extra = {}) => ({ id, user_id: 'u1', type: 'NEW_MESSAGE', title: 't', body: 'b', entity_type: 'conversation', entity_id: 'c1', read: false, created_at: new Date().toISOString(), ...extra });
+
+test('une notification récente et non lue sonne une seule fois, même rejouée ou en rafale', () => {
+    const { engine, plays } = freshEngine();
+    engine.ingestServerNotification(row('n1'), 'u1', { chime: true });
+    assert.equal(plays.length, 1);
+    assert.equal(plays[0].muted, false, 'le carillon n\'est pas coupé quand une vraie notification arrive');
+    engine.ingestServerNotification(row('n1'), 'u1', { chime: true });        // même identifiant rejoué (reconnexion, double canal)
+    engine.ingestServerNotification(row('n2'), 'u1', { chime: true });        // autre notification dans la fenêtre de 2,5 s
+    assert.equal(plays.length, 1, 'ni doublon, ni second carillon dans la fenêtre');
+});
+
+test('aucun carillon : application masquée, notification déjà lue, ancienne, ou chargement initial sans carillon', () => {
+    const hidden = freshEngine({ hidden: true });
+    hidden.engine.ingestServerNotification(row('h1'), 'u1', { chime: true });
+    assert.equal(hidden.plays.length, 0, 'arrière-plan : la notification système prend le relais');
+    const quiet = freshEngine();
+    quiet.engine.ingestServerNotification(row('r1', { read: true }), 'u1', { chime: true });
+    quiet.engine.ingestServerNotification(row('o1', { created_at: new Date(Date.now() - 10 * 60 * 1000).toISOString() }), 'u1', { chime: true });
+    quiet.engine.ingestServerNotification(row('i1'), 'u1', { chime: false });
+    assert.equal(quiet.plays.length, 0);
+});
+
+test('fichier illisible : la notification est enregistrée, aucun son, aucune exception, aucun nouveau chargement', () => {
+    const { engine, created, plays } = freshEngine();
+    engine.primeNotificationSound();
+    created[0].listeners.error();
+    assert.doesNotThrow(() => engine.ingestServerNotification(row('e1'), 'u1', { chime: true }));
+    assert.equal(plays.length <= 1, true);
+    const before = plays.length;
+    assert.doesNotThrow(() => engine.ingestServerNotification(row('e2'), 'u1', { chime: true }));
+    assert.equal(plays.length, before, 'plus aucune lecture après l\'erreur');
+    assert.equal(created.length, 1);
 });

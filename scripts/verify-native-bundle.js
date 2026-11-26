@@ -73,9 +73,11 @@ function staticChecks() {
     const RELATIVE_RESOURCES = ['vendor/maplibre/maplibre-gl.js', 'vendor/leaflet/leaflet.js', 'assets/maps/lyann-liberty.json', 'vendor/fonts/lyann-fonts.css', 'vendor/supabase/supabase.js', 'commune-geo.js'];
     const missingResources = RELATIVE_RESOURCES.filter((rel) => !fs.existsSync(path.join(WWW, rel)) || fs.statSync(path.join(WWW, rel)).size === 0);
     check('ressources chargées par chemin relatif présentes (carte, polices, supabase-js, communes)', missingResources.length === 0, missingResources);
-    // Le carillon n'est embarqué que sur décision de licence : l'absence est le comportement attendu (silencieux), sa présence doit être voulue.
-    const soundShipped = fs.existsSync(path.join(WWW, 'sounds', 'lyann-notif.mp3'));
-    check(`carillon : ${soundShipped ? 'embarqué (LYANN_BUNDLE_NOTIFICATION_SOUND=1)' : 'non embarqué, application silencieuse (licence à décider)'}`, soundShipped === (process.env.LYANN_BUNDLE_NOTIFICATION_SOUND === '1'), { soundShipped });
+    // Le carillon est embarqué par défaut (droits confirmés) ; LYANN_BUNDLE_NOTIFICATION_SOUND=0 demande une construction silencieuse.
+    const soundWanted = process.env.LYANN_BUNDLE_NOTIFICATION_SOUND !== '0';
+    const soundFile = path.join(WWW, 'sounds', 'lyann-notif.mp3');
+    const soundShipped = fs.existsSync(soundFile) && fs.statSync(soundFile).size > 1000;
+    check(`carillon : ${soundShipped ? 'embarqué' : 'non embarqué (construction silencieuse demandée)'}`, soundShipped === soundWanted, { soundShipped, soundWanted });
     for (const dir of ['ios/App/App/public', 'android/app/src/main/assets/public']) {
         const root = path.join(__dirname, '..', dir);
         if (!fs.existsSync(root)) { check(`${dir} présent`, false, 'absent'); continue; }
