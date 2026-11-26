@@ -16,7 +16,8 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 
-const ARM_FILE = path.join(os.homedir(), '.lyann-qa', 'money-arm.json');
+// LYANN_QA_MONEY_ARM_FILE : réservé aux tests, pour qu'un test automatique ne consomme jamais un armement réel.
+const ARM_FILE = process.env.LYANN_QA_MONEY_ARM_FILE || path.join(os.homedir(), '.lyann-qa', 'money-arm.json');
 const MAX_TTL_MS = 60 * 60 * 1000;
 const MAX_USES = 5;
 

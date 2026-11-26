@@ -62,6 +62,8 @@ const {
     routePostTransferWebhook,
     postTransferWebhookPersistDecision,
     constructStripeWebhookEvent,
+    webhookVerifyAtSourceEnabled,
+    confirmWebhookEventAtSource,
     thinMoneyEvent,
     enrichVerifiedThinEvent,
     newPaymentIntakeDecision,
@@ -6997,6 +6999,13 @@ app.post(['/v1/payments/webhook', '/v1/webhooks/stripe', '/payments/webhook', '/
     let event = constructed.event;
     if (constructed.thin && constructed.notification) {
         event = await enrichVerifiedThinEvent(constructed.notification, event);
+    }
+
+    if (webhookVerifyAtSourceEnabled(process.env) && !constructed.thin) {
+        const confirmed = await confirmWebhookEventAtSource(runtime.stripe, event);
+        if (!confirmed.ok) {
+            return res.status(confirmed.temporary ? 503 : 400).json({ code: confirmed.code, error: 'Événement Stripe non confirmé à la source.' });
+        }
     }
 
     const admission = admitStripeWebhookEvent(event, process.env);

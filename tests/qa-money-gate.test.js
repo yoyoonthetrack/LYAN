@@ -133,3 +133,10 @@ test('webhooks Stripe : acceptés seulement depuis cette machine (secret de sign
         } finally { server.close(); }
     }
 });
+
+test('un test automatique ne peut pas consommer l\'armement réel de l\'utilisateur', () => {
+    const hosted = fs.readFileSync(path.join(__dirname, 'qa-hosted-scripts.test.js'), 'utf8');
+    assert.match(hosted, /LYANN_QA_MONEY_ARM_FILE: path\.join\(require\('os'\)\.tmpdir\(\)/, 'le backend lancé par les tests utilise un fichier d\'armement jetable');
+    const src = fs.readFileSync(path.join(__dirname, '..', 'scripts', 'qa', 'money-gate.js'), 'utf8');
+    assert.match(src, /process\.env\.LYANN_QA_MONEY_ARM_FILE \|\|/);
+});

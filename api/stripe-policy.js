@@ -2782,6 +2782,30 @@ function safeStripeReturnUrl(value, env) {
     return PRODUCTION_RETURN_FALLBACK;
 }
 
+// Confirmation à la source (opt-in, backend QA) : un événement signé n'est appliqué que s'il existe réellement chez Stripe, avec le même
+// type et le même objet. Un secret de signature divulgué ne permet alors pas de fabriquer un événement financier : l'identifiant forgé
+// n'existe pas dans le journal d'événements du compte. Erreur réseau => TEMPORARY (Stripe réessaiera) ; absence => UNCONFIRMED.
+function webhookVerifyAtSourceEnabled(env = process.env) {
+    return String(env && env.LYANN_WEBHOOK_VERIFY_AT_SOURCE || '') === '1';
+}
+
+async function confirmWebhookEventAtSource(stripe, event) {
+    if (!event || typeof event.id !== 'string' || !/^evt_/.test(event.id)) return { ok: false, code: 'STRIPE_EVENT_UNCONFIRMED' };
+    let remote;
+    try {
+        remote = await stripe.events.retrieve(event.id);
+    } catch (error) {
+        const status = Number(error && (error.statusCode || error.status));
+        if (error && (error.code === 'resource_missing' || status === 404)) return { ok: false, code: 'STRIPE_EVENT_UNCONFIRMED' };
+        return { ok: false, code: 'STRIPE_EVENT_CHECK_UNAVAILABLE', temporary: true };
+    }
+    const sameObject = (remote.data && remote.data.object && remote.data.object.id) === (event.data && event.data.object && event.data.object.id);
+    if (!remote || remote.id !== event.id || remote.type !== event.type || Boolean(remote.livemode) !== Boolean(event.livemode) || !sameObject) {
+        return { ok: false, code: 'STRIPE_EVENT_UNCONFIRMED' };
+    }
+    return { ok: true };
+}
+
 module.exports = {
     qaConnectReturnOrigin,
     qaConnectReturnUrl,
@@ -2911,6 +2935,8 @@ module.exports = {
     liveRefundDecision,
     transferModeMatches,
     constructStripeWebhookEvent,
+    webhookVerifyAtSourceEnabled,
+    confirmWebhookEventAtSource,
     paymentWritePaths,
     alreadyTransferredPayment,
     releasePaymentDecision,

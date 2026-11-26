@@ -156,7 +156,7 @@ test('backend de test local : préalable (Live, Staging, adresse publique, clés
     const { spawn } = require('child_process');
     const port = 20000 + Math.floor(Math.random() * 20000);
     const child = spawn(process.execPath, [path.join(__dirname, '..', 'scripts', 'qa', 'gateway-entry.js')], {
-        cwd: path.join(__dirname, '..'), stdio: 'ignore', env: { ...buildServerEnv({ stripe: GOOD, serviceKey: base.serviceKey, anonKey: base.anonKey, port, bind: '127.0.0.1', empty: '/dev/null' }) }
+        cwd: path.join(__dirname, '..'), stdio: 'ignore', env: { LYANN_QA_MONEY_ARM_FILE: path.join(require('os').tmpdir(), 'lyann-test-no-arm-' + process.pid + '.json'), ...buildServerEnv({ stripe: GOOD, serviceKey: base.serviceKey, anonKey: base.anonKey, port, bind: '127.0.0.1', empty: '/dev/null' }) }
     });
     try {
         let identity = null;

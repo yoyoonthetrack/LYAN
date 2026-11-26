@@ -47,6 +47,8 @@ function buildServerEnv({ stripe, serviceKey, anonKey, port, bind, empty }) {
         LYANN_REBUILD_NATIVE_ORIGINS: 'enabled', // capacitor://localhost et ionic://localhost seulement
         // Retour d'onboarding Connect : page statique du backend QA lui-même (adresse privée), jamais lyann.app.
         LYANN_QA_CONNECT_RETURN_ORIGIN: 'http://' + bind + ':' + port,
+        // Un événement signé n'est appliqué que s'il existe chez Stripe (le secret du CLI ayant été partagé, la signature seule ne suffit plus).
+        LYANN_WEBHOOK_VERIFY_AT_SOURCE: '1',
         STRIPE_SECRET_KEY: stripe.STRIPE_SECRET_KEY,
         STRIPE_PUBLISHABLE_KEY: stripe.STRIPE_PUBLISHABLE_KEY,
         STRIPE_WEBHOOK_SECRET: stripe.STRIPE_WEBHOOK_SECRET
