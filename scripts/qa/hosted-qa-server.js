@@ -43,6 +43,8 @@ function buildServerEnv({ stripe, serviceKey, anonKey, port, bind, empty }) {
         SUPABASE_URL, SUPABASE_ANON_KEY: anonKey, SUPABASE_SERVICE_ROLE_KEY: serviceKey,
         LYANN_REBUILD_STRIPE_TEST: 'enabled',
         LYANN_REBUILD_NATIVE_ORIGINS: 'enabled', // capacitor://localhost et ionic://localhost seulement
+        // Retour d'onboarding Connect : page statique du backend QA lui-même (adresse privée), jamais lyann.app.
+        LYANN_QA_CONNECT_RETURN_ORIGIN: 'http://' + bind + ':' + port,
         STRIPE_SECRET_KEY: stripe.STRIPE_SECRET_KEY,
         STRIPE_PUBLISHABLE_KEY: stripe.STRIPE_PUBLISHABLE_KEY,
         STRIPE_WEBHOOK_SECRET: stripe.STRIPE_WEBHOOK_SECRET

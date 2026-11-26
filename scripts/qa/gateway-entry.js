@@ -27,6 +27,16 @@ function sendJson(res, status, code, error) {
     res.end(JSON.stringify({ success: false, code, error }));
 }
 
+const QA_CONNECT_RETURN_PATH = '/v1/qa/connect-return';
+// Page statique de retour d'onboarding Connect (QA). Elle n'affiche rien venant de l'URL et ne valide rien : le statut du compte est
+// toujours relu côté serveur auprès de Stripe (/v1/payments/connect/status). Aucun script, aucune ressource externe.
+const QA_CONNECT_RETURN_HTML = '<!doctype html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">'
+    + '<meta name="robots" content="noindex,nofollow"><title>LYANN QA — retour Stripe</title>'
+    + '<style>body{font-family:-apple-system,system-ui,sans-serif;margin:0;padding:32px 24px;background:#f6faf7;color:#16352a}main{max-width:480px;margin:0 auto}h1{font-size:1.3rem}p{line-height:1.5}.tag{display:inline-block;background:#fff3d6;color:#8a6405;border-radius:8px;padding:2px 8px;font-size:.8rem}</style></head>'
+    + '<body><main><span class="tag">Environnement de test LYANN</span><h1>Retour depuis Stripe reçu</h1>'
+    + '<p>Ce retour ne confirme pas que votre compte de versement est actif. LYANN interroge Stripe côté serveur pour connaître l\'état réel du compte.</p>'
+    + '<p>Fermez cette page et revenez dans LYANN, puis ouvrez « Compte de versement » pour voir l\'état vérifié.</p></main></body></html>';
+
 function suspiciousPath(rawUrl) {
     const raw = String(rawUrl || '').split('?')[0];
     let decoded;
@@ -45,6 +55,17 @@ function createQaEntry({ gateway, isQaAuthor, protectedIds = DEFAULT_PROTECTED_R
 
         for (const name of STRIPPED_HEADERS) delete req.headers[name];
         if (!pathname.startsWith('/v1/') || suspiciousPath(req.url)) return sendJson(res, 404, 'NOT_FOUND', 'Introuvable.');
+
+        if (pathname === QA_CONNECT_RETURN_PATH) {
+            if (!['GET', 'HEAD'].includes(req.method)) return sendJson(res, 405, 'METHOD_NOT_ALLOWED', 'Méthode non autorisée.');
+            res.statusCode = 200;
+            res.setHeader('Content-Type', 'text/html; charset=utf-8');
+            res.setHeader('Cache-Control', 'no-store');
+            res.setHeader('Content-Security-Policy', "default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'");
+            res.setHeader('X-Content-Type-Options', 'nosniff');
+            res.setHeader('Referrer-Policy', 'no-referrer');
+            return res.end(req.method === 'HEAD' ? undefined : QA_CONNECT_RETURN_HTML);
+        }
 
         const write = !['GET', 'HEAD', 'OPTIONS'].includes(req.method);
         if (write && pathname.startsWith('/v1/admin')) {
@@ -82,5 +103,5 @@ function start() {
     http.createServer(entry).listen(port, bind, () => console.log(`Passerelle QA à l'écoute sur http://${bind}:${port}`));
 }
 
-module.exports = { createQaEntry, suspiciousPath, DEFAULT_PROTECTED_REQUEST_IDS, MODERATION_ROUTE };
+module.exports = { QA_CONNECT_RETURN_PATH, QA_CONNECT_RETURN_HTML, createQaEntry, suspiciousPath, DEFAULT_PROTECTED_REQUEST_IDS, MODERATION_ROUTE };
 if (require.main === module) start();

@@ -2722,8 +2722,38 @@ function stagingBrowserOriginAllowed(origin, env) {
     return allowed.has(String(origin)) || loopbackBrowserOrigin(origin, env);
 }
 
+// Retour d'onboarding Connect du banc QA : une page statique servie par le backend QA lui-même (jamais lyann.app). Opt-in explicite,
+// refusé hors de la cible QA (nouvelle Production Supabase), hors clés Stripe Test, sur tout runtime Vercel, et pour toute origine
+// qui n'est pas une adresse IPv4 privée en http. Aucun paramètre venu du navigateur n'est repris dans l'URL, hormis return/refresh.
+const QA_CONNECT_RETURN_REF = 'bmbmdnytctdxktwjmmqn';
+const QA_CONNECT_RETURN_PATH = '/v1/qa/connect-return';
+
+function qaConnectReturnOrigin(env) {
+    const e = env || {};
+    const raw = String(e.LYANN_QA_CONNECT_RETURN_ORIGIN || '').trim().replace(/\/$/, '');
+    if (!raw) return '';
+    if (e.VERCEL || e.VERCEL_ENV || e.VERCEL_URL) return '';
+    if (envSupabaseRef(e) !== QA_CONNECT_RETURN_REF) return '';
+    if (!/^sk_test_/.test(String(e.STRIPE_SECRET_KEY || '')) || e.STRIPE_LIVE_ENABLED) return '';
+    let url;
+    try { url = new URL(raw); } catch (_) { return ''; }
+    if (url.protocol !== 'http:' || url.username || url.password || url.pathname !== '/' || url.search || url.hash) return '';
+    if (!/^(10(\.\d{1,3}){3}|192\.168(\.\d{1,3}){2}|172\.(1[6-9]|2\d|3[01])(\.\d{1,3}){2})$/.test(url.hostname)) return '';
+    return url.origin;
+}
+
+function qaConnectReturnUrl(value, env) {
+    const origin = qaConnectReturnOrigin(env);
+    if (!origin) return '';
+    let mode = 'return';
+    try { if (new URL(String(value || ''), 'https://x.invalid/').searchParams.get('connect') === 'refresh') mode = 'refresh'; } catch (_) { /* défaut */ }
+    return origin + QA_CONNECT_RETURN_PATH + '?connect=' + mode;
+}
+
 function safeStripeReturnUrl(value, env) {
     const runtime = env || {};
+    const qaReturn = qaConnectReturnUrl(value, runtime);
+    if (qaReturn) return qaReturn;
     if (isStagingV2ReturnEnv(runtime)) {
         try {
             const url = new URL(String(value || STAGING_RETURN_FALLBACK));
@@ -2753,6 +2783,9 @@ function safeStripeReturnUrl(value, env) {
 }
 
 module.exports = {
+    qaConnectReturnOrigin,
+    qaConnectReturnUrl,
+    QA_CONNECT_RETURN_PATH,
     inspectStripeEnv,
     LIVE_WEBHOOK_PLAN,
     liveActivationDecision,

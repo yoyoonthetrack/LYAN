@@ -70,9 +70,12 @@ function staticChecks() {
     check('tampon : backend natif vide, SHA présent', stamp.backend === expectBackend && /^[0-9a-f]{40}$/.test(stamp.sha), stamp);
     if (expectSha) check(`tampon : SHA embarqué = ${expectSha.slice(0, 7)}`, stamp.sha.startsWith(expectSha), stamp.sha);
     // Ressources chargées par chemin relatif : leur absence ne casse pas le démarrage mais dégrade la carte, la police ou le son.
-    const RELATIVE_RESOURCES = ['sounds/lyann-notif.mp3', 'vendor/maplibre/maplibre-gl.js', 'vendor/leaflet/leaflet.js', 'assets/maps/lyann-liberty.json', 'vendor/fonts/lyann-fonts.css', 'vendor/supabase/supabase.js', 'commune-geo.js'];
+    const RELATIVE_RESOURCES = ['vendor/maplibre/maplibre-gl.js', 'vendor/leaflet/leaflet.js', 'assets/maps/lyann-liberty.json', 'vendor/fonts/lyann-fonts.css', 'vendor/supabase/supabase.js', 'commune-geo.js'];
     const missingResources = RELATIVE_RESOURCES.filter((rel) => !fs.existsSync(path.join(WWW, rel)) || fs.statSync(path.join(WWW, rel)).size === 0);
-    check('ressources chargées par chemin relatif présentes (son, carte, polices, supabase-js, communes)', missingResources.length === 0, missingResources);
+    check('ressources chargées par chemin relatif présentes (carte, polices, supabase-js, communes)', missingResources.length === 0, missingResources);
+    // Le carillon n'est embarqué que sur décision de licence : l'absence est le comportement attendu (silencieux), sa présence doit être voulue.
+    const soundShipped = fs.existsSync(path.join(WWW, 'sounds', 'lyann-notif.mp3'));
+    check(`carillon : ${soundShipped ? 'embarqué (LYANN_BUNDLE_NOTIFICATION_SOUND=1)' : 'non embarqué, application silencieuse (licence à décider)'}`, soundShipped === (process.env.LYANN_BUNDLE_NOTIFICATION_SOUND === '1'), { soundShipped });
     for (const dir of ['ios/App/App/public', 'android/app/src/main/assets/public']) {
         const root = path.join(__dirname, '..', dir);
         if (!fs.existsSync(root)) { check(`${dir} présent`, false, 'absent'); continue; }
