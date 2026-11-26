@@ -45,7 +45,18 @@ function suspiciousPath(rawUrl) {
 }
 
 // `isQaAuthor(requestId)` -> true seulement si l'annonce existe ET que son auteur est un compte QA.
-function createQaEntry({ gateway, isQaAuthor, protectedIds = DEFAULT_PROTECTED_REQUEST_IDS, moneyGate = null, log = () => {} }) {
+const STRIPE_WEBHOOK_PATHS = new Set(['/v1/payments/webhook', '/v1/webhooks/stripe']);
+
+// Un pair est « local » s'il vient de cette machine (boucle locale ou l'une de ses propres adresses) : c'est le cas du Stripe CLI (stripe listen).
+function isLocalPeer(address) {
+    const os = require('os');
+    const a = String(address || '').replace(/^::ffff:/i, '');
+    if (!a) return false;
+    if (a === '127.0.0.1' || a === '::1') return true;
+    return Object.values(os.networkInterfaces()).some((list) => (list || []).some((i) => i.address === a));
+}
+
+function createQaEntry({ gateway, isQaAuthor, protectedIds = DEFAULT_PROTECTED_REQUEST_IDS, moneyGate = null, isLocalWebhookPeer = isLocalPeer, log = () => {} }) {
     const protectedSet = new Set(protectedIds.map((id) => id.toLowerCase()));
     return async function qaEntry(req, res) {
         const started = Date.now();
@@ -65,6 +76,11 @@ function createQaEntry({ gateway, isQaAuthor, protectedIds = DEFAULT_PROTECTED_R
             res.setHeader('X-Content-Type-Options', 'nosniff');
             res.setHeader('Referrer-Policy', 'no-referrer');
             return res.end(req.method === 'HEAD' ? undefined : QA_CONNECT_RETURN_HTML);
+        }
+
+        // Webhooks : seul le Stripe CLI de cette machine les transmet ; une machine du réseau local qui connaîtrait le secret de signature est refusée.
+        if (STRIPE_WEBHOOK_PATHS.has(pathname.replace(/\/+$/, '')) && !isLocalWebhookPeer(req.socket && req.socket.remoteAddress)) {
+            return sendJson(res, 403, 'QA_WEBHOOK_LOCAL_ONLY', 'Les webhooks Stripe du backend de test ne sont acceptés que depuis cette machine.');
         }
 
         const write = !['GET', 'HEAD', 'OPTIONS'].includes(req.method);
@@ -109,5 +125,7 @@ function start() {
     http.createServer(entry).listen(port, bind, () => console.log(`Passerelle QA à l'écoute sur http://${bind}:${port}`));
 }
 
-module.exports = { QA_CONNECT_RETURN_PATH, QA_CONNECT_RETURN_HTML, createQaEntry, suspiciousPath, DEFAULT_PROTECTED_REQUEST_IDS, MODERATION_ROUTE };
+module.exports = {
+    isLocalPeer,
+    STRIPE_WEBHOOK_PATHS, QA_CONNECT_RETURN_PATH, QA_CONNECT_RETURN_HTML, createQaEntry, suspiciousPath, DEFAULT_PROTECTED_REQUEST_IDS, MODERATION_ROUTE };
 if (require.main === module) start();

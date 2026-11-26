@@ -101,3 +101,35 @@ test('le point d\'entrée réel installe le verrou et aucun armement n\'existe p
     assert.match(entry, /moneyGate: createMoneyGate\(/);
     assert.equal(fs.existsSync(path.join(__dirname, '..', 'money-arm.json')), false);
 });
+
+test('webhooks Stripe : acceptés seulement depuis cette machine (secret de signature divulgué = inutilisable depuis le réseau local)', async () => {
+    const os = require('node:os');
+    const own = Object.values(os.networkInterfaces()).flat().find((i) => i && !i.internal && i.family === 'IPv4');
+    const { isLocalPeer } = require('../scripts/qa/gateway-entry');
+    assert.equal(isLocalPeer('127.0.0.1'), true);
+    assert.equal(isLocalPeer('::ffff:127.0.0.1'), true);
+    assert.equal(isLocalPeer('203.0.113.9'), false);
+    assert.equal(isLocalPeer('192.168.77.77'), false);
+    assert.equal(isLocalPeer(''), false);
+    if (own) assert.equal(isLocalPeer(own.address), true);
+
+    for (const [peerLocal, expected] of [[true, 200], [false, 403]]) {
+        const forwarded = [];
+        const server = http.createServer(createQaEntry({
+            gateway: async (req, res) => { forwarded.push(req.url); res.statusCode = 200; res.end('{}'); },
+            isQaAuthor: async () => false,
+            isLocalWebhookPeer: () => peerLocal
+        }));
+        await new Promise((r) => server.listen(0, '127.0.0.1', r));
+        try {
+            const base = 'http://127.0.0.1:' + server.address().port;
+            for (const p of ['/v1/payments/webhook', '/v1/webhooks/stripe', '/v1/payments/webhook/']) {
+                const r = await fetch(base + p, { method: 'POST', body: '{}' });
+                assert.equal(r.status, expected, p);
+                if (!peerLocal) assert.equal((await r.json()).code, 'QA_WEBHOOK_LOCAL_ONLY');
+            }
+            assert.equal((await fetch(base + '/v1/payments/config')).status, 200, 'les autres routes ne dépendent pas de ce contrôle');
+            assert.equal(forwarded.filter((u) => /webhook|webhooks/.test(u)).length, peerLocal ? 3 : 0);
+        } finally { server.close(); }
+    }
+});
