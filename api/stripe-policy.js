@@ -2793,7 +2793,9 @@ async function confirmWebhookEventAtSource(stripe, event) {
     if (!event || typeof event.id !== 'string' || !/^evt_/.test(event.id)) return { ok: false, code: 'STRIPE_EVENT_UNCONFIRMED' };
     let remote;
     try {
-        remote = await stripe.events.retrieve(event.id);
+        // Événements d'un compte connecté (account.updated, capability.updated, person.updated…) : l'événement vit dans ce compte, pas sur la plateforme.
+        const connected = typeof event.account === 'string' && /^acct_[A-Za-z0-9]+$/.test(event.account) ? { stripeAccount: event.account } : undefined;
+        remote = connected ? await stripe.events.retrieve(event.id, {}, connected) : await stripe.events.retrieve(event.id);
     } catch (error) {
         const status = Number(error && (error.statusCode || error.status));
         if (error && (error.code === 'resource_missing' || status === 404)) return { ok: false, code: 'STRIPE_EVENT_UNCONFIRMED' };

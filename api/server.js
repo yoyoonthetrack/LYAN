@@ -6990,6 +6990,7 @@ app.post(['/v1/payments/webhook', '/v1/webhooks/stripe', '/payments/webhook', '/
 
     const constructed = constructStripeWebhookEvent(runtime.stripe, req.body, sig, process.env);
     if (!constructed.ok) {
+        console.warn(JSON.stringify({ scope: 'stripe_webhook_rejected', stage: 'signature', code: constructed.code }));
         const http = constructed.code === 'STRIPE_WEBHOOK_CONFIG_MISSING' ? 503 : 400;
         return res.status(http).json({
             code: constructed.code,
@@ -7004,12 +7005,14 @@ app.post(['/v1/payments/webhook', '/v1/webhooks/stripe', '/payments/webhook', '/
     if (webhookVerifyAtSourceEnabled(process.env) && !constructed.thin) {
         const confirmed = await confirmWebhookEventAtSource(runtime.stripe, event);
         if (!confirmed.ok) {
+            console.warn(JSON.stringify({ scope: 'stripe_webhook_rejected', stage: 'source_confirmation', code: confirmed.code, type: event && event.type || null, id: event && event.id || null }));
             return res.status(confirmed.temporary ? 503 : 400).json({ code: confirmed.code, error: 'Événement Stripe non confirmé à la source.' });
         }
     }
 
     const admission = admitStripeWebhookEvent(event, process.env);
     if (!admission.ok) {
+        console.warn(JSON.stringify({ scope: 'stripe_webhook_rejected', stage: 'admission', code: admission.code, type: event && event.type || null }));
         return res.status(409).json({ code: admission.code, error: 'Événement Stripe refusé par l’isolation.' });
     }
 

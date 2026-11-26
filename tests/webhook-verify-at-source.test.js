@@ -51,3 +51,14 @@ test('le webhook réel applique la confirmation AVANT tout enregistrement ; le b
     const qa = fs.readFileSync(path.join(__dirname, '..', 'scripts', 'qa', 'hosted-qa-server.js'), 'utf8');
     assert.match(qa, /LYANN_WEBHOOK_VERIFY_AT_SOURCE: '1'/);
 });
+
+test('événement d\'un compte connecté : relu DANS ce compte (sinon les événements Connect réels seraient refusés)', async () => {
+    const calls = [];
+    const stripe = { events: { retrieve: async (id, params, options) => { calls.push({ id, options }); return options && options.stripeAccount === 'acct_1Real' ? evt({ id: 'evt_conn', type: 'account.updated', account: 'acct_1Real', data: { object: { id: 'acct_1Real' } } }) : (() => { throw Object.assign(new Error('No such event'), { code: 'resource_missing', statusCode: 404 }); })(); } } };
+    const real = evt({ id: 'evt_conn', type: 'account.updated', account: 'acct_1Real', data: { object: { id: 'acct_1Real' } } });
+    assert.deepEqual(await confirmWebhookEventAtSource(stripe, real), { ok: true });
+    assert.deepEqual(calls[0].options, { stripeAccount: 'acct_1Real' });
+    // compte inventé : introuvable => refusé ; identifiant de compte mal formé : relu sur la plateforme => introuvable => refusé
+    assert.equal((await confirmWebhookEventAtSource(stripe, { ...real, account: 'acct_1Forged' })).ok, false);
+    assert.equal((await confirmWebhookEventAtSource(stripe, { ...real, account: 'not an account' })).ok, false);
+});
