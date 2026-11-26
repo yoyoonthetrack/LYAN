@@ -41,6 +41,14 @@ async function main(argv = process.argv.slice(2)) {
     const problems = [];
     if (!cliId) problems.push('le Stripe CLI n\'est pas connecté (stripe login)');
     else if (cliId !== account.id) problems.push('les clés et le Stripe CLI visent deux comptes différents');
+    // Les endpoints de webhook configurés dans ce compte reçoivent aussi les événements du paiement QA : un endpoint actif vers
+    // staging.lyann.app ou lyann.app ferait écrire un événement QA dans une autre base. Seule la lecture est faite ici.
+    const endpoints = (await new Stripe(env.STRIPE_SECRET_KEY).webhookEndpoints.list({ limit: 100 })).data
+        .filter((e) => e.status === 'enabled' && /(^|\.)lyann\.app(\/|$)/i.test(String(e.url).replace(/^https?:\/\//, '')));
+    if (endpoints.length && !argv.includes('--allow-remote-endpoints')) {
+        problems.push('endpoint(s) de webhook actif(s) vers un domaine LYANN dans ce compte Stripe : ' + endpoints.map((e) => new URL(e.url).host).join(', ')
+            + ' (désactiver ou utiliser un compte de test dédié ; --allow-remote-endpoints pour passer outre)');
+    }
     if (problems.length) { console.error('BLOQUÉ :'); problems.forEach((p) => console.error(' - ' + p)); return 1; }
     console.log('Stripe Test : PRÊT — clés test, même compte que le Stripe CLI (' + account.id + '), secret de webhook présent, Live éteint.');
     return 0;
