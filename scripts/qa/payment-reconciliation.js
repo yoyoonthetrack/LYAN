@@ -43,6 +43,7 @@ function main(argv = process.argv.slice(2), api = stripeGet, readFile = fs.readF
     const b = r.breakdown || {};
     console.log(JSON.stringify({
         sandbox: account.id,
+        politique_tarifaire: r.fee_policy_version,
         charge: chargeId,
         livemode: Boolean(charge.livemode),
         carte: charge.payment_method_details && charge.payment_method_details.card

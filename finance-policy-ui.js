@@ -397,30 +397,30 @@
         return 'Paiement en cours';
     }
 
-    function halfUpPercent(cents, percent) {
-        return Math.floor((cents * percent + 50) / 100);
-    }
+    // Les commissions viennent de la politique versionnée (fee-policy.js), jamais d'un taux écrit ici.
+    // `version` = fee_policy_version du devis ; absent = v1_3_3 (devis antérieur au versionnement) ; inconnue = pas d'estimation.
+    const feePolicy = root.LYANN_FEE_POLICY || (typeof require === 'function' ? require('./fee-policy') : null);
 
-    function forecastMilestoneCharge(amount) {
+    function forecastMilestoneCharge(amount, version) {
         const euros = Number(amount);
-        if (!Number.isFinite(euros) || euros <= 0) return null;
+        if (!Number.isFinite(euros) || euros <= 0 || !feePolicy || !feePolicy.find(version)) return null;
         const serviceCents = Math.round(euros * 100);
-        const providerFeeCents = halfUpPercent(serviceCents, 3);
-        const rawCustomerFee = halfUpPercent(serviceCents, 3);
-        const customerFeeCents = rawCustomerFee > 149 ? rawCustomerFee : 149;
+        const priced = feePolicy.calculate(serviceCents, version);
         return {
-            serviceCents: serviceCents,
-            customerFeeCents: customerFeeCents,
-            customerTotalCents: serviceCents + customerFeeCents,
-            providerFeeCents: providerFeeCents,
-            providerNetCents: serviceCents - providerFeeCents,
-            minimumApplied: rawCustomerFee < 149
+            feePolicyVersion: priced.fee_policy_version,
+            serviceCents: priced.service_amount_cents,
+            customerFeeCents: priced.customer_fee_cents,
+            customerTotalCents: priced.customer_total_cents,
+            providerFeeCents: priced.provider_fee_cents,
+            providerNetCents: priced.provider_net_cents,
+            lyannRevenueCents: priced.lyann_revenue_cents,
+            minimumApplied: priced.customer_minimum_applied
         };
     }
 
-    function forecastQuoteCharges(milestones) {
+    function forecastQuoteCharges(milestones, version) {
         const lines = (milestones || []).map((milestone) => {
-            const charge = forecastMilestoneCharge(milestone && milestone.amount);
+            const charge = forecastMilestoneCharge(milestone && milestone.amount, version);
             if (!charge) return null;
             return Object.assign({ title: (milestone && milestone.title) || 'Paiement par étape' }, charge);
         }).filter(Boolean);
@@ -429,9 +429,11 @@
             sum.serviceCents += line.serviceCents;
             sum.customerFeeCents += line.customerFeeCents;
             sum.customerTotalCents += line.customerTotalCents;
+            sum.providerFeeCents += line.providerFeeCents;
+            sum.providerNetCents += line.providerNetCents;
             sum.minimumCount += line.minimumApplied ? 1 : 0;
             return sum;
-        }, { lines: [], serviceCents: 0, customerFeeCents: 0, customerTotalCents: 0, minimumCount: 0 });
+        }, { feePolicyVersion: feePolicy && feePolicy.find(version) ? feePolicy.find(version).version : null, lines: [], serviceCents: 0, customerFeeCents: 0, customerTotalCents: 0, providerFeeCents: 0, providerNetCents: 0, minimumCount: 0 });
     }
 
 
@@ -467,7 +469,7 @@
             const cancelled = status === 'CANCELLED' || status === 'CANCELED';
             const pay = paidPaymentFor(quote, milestone);
             const payStatus = pay ? String(pay.payment_status || '').toUpperCase() : '';
-            const planned = forecastMilestoneCharge(milestone.amount);
+            const planned = forecastMilestoneCharge(milestone.amount, quote && quote.fee_policy_version);
             const serviceCents = (pay && wholeCents(pay.service_amount_cents)) != null ? wholeCents(pay.service_amount_cents) : (planned ? planned.serviceCents : null);
             const feeCents = (pay && wholeCents(pay.customer_fee_cents)) != null ? wholeCents(pay.customer_fee_cents) : null;
             const paidTotal = pay ? wholeCents(pay.customer_total_cents) : null;
@@ -517,8 +519,8 @@
     }
 
     /** Libellé du total à payer pour un jalon : { total, service, fee } en centimes, ou null si les frais ne peuvent pas être déterminés. */
-    function payableTotalForMilestone(milestone) {
-        const charge = forecastMilestoneCharge(milestone && milestone.amount);
+    function payableTotalForMilestone(milestone, version) {
+        const charge = forecastMilestoneCharge(milestone && milestone.amount, version);
         return charge ? { serviceCents: charge.serviceCents, feeCents: charge.customerFeeCents, totalCents: charge.customerTotalCents } : null;
     }
 

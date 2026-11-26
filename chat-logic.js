@@ -2050,7 +2050,7 @@ window.handleAcceptQuote = async function(quoteId, sourceQuote) {
                     throw new Error(acceptance.message || 'Rechargez le devis avant de l’accepter.');
                 }
                 const forecast = window.LYANN_FINANCE_POLICY_UI && typeof window.LYANN_FINANCE_POLICY_UI.forecastQuoteCharges === 'function'
-                    ? window.LYANN_FINANCE_POLICY_UI.forecastQuoteCharges(knownVersion && knownVersion.milestones)
+                    ? window.LYANN_FINANCE_POLICY_UI.forecastQuoteCharges(knownVersion && knownVersion.milestones, knownVersion && knownVersion.fee_policy_version)
                     : null;
                 const eurosLabel = (cents) => (Number(cents) / 100).toFixed(2).replace('.', ',') + ' €';
                 const amount = knownVersion && knownVersion.total_amount != null ? knownVersion.total_amount + ' €' : 'le montant affiché';
@@ -2058,7 +2058,7 @@ window.handleAcceptQuote = async function(quoteId, sourceQuote) {
                 if (forecast && forecast.lines.length) {
                     lines.push('');
                     lines.push('Prestation : ' + eurosLabel(forecast.serviceCents));
-                    lines.push('Protection : ' + eurosLabel(forecast.customerFeeCents));
+                    lines.push('Frais de protection LYANN : ' + eurosLabel(forecast.customerFeeCents));
                     lines.push('À payer : ' + eurosLabel(forecast.customerTotalCents));
                 }
                 lines.push('');
@@ -3804,8 +3804,16 @@ function applyServerCheckoutAmounts(amounts) {
         confirmButton.textContent = 'Payer & Bloquer ' + dossierEuros(Number(amounts.customer_total_cents));
     }
     const service = Number(amounts.service_amount_cents);
-    const customerFee = Number(amounts.customer_fee_cents);
-    const rawFee = Number.isFinite(service) ? Math.floor((service * 3 + 50) / 100) : null;
+    // Règle affichée = celle du devis, confirmée par le serveur (fee_policy_version), jamais un taux écrit ici.
+    const feePolicy = window.LYANN_FEE_POLICY || null;
+    const described = feePolicy && feePolicy.describe ? feePolicy.describe(amounts.fee_policy_version) : null;
+    const rule = document.getElementById('coLyannFeeRule');
+    if (rule) rule.textContent = described ? ' (' + described.customerRule + ')' : '';
+    let minimumApplied = false;
+    try {
+        minimumApplied = !!(described && Number.isSafeInteger(service) && service > 0
+            && feePolicy.calculate(service, amounts.fee_policy_version).customer_minimum_applied);
+    } catch (_) { minimumApplied = false; }
     let note = document.getElementById('coLyannFeeNote');
     if (fee && !note) {
         note = document.createElement('p');
@@ -3815,9 +3823,9 @@ function applyServerCheckoutAmounts(amounts) {
         if (row && row.parentNode) row.parentNode.insertBefore(note, row.nextSibling);
     }
     if (note) {
-        note.textContent = customerFee === 149 && rawFee != null && rawFee < 149
-            ? 'Le minimum de 1,49 € s’applique à ce paiement par étape. Il n’est pas calculé une seule fois pour tout le devis.'
-            : 'Ces frais sont calculés sur ce paiement par étape seulement.';
+        note.textContent = minimumApplied
+            ? 'Le minimum de ' + dossierEuros(described.customerMinimumCents) + ' s’applique à ce paiement par étape. Il n’est pas calculé une seule fois pour tout le devis.'
+            : 'Ces frais LYANN sont calculés sur ce paiement par étape seulement.';
     }
 }
 window.applyServerCheckoutAmounts = applyServerCheckoutAmounts;
@@ -6504,7 +6512,9 @@ function dossierEuros(cents) {
  *  un jalon annulé qui a été payé garde son paiement et son remboursement visibles. Les frais viennent des fonctions existantes. */
 function buildDossierMoney(quote, liveMilestones, policy) {
     const breakdown = policy && typeof policy.dossierBreakdown === 'function' ? policy.dossierBreakdown(quote) : null;
-    const forecast = policy && typeof policy.forecastQuoteCharges === 'function' ? policy.forecastQuoteCharges(liveMilestones) : null;
+    const forecast = policy && typeof policy.forecastQuoteCharges === 'function' ? policy.forecastQuoteCharges(liveMilestones, quote && quote.fee_policy_version) : null;
+    const viewerId = typeof getMyId === 'function' ? getMyId() : null;
+    const viewerIsProvider = !!(viewerId && quote && quote.provider_id && String(quote.provider_id) === String(viewerId));
     const hasActive = !!(forecast && forecast.customerTotalCents);
     const hasCancelled = !!(breakdown && breakdown.cancelled.length);
     if (!hasActive && !hasCancelled) return null;
@@ -6525,8 +6535,14 @@ function buildDossierMoney(quote, liveMilestones, policy) {
         const rows = document.createElement('dl');
         rows.className = 'chat-dossier-money-rows';
         addRow(rows, 'Prestation', dossierEuros(forecast.serviceCents));
-        addRow(rows, 'Frais de protection', dossierEuros(forecast.customerFeeCents));
-        addRow(rows, 'Total à payer', dossierEuros(forecast.customerTotalCents), 'is-total');
+        if (viewerIsProvider) {
+            // Lyanneur : prestation, commission LYANN, net prévu. Le demandeur ne voit que ses propres montants.
+            addRow(rows, 'Commission LYANN', '− ' + dossierEuros(forecast.providerFeeCents));
+            addRow(rows, 'Net prévu après commission', dossierEuros(forecast.providerNetCents), 'is-total');
+        } else {
+            addRow(rows, 'Frais de protection LYANN', dossierEuros(forecast.customerFeeCents));
+            addRow(rows, 'Total à payer', dossierEuros(forecast.customerTotalCents), 'is-total');
+        }
         section.appendChild(rows);
         if (liveMilestones.length > 1) {
             const note = document.createElement('p');
@@ -6660,11 +6676,14 @@ function paintActiveDossierCard() {
         lineState.textContent = payState;
         line.append(lineTitle, lineAmount, lineState);
         const pending = String(milestone.status || '').toUpperCase() === 'PENDING' && !(paymentRow && String(paymentRow.payment_status).toUpperCase() === 'SUCCEEDED');
-        const charge = pending && policy && typeof policy.forecastMilestoneCharge === 'function' ? policy.forecastMilestoneCharge(milestone.amount) : null;
+        const charge = pending && policy && typeof policy.forecastMilestoneCharge === 'function' ? policy.forecastMilestoneCharge(milestone.amount, quote.fee_policy_version) : null;
         if (charge) {
             const note = document.createElement('span');
             note.className = 'chat-dossier-milestone-fee';
-            note.textContent = 'À régler pour ce jalon : ' + dossierEuros(charge.serviceCents) + ' + ' + dossierEuros(charge.customerFeeCents) + ' de frais de protection = ' + dossierEuros(charge.customerTotalCents);
+            const noteViewer = typeof getMyId === 'function' ? getMyId() : null;
+            note.textContent = noteViewer && quote.provider_id && String(quote.provider_id) === String(noteViewer)
+                ? 'Net prévu pour ce jalon : ' + dossierEuros(charge.serviceCents) + ' − ' + dossierEuros(charge.providerFeeCents) + ' de commission LYANN = ' + dossierEuros(charge.providerNetCents)
+                : 'À régler pour ce jalon : ' + dossierEuros(charge.serviceCents) + ' + ' + dossierEuros(charge.customerFeeCents) + ' de frais de protection LYANN = ' + dossierEuros(charge.customerTotalCents);
             line.appendChild(note);
         }
         body.appendChild(line);
@@ -6689,7 +6708,7 @@ function paintActiveDossierCard() {
         // financière existante. Si ce total ne peut pas être déterminé, rien n'est inventé : le total est annoncé « confirmé avant validation ».
         if (action.id === 'pay') {
             const payMilestone = liveMilestoneById(quote, action.milestoneId);
-            const payable = payMilestone && policy && typeof policy.payableTotalForMilestone === 'function' ? policy.payableTotalForMilestone(payMilestone) : null;
+            const payable = payMilestone && policy && typeof policy.payableTotalForMilestone === 'function' ? policy.payableTotalForMilestone(payMilestone, quote.fee_policy_version) : null;
             const step = /\bsur\b/.test(String(action.stepLabel || '')) ? ' · ' + String(action.stepLabel).toLowerCase().replace(/ /g, '\u00a0') : '';
             const main = document.createElement('span');
             main.className = 'chat-todo-action-main';
@@ -6697,7 +6716,7 @@ function paintActiveDossierCard() {
             hint.className = 'chat-todo-action-hint';
             if (payable) {
                 main.textContent = (/^Réessayer/i.test(action.label) ? 'Réessayer · ' : 'Payer ') + dossierEuros(payable.totalCents) + step;
-                hint.textContent = dossierEuros(payable.serviceCents) + ' de prestation + ' + dossierEuros(payable.feeCents) + ' de frais de protection · total confirmé avant validation';
+                hint.textContent = dossierEuros(payable.serviceCents) + ' de prestation + ' + dossierEuros(payable.feeCents) + ' de frais de protection LYANN · total confirmé avant validation';
             } else {
                 main.textContent = action.label;
                 hint.textContent = 'Total à payer, frais de protection inclus, confirmé avant validation';
@@ -8659,6 +8678,48 @@ document.addEventListener('touchstart', (e) => {
     }
     if (directPriceForm) {
         directPriceForm.addEventListener('submit', handleDirectPriceFormSubmit);
+    }
+
+    // Aperçu pour le Lyanneur : prestation, commission LYANN, net après commission. Affichage seulement : la politique
+    // appliquée est celle que le serveur donnera au futur devis (lyann_active_fee_policy). Si elle n'est pas connue
+    // (hors ligne, migration absente), rien n'est affiché : aucun montant n'est inventé.
+    let activeFeePolicyCache = null;
+    async function activeFeePolicyVersion() {
+        if (activeFeePolicyCache && Date.now() - activeFeePolicyCache.at < 300000) return activeFeePolicyCache.version;
+        try {
+            const client = window.LYANN_API_CLIENT && window.LYANN_API_CLIENT.supabase;
+            if (!client || typeof client.rpc !== 'function') return null;
+            const { data, error } = await client.rpc('lyann_active_fee_policy');
+            if (error || typeof data !== 'string' || !window.LYANN_FEE_POLICY || !window.LYANN_FEE_POLICY.find(data)) return null;
+            activeFeePolicyCache = { version: data, at: Date.now() };
+            return data;
+        } catch (_) { return null; }
+    }
+    async function paintProviderNetPreview() {
+        const input = document.getElementById('dpAmount');
+        if (!input) return;
+        let note = document.getElementById('dpNetPreview');
+        if (!note) {
+            note = document.createElement('p');
+            note.id = 'dpNetPreview';
+            note.setAttribute('aria-live', 'polite');
+            note.style.cssText = 'margin:8px 0 0;font-size:0.82rem;line-height:1.4;color:#4A5A4F;';
+            const group = input.closest('.mobile-form-group') || input.parentElement;
+            group.appendChild(note);
+        }
+        const typed = input.value;
+        const version = await activeFeePolicyVersion();
+        const policy = window.LYANN_FINANCE_POLICY_UI;
+        const charge = version && policy && typeof policy.forecastMilestoneCharge === 'function' ? policy.forecastMilestoneCharge(typed, version) : null;
+        if (input.value !== typed || !charge) { note.textContent = ''; return; }
+        const rule = window.LYANN_FEE_POLICY.describe(version);
+        note.textContent = 'Commission LYANN (' + rule.providerRule + ') : ' + dossierEuros(charge.providerFeeCents)
+            + ' · Net prévu pour vous : ' + dossierEuros(charge.providerNetCents) + ', après commission et sous réserve des conditions applicables.';
+    }
+    const dpAmountInput = document.getElementById('dpAmount');
+    if (dpAmountInput && dpAmountInput.dataset.netPreviewBound !== '1') {
+        dpAmountInput.dataset.netPreviewBound = '1';
+        dpAmountInput.addEventListener('input', () => { paintProviderNetPreview(); });
     }
 
     // SUBMIT PROPOSE DATE

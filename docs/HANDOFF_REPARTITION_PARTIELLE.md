@@ -22,7 +22,7 @@ Rédigé au démarrage de la mission « implémentation ciblée de la répartiti
 ## 2. Décisions validées (V1 de la répartition)
 
 1. Les frais client de 1,49 € sont conservés sur une répartition intermédiaire. Ils sont remboursés en totalité à 0/100 (sous réserve de conformité contractuelle).
-2. Commission LYANN de 3 % sur la part brute attribuée au Lyanneur.
+2. Commission LYANN sur la part brute attribuée au Lyanneur, au taux de la politique tarifaire du paiement (3 % pour v1_3_3, 5 % pour v2_5_5 : voir docs/FEE_POLICY_V2_5_5.md).
 3. Un administrateur autorisé peut décider ET exécuter, avec confirmation explicite, justification obligatoire, contrôle des droits et journal d'audit.
 4. 0/100 réutilise le mécanisme de remboursement intégral existant (même clé d'idempotence Stripe, même réservation `pending_re_<paymentId>`, même synchronisation webhook et déclencheur SQL).
 5. Pourcentages entiers 0 à 100, pas de curseur : choix rapides plus saisie libre.

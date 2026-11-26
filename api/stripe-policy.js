@@ -2,6 +2,8 @@
 
 // Decisions for Stripe test mode. Never return or log key material.
 
+const FEE_POLICY = require('../fee-policy');
+
 function keyKind(value, testPrefix, livePrefix) {
     const key = String(value || '');
     if (!key) return 'missing';
@@ -2550,7 +2552,6 @@ function quoteFullyReleased(milestones) {
         && milestones.every((milestone) => milestone && (milestone.status === 'RELEASED' || milestone.status === 'CANCELLED'));
 }
 
-const CUSTOMER_FEE_MINIMUM_CENTS = 149n;
 const SETTLED_PAYMENT_STATUSES = new Set(['SUCCEEDED', 'PARTIALLY_REFUNDED', 'DISPUTED', 'REFUNDED']);
 
 function serviceCentsFromAmount(amount) {
@@ -2569,36 +2570,31 @@ function serviceCentsFromAmount(amount) {
     return euros * 100n + cents;
 }
 
-function halfUpPercent(cents, percent) {
-    return (cents * BigInt(percent) + 50n) / 100n;
-}
-
-function calculateMilestonePricing(amount) {
+// Le calcul des commissions vit dans fee-policy.js (versionné, immuable). Rien n'est calculé ici avec un taux écrit en dur.
+// La version vient TOUJOURS du devis (ou du paiement) concerné : une ligne sans version est v1_3_3, une version inconnue est refusée.
+function calculateMilestonePricing(amount, feePolicyVersion) {
     const service_amount_cents = typeof amount === 'bigint' ? amount : serviceCentsFromAmount(amount);
     if (service_amount_cents <= 0n) {
         throw new Error('Le montant de la partie doit être supérieur à 0 centime.');
     }
-    const provider_fee_cents = halfUpPercent(service_amount_cents, 3);
-    const customer_fee_cents = (() => {
-        const raw = halfUpPercent(service_amount_cents, 3);
-        return raw > CUSTOMER_FEE_MINIMUM_CENTS ? raw : CUSTOMER_FEE_MINIMUM_CENTS;
-    })();
-    const customer_total_cents = service_amount_cents + customer_fee_cents;
-    const provider_net_cents = service_amount_cents - provider_fee_cents;
-    const lyann_revenue_cents = customer_fee_cents + provider_fee_cents;
+    const priced = FEE_POLICY.calculate(service_amount_cents, feePolicyVersion);
     return {
+        fee_policy_version: priced.fee_policy_version,
         service_amount_cents,
-        customer_fee_cents,
-        customer_total_cents,
-        provider_fee_cents,
-        provider_net_cents,
-        lyann_revenue_cents
+        customer_fee_cents: BigInt(priced.customer_fee_cents),
+        customer_total_cents: BigInt(priced.customer_total_cents),
+        provider_fee_cents: BigInt(priced.provider_fee_cents),
+        provider_net_cents: BigInt(priced.provider_net_cents),
+        lyann_revenue_cents: BigInt(priced.lyann_revenue_cents)
     };
 }
 
-function paymentAmountSnapshot(source) {
+function paymentAmountSnapshot(source, feePolicyVersionHint) {
     if (!source) return null;
+    // La version vient de la ligne si elle la porte, sinon du devis (le garde-fou SQL impose paiement = devis), sinon v1_3_3.
+    const version = FEE_POLICY.normalizeVersion(source.fee_policy_version != null ? source.fee_policy_version : feePolicyVersionHint);
     return {
+        fee_policy_version: version,
         service_amount_cents: Number(source.service_amount_cents),
         customer_fee_cents: Number(source.customer_fee_cents),
         customer_total_cents: Number(source.customer_total_cents),

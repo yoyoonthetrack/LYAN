@@ -18,7 +18,7 @@ Légende : ✅ fait · ⏳ en cours / partiel · ⬜ à faire · 🔒 décision 
 - ⬜ Paramètres Connect Live : type de comptes, pays, capacités `card_payments` et `transfers`, textes d'onboarding.
 - ⬜ Au moins un compte Connect Live **complet** côté Lyanneur (onboarding hébergé : virements et paiements activés) pour les essais.
 - ⏳ Compte Connect Test A (parcours à rôles inversés) : 13 exigences en attente chez Stripe, onboarding hébergé à faire par un humain.
-- ⬜ Règles de frais confirmées : commission 3 % sur le versement, frais client non remboursés en répartition (0/100 : tout remboursé).
+- ⬜ Règles de frais confirmées : commission au taux de la politique du paiement (3 % historique, 5 % nouveaux devis après activation : docs/FEE_POLICY_V2_5_5.md), frais client non remboursés en répartition (0/100 : tout remboursé).
 - ⬜ Première opération Live minimale (montant très faible) uniquement après levée du verrou, avec plafond bas et armement daté.
 
 ## C. Tests financiers

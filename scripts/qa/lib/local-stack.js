@@ -125,6 +125,8 @@ async function startLocalStack(options = {}) {
     if (installQaWindow) must(applyFile(path.join(SQL_DIR, 'production-qa-signup-allowlist.sql')), 'fenêtre QA');
     // 108 : appliquée ICI seulement (base jetable). Sur l'hébergé elle exige une autorisation distincte.
     must(applyFile(path.join(ROOT, '108_request_admin_withdrawal.sql')), 'migration 108 (locale)');
+    // 110 : versionnement tarifaire, appliqué ICI seulement (base jetable). Inerte tant que la version active reste v1_3_3.
+    must(applyFile(path.join(ROOT, '110_fee_policy_versioning.sql')), 'migration 110 (locale)');
 
     const query = (sql, vars = {}, as) => {
         const args = ['-d', 'lyn'];

@@ -580,6 +580,7 @@
     <!-- Script imports -->
     <script src="vendor/supabase/supabase.js"></script>
     <script src="notifications-service.js"></script>
+    <script src="fee-policy.js"></script>
     <script src="finance-policy-ui.js"></script>
     <script src="finance-desk.js"></script>
     <script src="payment-script.js"></script>
@@ -2461,7 +2462,7 @@
                                     <strong id="coDevisAmount">0.00 €</strong>
                                 </div>
                                 <div style="display: flex; justify-content: space-between; margin-bottom: 6px;">
-                                    <span>Frais de protection (3 %, min. 1,49 €) :</span>
+                                    <span>Frais de protection LYANN<span id="coLyannFeeRule"></span> :</span>
                                     <strong id="coLyannFee">0.00 €</strong>
                                 </div>
                                 <div style="border-top: 1px solid var(--border); margin-top: 10px; padding-top: 8px; display: flex; justify-content: space-between; font-weight: 800; font-size: 1rem; color: var(--primary-dark);">

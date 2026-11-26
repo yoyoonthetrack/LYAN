@@ -21,7 +21,7 @@ const {
 } = require('./stripe-policy');
 const { settlementCopy } = require('./deal-notification-copy');
 
-const COMMISSION_PERCENT = 3;
+const FEE_POLICY = require('../fee-policy');
 const LEASE_SECONDS = 120;
 
 const STATUS = Object.freeze({
@@ -76,6 +76,11 @@ function computeSettlement(payment, providerPct) {
         return refuse(400, 'INVALID_PERCENT');
     }
     if (!payment) return refuse(404, 'PAYMENT_NOT_FOUND');
+    // La retenue Lyanneur est celle de la politique figée sur CE paiement (fee_policy_version), jamais un taux courant :
+    // un litige sur un paiement historique se règle au taux historique.
+    const feePolicy = FEE_POLICY.find(payment.fee_policy_version);
+    if (!feePolicy) return refuse(409, 'FEE_POLICY_UNKNOWN');
+    const commissionPercent = feePolicy.providerPercent;
     const service = whole(payment.service_amount_cents);
     const fee = whole(payment.customer_fee_cents);
     const total = whole(payment.customer_total_cents);
@@ -84,12 +89,12 @@ function computeSettlement(payment, providerPct) {
     if ([service, fee, total, providerFee, providerNet].some((v) => v === null) || service <= 0) {
         return refuse(409, 'LEDGER_INCOMPLETE');
     }
-    if (total !== service + fee || providerNet !== service - providerFee || providerFee !== halfUp(service, COMMISSION_PERCENT, 100)) {
+    if (total !== service + fee || providerNet !== service - providerFee || providerFee !== halfUp(service, commissionPercent, 100)) {
         return refuse(409, 'LEDGER_MISMATCH');
     }
 
     const gross = halfUp(service, providerPct, 100);
-    const commission = halfUp(gross, COMMISSION_PERCENT, 100);
+    const commission = halfUp(gross, commissionPercent, 100);
     const transfer = gross - commission;
 
     let kind;
@@ -127,6 +132,8 @@ function computeSettlement(payment, providerPct) {
         service_cents: service,
         customer_fee_cents: fee,
         provider_gross_cents: gross,
+        commission_percent: commissionPercent,
+        fee_policy_version: feePolicy.version,
         commission_cents: commission,
         refund_cents: refund,
         transfer_cents: transfer,
@@ -811,7 +818,6 @@ function registerDisputeSettlement(app, deps) {
 }
 
 module.exports = {
-    COMMISSION_PERCENT,
     LEASE_SECONDS,
     STATUS,
     KIND,

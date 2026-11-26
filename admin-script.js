@@ -5617,7 +5617,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         const summary = [
             `Répartition : ${plan.provider_share_pct} % Lyanneur / ${plan.requester_share_pct} % demandeur`,
             `Remboursé au demandeur : ${eur(plan.refund_cents)}`,
-            `Versé au Lyanneur : ${eur(plan.transfer_cents)} (commission LYANN de 3 % : ${eur(plan.commission_cents)})`,
+            `Versé au Lyanneur : ${eur(plan.transfer_cents)} (commission LYANN${plan.commission_percent != null ? ' de ' + plan.commission_percent + ' %' : ''} : ${eur(plan.commission_cents)})`,
             `Conservé par LYANN : ${eur(plan.retained_cents)}`,
             `Total payé par le demandeur : ${eur(plan.total_cents)}`,
             '',

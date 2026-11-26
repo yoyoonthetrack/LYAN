@@ -123,7 +123,7 @@ function settlementCopy(phase, role, plan) {
         const split = pct + ' % pour le Lyanneur, ' + requesterPct + ' % pour le demandeur';
         let detail;
         if (isRequester) detail = refund ? 'Vous serez remboursé de ' + refund + '.' : 'Aucun remboursement n’est prévu.';
-        else detail = transfer ? 'Vous recevrez ' + transfer + ' après la commission LYANN de 3 %.' : 'Aucun versement n’est prévu pour vous.';
+        else detail = transfer ? 'Vous recevrez ' + transfer + ' après la commission LYANN' + (Number.isFinite(Number(plan.commission_percent)) ? ' de ' + Number(plan.commission_percent) + ' %' : '') + '.' : 'Aucun versement n’est prévu pour vous.';
         return {
             type: 'MISSION_DISPUTE_SETTLEMENT_DECIDED',
             title: 'Litige : répartition décidée',

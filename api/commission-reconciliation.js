@@ -3,8 +3,9 @@
 /*
  * Rapprochement d'un paiement LYANN avec les données Stripe réelles. Fonction pure, sans réseau, sans écriture.
  *
- * Modèle de commission validé : le demandeur paie 3 % en plus de la prestation (minimum 1,49 € par jalon), le Lyanneur
- * supporte une retenue de 3 % sur sa rémunération. Trois grandeurs sont toujours séparées :
+ * Modèle de commission : chaque paiement porte la version de politique tarifaire de son devis (fee-policy.js : v1_3_3 = 3 % + 3 %,
+ * v2_5_5 = 5 % + 5 %, minimum demandeur 1,49 € par jalon). Un paiement sans version est v1_3_3. Le rapprochement relit la version
+ * du paiement : un paiement historique n'est jamais comparé au nouveau taux, ni l'inverse. Trois grandeurs sont toujours séparées :
  *   - commission brute LYANN  = frais demandeur + retenue Lyanneur (avant frais Stripe) ;
  *   - frais Stripe            = frais de traitement réellement facturés sur la transaction de solde ;
  *   - marge nette de traitement = commission brute - frais Stripe.
@@ -12,6 +13,7 @@
  */
 
 const { calculateMilestonePricing } = require('./stripe-policy');
+const FEE_POLICY = require('../fee-policy');
 
 const PRICING_FIELDS = [
     'service_amount_cents', 'customer_fee_cents', 'customer_total_cents',
@@ -43,14 +45,17 @@ function reconcilePayment({ payment, charge, balanceTransaction, refunds } = {})
 
     const service = toInt(payment.service_amount_cents);
     let expected = null;
+    const version = FEE_POLICY.normalizeVersion(payment.fee_policy_version);
+    const policy = FEE_POLICY.find(version);
+    check('politique tarifaire du paiement connue (' + version + ')', policy != null);
     try {
-        if (service != null && service > 0) expected = calculateMilestonePricing(BigInt(service));
+        if (policy && service != null && service > 0) expected = calculateMilestonePricing(BigInt(service), version);
     } catch (_) { expected = null; }
     check('montant de prestation lisible', expected != null);
 
     if (expected) {
         for (const field of PRICING_FIELDS) {
-            check('ligne conforme au modèle 3 % + 3 % : ' + field, toInt(payment[field]) === Number(expected[field]),
+            check('ligne conforme à la politique ' + version + ' (' + policy.customerPercent + ' % + ' + policy.providerPercent + ' %) : ' + field, toInt(payment[field]) === Number(expected[field]),
                 { enregistré: toInt(payment[field]), attendu: Number(expected[field]) });
         }
         check('amount_gross_cents = total demandeur', toInt(payment.amount_gross_cents) === Number(expected.customer_total_cents));
@@ -87,8 +92,8 @@ function reconcilePayment({ payment, charge, balanceTransaction, refunds } = {})
     if (breakdown && breakdown.net_margin_cents != null && breakdown.net_margin_cents < 0) {
         warnings.push('marge nette négative : les frais Stripe dépassent la commission brute sur ce paiement');
     }
-    if (breakdown && Number(expected.customer_fee_cents) > Math.floor((service * 3 + 50) / 100)) {
-        warnings.push('frais minimaux demandeur appliqués (1,49 €) : la part demandeur dépasse 3 %');
+    if (breakdown && FEE_POLICY.calculate(service, version).customer_minimum_applied) {
+        warnings.push('frais minimaux demandeur appliqués (1,49 €) : la part demandeur dépasse ' + policy.customerPercent + ' %');
     }
 
     return {
@@ -96,6 +101,7 @@ function reconcilePayment({ payment, charge, balanceTransaction, refunds } = {})
         checks,
         warnings,
         breakdown,
+        fee_policy_version: version,
         provider_net_cents: expected ? Number(expected.provider_net_cents) : null,
         customer_total_cents: expected ? Number(expected.customer_total_cents) : null
     };

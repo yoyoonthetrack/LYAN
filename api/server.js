@@ -121,6 +121,7 @@ const {
 } = require('./pre-transfer-refund-grant');
 const { quoteStillNeedsPayout, payoutReadyCopy } = require('../payout-prompt');
 const financePolicyUi = require('../finance-policy-ui');
+const feePolicy = require('../fee-policy');
 const {
     buildTestPayload,
     testSendAllowed,
@@ -1075,7 +1076,7 @@ app.get(['/', '/v1'], (req, res) => {
         service: "LYANN DOM Multi-Client API Engine",
         version: "1.0.0",
         mode: (process.env.VERCEL_ENV === 'production' || process.env.NODE_ENV === 'production') ? "production" : (process.env.NODE_ENV || "development"),
-        payment_engine: "BigInt 3% + 3% Integer Cents Canonical Engine",
+        payment_engine: "BigInt Versioned Fee Policy Integer Cents Canonical Engine",
         stripe_mode: inspectStripeEnv(process.env).mode
     });
 });
@@ -4977,10 +4978,19 @@ app.post('/v1/payments/create-milestone-intent', async (req, res) => {
             });
         }
 
-        // 5. New payments use the current tariff. An existing row keeps the cents already stored.
+        // 5. The tariff is the one frozen on the quote when it was created (fee_policy_version), never "the current one".
+        // A quote without a version predates versioning and is v1_3_3. An unknown version is refused, not guessed.
+        // An existing payment row keeps the cents already stored.
+        const feePolicyVersion = feePolicy.normalizeVersion(quote.fee_policy_version);
+        if (!feePolicy.find(feePolicyVersion)) {
+            return res.status(409).json({
+                code: 'FEE_POLICY_UNKNOWN',
+                error: 'Le tarif de ce devis n’est pas reconnu. Aucun paiement n’a été créé.'
+            });
+        }
         let financials;
         try {
-            financials = calculateMilestonePricing(milestone.amount);
+            financials = calculateMilestonePricing(milestone.amount, feePolicyVersion);
         } catch (amountErr) {
             return res.status(409).json({
                 code: 'MONTANT_INVALIDE',
@@ -5024,7 +5034,7 @@ app.post('/v1/payments/create-milestone-intent', async (req, res) => {
         }
 
         if (paymentDecision.action === 'reuse') {
-            const frozen = paymentAmountSnapshot(existingPayment);
+            const frozen = paymentAmountSnapshot(existingPayment, feePolicyVersion);
             const intent = await stripe.paymentIntents.retrieve(existingPayment.stripe_payment_intent_id);
             return res.json({
                 success: true,
@@ -5037,7 +5047,7 @@ app.post('/v1/payments/create-milestone-intent', async (req, res) => {
         }
 
         if (paymentDecision.action === 'attach') {
-            const frozen = paymentAmountSnapshot(existingPayment);
+            const frozen = paymentAmountSnapshot(existingPayment, feePolicyVersion);
             if (!Number.isFinite(frozen.customer_total_cents) || frozen.customer_total_cents <= 0) {
                 return res.status(409).json({
                     error: "Le paiement de cette Partie est déjà enregistré.",
@@ -5122,7 +5132,7 @@ app.post('/v1/payments/create-milestone-intent', async (req, res) => {
                 payment_id: retryRow.id,
                 payment_intent_id: retryIntent.id,
                 client_secret: retryIntent.client_secret,
-                amounts: paymentAmountSnapshot(retryRow)
+                amounts: paymentAmountSnapshot(retryRow, feePolicyVersion)
             });
         }
 
@@ -5134,6 +5144,7 @@ app.post('/v1/payments/create-milestone-intent', async (req, res) => {
                 p_row: {
                     requester_id: mission.requester_id,
                     provider_id: quote.provider_id,
+                    fee_policy_version: financials.fee_policy_version,
                     service_amount_cents: Number(financials.service_amount_cents),
                     customer_fee_cents: Number(financials.customer_fee_cents),
                     customer_total_cents: Number(financials.customer_total_cents),
@@ -5177,7 +5188,7 @@ app.post('/v1/payments/create-milestone-intent', async (req, res) => {
                         payment_id: concPayment.id,
                         payment_intent_id: intent.id,
                         client_secret: intent.client_secret,
-                        amounts: paymentAmountSnapshot(concPayment)
+                        amounts: paymentAmountSnapshot(concPayment, feePolicyVersion)
                     });
                 }
                 return inProgress();

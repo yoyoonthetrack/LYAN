@@ -7573,13 +7573,15 @@ safeDomReady(() => {
         if (window.LYANN_FINANCE_POLICY_UI && typeof window.LYANN_FINANCE_POLICY_UI.ledgerLines === 'function') {
             return Promise.resolve();
         }
-        return new Promise((resolve) => {
+        const load = (src) => new Promise((resolve) => {
             const script = document.createElement('script');
-            script.src = 'finance-policy-ui.js';
+            script.src = src;
             script.onload = () => resolve();
             script.onerror = () => resolve();
             document.head.appendChild(script);
         });
+        // La politique tarifaire se charge avant l'affichage financier qui s'appuie sur elle.
+        return (window.LYANN_FEE_POLICY ? Promise.resolve() : load('fee-policy.js')).then(() => load('finance-policy-ui.js'));
     }
 
     function eurosFromCents(value) {

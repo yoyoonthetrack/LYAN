@@ -4,11 +4,11 @@ const fs = require('node:fs');
 const path = require('node:path');
 
 const { calculateMilestonePricing } = require('../api/stripe-policy.js');
-const { computeSettlement, COMMISSION_PERCENT } = require('../api/dispute-settlement.js');
+const { computeSettlement } = require('../api/dispute-settlement.js');
 const ui = require('../finance-policy-ui.js');
 const { reconcilePayment, commissionBreakdown } = require('../api/commission-reconciliation.js');
 
-const n = (pricing) => Object.fromEntries(Object.entries(pricing).map(([k, v]) => [k, Number(v)]));
+const n = (pricing) => Object.fromEntries(Object.entries(pricing).filter(([k]) => k !== 'fee_policy_version').map(([k, v]) => [k, Number(v)]));
 const root = (file) => fs.readFileSync(path.join(__dirname, '..', file), 'utf8');
 
 test('modèle validé 3 % + 3 % : l’exemple de 180 € est exact au centime', () => {
@@ -102,14 +102,14 @@ test('le contrôle SQL des jalons utilise la même arithmétique que le serveur'
 });
 
 test('le règlement de litige garde la retenue Lyanneur de 3 % et le même arrondi', () => {
-    assert.equal(COMMISSION_PERCENT, 3);
     const pricing = n(calculateMilestonePricing('180.00'));
     const settled = computeSettlement({
         service_amount_cents: pricing.service_amount_cents,
         customer_fee_cents: pricing.customer_fee_cents,
         customer_total_cents: pricing.customer_total_cents,
         provider_fee_cents: pricing.provider_fee_cents,
-        provider_net_cents: pricing.provider_net_cents
+        provider_net_cents: pricing.provider_net_cents,
+        fee_policy_version: 'v1_3_3'
     }, 100);
     const result = settled.plan || settled;
     assert.equal(result.transfer_cents, 17460, 'Lyanneur à 100 % : même net que le paiement normal');
@@ -118,7 +118,7 @@ test('le règlement de litige garde la retenue Lyanneur de 3 % et le même arron
 
 test('aucun taux concurrent dans les chemins de paiement déployés', () => {
     const server = root('api/server.js');
-    assert.match(server, /3% \+ 3% Integer Cents Canonical Engine/);
+    assert.match(server, /Versioned Fee Policy Integer Cents Canonical Engine/);
     // L’ancienne route create-intent (3 % + 4,90 €) est fermée avant tout calcul.
     const legacy = server.slice(server.indexOf("app.post('/v1/payments/create-intent'"));
     assert.ok(legacy.indexOf('LEGACY_ENDPOINT_DISABLED') < legacy.indexOf('basePrice * 0.03'));
