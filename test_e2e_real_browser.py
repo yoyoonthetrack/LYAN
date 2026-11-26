@@ -42,13 +42,16 @@ log_test(proposal_payload["amount"] == 150.00, "USER-B", "Quoted price set by pr
 
 # 3. USER A ACCEPTANCE & STRIPE SERVER PAYMENT INTENT
 print("\nSCENARIO 3: USER A ACCEPTS QUOTE & INTENDS PAYMENT VIA STRIPE SERVER API (Separate Charges and Transfers)")
-# Server-side amount calculation: base + 3% commission + 4.90 protection fee
-base_price = proposal_payload["amount"]
-commission_fee = base_price * 0.03 # 4.50 €
-protection_fee = 4.90
-total_charged = base_price + commission_fee + protection_fee # 159.40 €
-
-log_test(round(total_charged, 2) == 159.40, "STRIPE-INTENT", "Server-side total recalculated correctly (159.40 €)")
+# Montants : politique tarifaire versionnée (fee-policy.js), jamais une formule locale.
+import subprocess
+def priced(cents, version):
+    out = subprocess.check_output(["node", "-e", "console.log(JSON.stringify(require('./fee-policy').calculate(%d, '%s')))" % (cents, version)], cwd=os.path.dirname(os.path.abspath(__file__)))
+    return json.loads(out)
+base_cents = int(round(proposal_payload["amount"] * 100))
+v1 = priced(base_cents, 'v1_3_3')
+v2 = priced(base_cents, 'v2_5_5')
+log_test(v1["customer_total_cents"] == 15450, "STRIPE-INTENT", "Devis historique (3 % + 3 %) : 150,00 € -> 154,50 €")
+log_test(v2["customer_total_cents"] == 15750 and v2["provider_net_cents"] == 14250, "STRIPE-INTENT", "Nouveau devis (5 % + 5 %) : 150,00 € -> 157,50 €, net Lyanneur 142,50 €")
 
 # 4. WEBHOOK & SEPARATE CHARGES & TRANSFERS STATE TRANSITIONS
 print("\nSCENARIO 4: SEPARATE CHARGES & TRANSFERS STATE TRANSITIONS (TRANSFER UPON VALIDATION)")

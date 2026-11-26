@@ -9,8 +9,8 @@ from http.server import HTTPServer, BaseHTTPRequestHandler
 import json, time, urllib.parse, urllib.request, os, ssl
 
 PORT = int(os.environ.get('PORT', 3000))
-SUPABASE_URL = os.environ.get('SUPABASE_URL', 'https://gzispjfoywklpqatjyop.supabase.co')
-ANON_KEY = os.environ.get('SUPABASE_ANON_KEY', 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Imd6aXNwamZveXdrbHBxYXRqeW9wIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODY0MTE4ODcsImV4cCI6MjEwMTk4Nzg4N30.oPJvkDVffQ4EaxDy2V7Jj7veusCVGTnM2BUBKXnoQ0A')
+SUPABASE_URL = os.environ.get('SUPABASE_URL', '')
+ANON_KEY = os.environ.get('SUPABASE_ANON_KEY', '')
 
 ssl_ctx = ssl.create_default_context()
 ssl_ctx.check_hostname = False
@@ -26,14 +26,25 @@ DISPUTE_MESSAGES = {} # dispute_id -> list
 DISPUTE_EVIDENCE = {} # dispute_id -> list
 PAYMENT_ADJUSTMENTS = {} # payment_id -> list
 
-def calculate_financials(amount_val):
+# Registre miroir de fee-policy.js (un test compare les deux). Aucune version par défaut côté appelant : une version inconnue est refusée.
+FEE_POLICIES = {
+    'v1_3_3': {'customer_percent': 3, 'provider_percent': 3, 'customer_minimum_cents': 149},
+    'v2_5_5': {'customer_percent': 5, 'provider_percent': 5, 'customer_minimum_cents': 149},
+}
+
+def calculate_financials(amount_val, fee_policy_version=None):
+    version = fee_policy_version or 'v1_3_3'  # ligne sans version = politique historique
+    policy = FEE_POLICIES.get(version)
+    if policy is None:
+        raise ValueError('FEE_POLICY_UNKNOWN: ' + str(version))
     srv_cents = int(round(float(amount_val) * 100))
-    c_fee_cents = int((srv_cents * 3 + 50) // 100)
-    p_fee_cents = int((srv_cents * 3 + 50) // 100)
+    p_fee_cents = int((srv_cents * policy['provider_percent'] + 50) // 100)
+    c_fee_cents = max(int((srv_cents * policy['customer_percent'] + 50) // 100), policy['customer_minimum_cents'])
     c_tot_cents = srv_cents + c_fee_cents
     p_net_cents = srv_cents - p_fee_cents
     ly_rev_cents = c_fee_cents + p_fee_cents
     return {
+        "fee_policy_version": version,
         "service_amount_cents": srv_cents,
         "customer_fee_cents": c_fee_cents,
         "customer_total_cents": c_tot_cents,
@@ -41,6 +52,7 @@ def calculate_financials(amount_val):
         "provider_net_cents": p_net_cents,
         "lyann_revenue_cents": ly_rev_cents
     }
+
 
 def db_query(table, query_params="", token=None):
     url = f"{SUPABASE_URL}/rest/v1/{table}?{query_params}"
@@ -675,7 +687,7 @@ class LyannAPIHandler(BaseHTTPRequestHandler):
                 self.wfile.write(json.dumps({"error": "Seul le demandeur de la prestation peut effectuer ce paiement."}).encode('utf-8'))
                 return
 
-            fin = calculate_financials(milestone['amount'])
+            fin = calculate_financials(milestone['amount'], quote.get('fee_policy_version'))
             pay_rec = {
                 "id": f"pay_rec_{milestone_id}",
                 "milestone_id": milestone_id,
@@ -824,7 +836,7 @@ class LyannAPIHandler(BaseHTTPRequestHandler):
 
             p_rec = PAYMENT_RECORDS.get(milestone_id)
             if not p_rec:
-                fin = calculate_financials(milestone['amount'])
+                fin = calculate_financials(milestone['amount'], quote.get('fee_policy_version'))
                 p_rec = {
                     "id": f"pay_rec_{milestone_id}",
                     "milestone_id": milestone_id,
@@ -983,6 +995,9 @@ class LyannAPIHandler(BaseHTTPRequestHandler):
             self.wfile.write(json.dumps({"error": "Route POST non trouvée"}).encode('utf-8'))
 
 def run_server():
+    # Maquette en mémoire : jamais un serveur de paiement. Démarrage refusé sauf demande explicite, sans argent réel.
+    if os.environ.get('LYANN_LEGACY_PYTHON_MOCK') != 'dev-mock-no-money':
+        raise SystemExit("api/server_python.py est une maquette désactivée. Le seul serveur de paiement est api/server.js (npm start).")
     server = HTTPServer(('0.0.0.0', PORT), LyannAPIHandler)
     print(f"🚀 LYANN DOM API Engine (Python) en écoute sur http://0.0.0.0:{PORT}/v1")
     server.serve_forever()

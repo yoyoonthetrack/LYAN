@@ -2,9 +2,9 @@
   "name": "lyann-notification-server",
   "version": "1.0.0",
   "description": "Production notification server for LYANN DOM, integrated with SendGrid and Twilio.",
-  "main": "server.js",
+  "main": "api/server.js",
   "scripts": {
-    "start": "node server.js",
+    "start": "node api/server.js",
     "test": "npm run audit:architecture",
     "test:unit": "node scripts/run-unit-tests.js",
     "audit:architecture": "node scripts/architecture-audit.js && node scripts/profile-architecture-audit.js && node scripts/bokantaj-architecture-audit.js && node scripts/responsive-interactions-audit.js && node scripts/favorites-interaction-audit.js && node scripts/immediate-surfaces-audit.js && node scripts/explorer-architecture-audit.js && node scripts/messaging-responsiveness-audit.js && node scripts/optimistic-chat-send-audit.js && node scripts/chat-atomic-render-audit.js && node scripts/messaging-repository-audit.js && node scripts/chat-quote-context-audit.js && node scripts/chat-proposal-overlay-audit.js && node scripts/messaging-architecture-audit.js && node scripts/web-mobile-structural-parity-audit.js && node scripts/shared-build-parity-audit.js && node scripts/runtime-ownership-audit.js && node scripts/navigation-runtime-smoke-audit.js && node scripts/production-data-contract-audit.js && node scripts/release-candidate-audit.js && node scripts/admin-zero-dead-controls-audit.js",

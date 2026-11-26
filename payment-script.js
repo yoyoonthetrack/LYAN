@@ -38,9 +38,11 @@
     const STORAGE_KEY_CONFIG = 'lyann_payment_config';
     const STORAGE_KEY_WALLET = 'lyann_provider_wallets';
 
+    // Aucun taux ici : la seule tarification est la politique versionnée du serveur (fee-policy.js / SQL fee_policies).
+    // Ce portail local n'encaisse rien et ne simule aucun montant.
     const DEFAULT_CONFIG = {
-        commissionRate: 3.0, // Commission de base (%)
-        protectionFee: 4.90  // Tarif fixe de la Protection LYANN en €
+        commissionRate: null,
+        protectionFee: null
     };
 
     const DEFAULT_WALLETS = {};
@@ -292,33 +294,8 @@
             tx.protectionFee = hasProtection ? this.getConfig().protectionFee : 0;
             tx.totalPaid = tx.amount + tx.commissionAmount + tx.protectionFee;
 
-            // If in Production / Stripe mode, create PaymentIntent on server
-            if (this.PAYMENT_MODE === 'stripe_production') {
-                try {
-                    const fetcher = typeof window.lyannBackendFetch === 'function' ? window.lyannBackendFetch : fetch;
-                    const res = await fetcher('/v1/payments/create-intent', {
-                        method: 'POST',
-                        headers: { 'Content-Type': 'application/json' },
-                        body: JSON.stringify({
-                            missionId: tx.id,
-                            quoteId: tx.quoteDetails ? tx.quoteDetails.id : '',
-                            amount: tx.amount,
-                            currency: 'eur',
-                            idempotencyKey: `pay_${tx.id}_${Date.now()}`
-                        })
-                    });
-                    const intentData = await res.json();
-                    if (intentData && intentData.clientSecret) {
-                        tx.stripePaymentIntentId = intentData.paymentIntentId;
-                        tx.status = "REQUIRES_PAYMENT";
-                    }
-                } catch(e) {
-                    console.warn("Stripe Server PaymentIntent call failed, fallback to local:", e);
-                    tx.status = "en_cours";
-                }
-            } else {
-                tx.status = "en_cours";
-            }
+            // Aucun appel de paiement depuis ce portail : les paiements passent uniquement par /v1/payments/create-milestone-intent.
+            tx.status = "en_cours";
 
             tx.paymentMethod = paymentDetails.method || "Carte Bancaire";
             tx.timestamp = new Date().toISOString();

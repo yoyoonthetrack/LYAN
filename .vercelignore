@@ -21,6 +21,8 @@ node_modules
 /build_mobile.js
 /watch.js
 /server.js
+# Ancien serveur Python (maquette, ancienne tarification) : jamais déployé comme fonction Vercel.
+/api/server_python.py
 # shared-html-build.js MUST remain available for scripts/build-web.js on Vercel
 
 # Dev / test / audit surfaces

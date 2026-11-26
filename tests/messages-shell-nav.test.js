@@ -81,7 +81,17 @@ function fixture(kind) {
 <div id="explorer"></div>
 <script src="/app-router.js"></script>
 <script>
-  window.LYANN_EXPLORER = { switchMode(next) { document.body.dataset.switched = next; } };
+  // Latence de l'application, mesurée DANS la page (horloge de la page), pas autour des appels du banc d'essai : sous charge,
+  // les allers-retours Playwright et le lancement du navigateur ajoutent des secondes qui ne disent rien du routeur.
+  for (const type of ['pointerdown', 'mousedown', 'touchstart', 'pointerup', 'mouseup', 'touchend', 'click']) {
+    document.addEventListener(type, () => {
+      if (window.__clickAt !== undefined) return;
+      window.__clickAt = performance.now();
+      try { sessionStorage.setItem('lyann_test_click_epoch', String(performance.timeOrigin + performance.now())); } catch (_) {}
+    }, true);
+  }
+  window.LYANN_EXPLORER = { switchMode(next) { window.__switchedAt = performance.now(); document.body.dataset.switched = next; } };
+  document.body.dataset.navStart = String(performance.timeOrigin);
   document.body.dataset.resume = sessionStorage.getItem('lyann_resume_hold') === '1' ? 'held' : 'free';
 </script>
 </body></html>`;
@@ -150,10 +160,9 @@ test('WebKit and Chromium keep the Annonces tab on the Annonces screen', async (
             try {
                 const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
                 await page.goto(`${origin}/results.html?mode=lyanneurs&messages=1`, { waitUntil: 'domcontentloaded' });
-                const started = Date.now();
                 await page.locator('#tab-annonces').click();
                 await page.waitForFunction(() => document.body.dataset.switched === 'annonces');
-                const elapsed = Date.now() - started;
+                const elapsed = await page.evaluate(() => window.__switchedAt - window.__clickAt);
                 const state = await page.evaluate(() => ({
                     switched: document.body.dataset.switched,
                     url: location.pathname + location.search,
@@ -174,7 +183,7 @@ test('WebKit and Chromium keep the Annonces tab on the Annonces screen', async (
                 assert.equal(state.chat, false, name);
                 assert.equal(state.open, false, name);
                 assert.equal(state.hold, '1', name);
-                assert.ok(elapsed < 800, `${name} took ${elapsed}ms`);
+                assert.ok(Number.isFinite(elapsed) && elapsed >= 0 && elapsed < 800, `${name} took ${elapsed}ms`);
 
                 await page.goto(`${origin}/results.html?mode=annonces&messages=1`, { waitUntil: 'domcontentloaded' });
                 await page.locator('#tab-annonces').click();
@@ -189,11 +198,12 @@ test('WebKit and Chromium keep the Annonces tab on the Annonces screen', async (
                 assert.equal(again.open, false, name);
 
                 await page.goto(`${origin}/discover.html?messages=1`, { waitUntil: 'domcontentloaded' });
-                const left = Date.now();
                 await page.locator('#tab-annonces').click();
                 await page.waitForURL(/results\.html\?mode=annonces$/);
-                const cross = Date.now() - left;
+                await page.waitForFunction(() => document.body.dataset.navStart);
                 const landed = await page.evaluate(() => ({
+                    // Délai entre le clic et le début de la navigation vers la page cible : c'est ce que le routeur contrôle.
+                    cross: Number(document.body.dataset.navStart) - Number(sessionStorage.getItem('lyann_test_click_epoch')),
                     resume: document.body.dataset.resume,
                     open: document.body.classList.contains('lyann-messaging-open'),
                     annonces: document.querySelector('#tab-annonces').classList.contains('active'),
@@ -203,7 +213,7 @@ test('WebKit and Chromium keep the Annonces tab on the Annonces screen', async (
                 assert.equal(landed.open, false, name);
                 assert.equal(landed.annonces, true, name);
                 assert.equal(landed.messages, false, name);
-                assert.ok(cross < 1500, `${name} cross navigation ${cross}ms`);
+                assert.ok(Number.isFinite(landed.cross) && landed.cross >= 0 && landed.cross < 1500, `${name} cross navigation ${landed.cross}ms`);
 
                 const selection = await selectionReport(page);
                 for (const key of ['nav', 'card', 'label', 'pay']) assert.equal(selection[key], 'none', `${name} ${key}`);

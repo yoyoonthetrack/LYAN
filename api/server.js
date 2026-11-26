@@ -4637,70 +4637,6 @@ app.post('/v1/payments/create-intent', async (req, res) => {
         code: 'LEGACY_ENDPOINT_DISABLED',
         error: 'Cette route historique est désactivée.'
     });
-    console.warn("⚠️ [DEPRECATED] /v1/payments/create-intent is deprecated. Use /v1/payments/create-milestone-intent instead.");
-    try {
-        const { missionId, quoteId, amount, currency = 'eur', idempotencyKey } = req.body;
-
-        if (!missionId || !amount) {
-            return res.status(400).json({ error: "Mission ID et montant requis." });
-        }
-
-        const basePrice = parseFloat(amount);
-        const commissionFee = basePrice * 0.03;
-        const protectionFee = 4.90;
-        const totalAmountCents = Math.round((basePrice + commissionFee + protectionFee) * 100);
-
-        if (process.env.STRIPE_SECRET_KEY) {
-            const stripe = require('stripe')(process.env.STRIPE_SECRET_KEY);
-            const paymentIntent = await stripe.paymentIntents.create({
-                amount: totalAmountCents,
-                currency: currency.toLowerCase(),
-                metadata: {
-                    missionId,
-                    quoteId: quoteId || '',
-                    providerAmount: basePrice.toFixed(2),
-                    commissionFee: commissionFee.toFixed(2),
-                    protectionFee: protectionFee.toFixed(2),
-                    financialFlow: 'SEPARATE_CHARGES_AND_TRANSFERS'
-                }
-            }, {
-                idempotencyKey: idempotencyKey || `pi_idem_${missionId}_${Date.now()}`
-            });
-
-            return res.json({
-                success: true,
-                deprecated: true,
-                mode: 'stripe_live',
-                architecture: 'SEPARATE_CHARGES_AND_TRANSFERS',
-                clientSecret: paymentIntent.client_secret,
-                paymentIntentId: paymentIntent.id,
-                breakdown: {
-                    basePrice,
-                    commissionFee,
-                    protectionFee,
-                    totalAmount: (totalAmountCents / 100).toFixed(2)
-                }
-            });
-        } else {
-            return res.json({
-                success: true,
-                deprecated: true,
-                mode: 'stripe_test_mode',
-                architecture: 'SEPARATE_CHARGES_AND_TRANSFERS',
-                paymentIntentId: `pi_test_${Date.now()}`,
-                clientSecret: `pi_test_secret_${Date.now()}`,
-                breakdown: {
-                    basePrice,
-                    commissionFee,
-                    protectionFee,
-                    totalAmount: (basePrice + commissionFee + protectionFee).toFixed(2)
-                }
-            });
-        }
-    } catch (e) {
-        console.error("Stripe Create Intent Server Error:", e);
-        res.status(500).json({ error: "Erreur lors de la création du paiement Stripe." });
-    }
 });
 
 async function stripeCustomerForAuthenticatedUser(stripe, user, mode) {
@@ -6604,47 +6540,6 @@ app.post('/v1/milestones/decide-cancel', async (req, res) => {
 // 7. LEGACY SECURE PROVIDER TRANSFER (@deprecated)
 app.post('/v1/payments/validate-and-transfer', async (req, res) => {
     return res.status(410).json({ success: false, code: 'LEGACY_ENDPOINT_DISABLED', error: 'Cette route historique est désactivée.' });
-    try {
-        const { missionId, providerStripeAccountId, providerAmount, userId } = req.body;
-
-        if (!missionId || !providerAmount) {
-            return res.status(400).json({ error: "Mission ID et montant prestataire requis." });
-        }
-
-        const amountCents = Math.round(parseFloat(providerAmount) * 100);
-
-        if (process.env.STRIPE_SECRET_KEY && providerStripeAccountId) {
-            const stripe = require('stripe')(process.env.STRIPE_SECRET_KEY);
-            const transfer = await stripe.transfers.create({
-                amount: amountCents,
-                currency: 'eur',
-                destination: providerStripeAccountId,
-                description: `Versements travaux mission LYANN ${missionId}`,
-                metadata: { missionId, validatedBy: userId || '' }
-            }, {
-                idempotencyKey: `tr_idem_${missionId}_val`
-            });
-
-            return res.json({
-                success: true,
-                mode: 'stripe_live',
-                transferId: transfer.id,
-                providerAmount: parseFloat(providerAmount),
-                status: 'PROVIDER_TRANSFERRED'
-            });
-        } else {
-            return res.json({
-                success: true,
-                mode: 'stripe_test_mode',
-                transferId: `tr_test_${Date.now()}`,
-                providerAmount: parseFloat(providerAmount),
-                status: 'PROVIDER_TRANSFERRED'
-            });
-        }
-    } catch (e) {
-        console.error("Stripe Transfer Server Error:", e);
-        res.status(500).json({ error: "Erreur lors du virement au prestataire." });
-    }
 });
 
 app.post('/v1/payments/dispute', (_req, res) => {

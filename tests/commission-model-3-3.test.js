@@ -121,7 +121,8 @@ test('aucun taux concurrent dans les chemins de paiement déployés', () => {
     assert.match(server, /Versioned Fee Policy Integer Cents Canonical Engine/);
     // L’ancienne route create-intent (3 % + 4,90 €) est fermée avant tout calcul.
     const legacy = server.slice(server.indexOf("app.post('/v1/payments/create-intent'"));
-    assert.ok(legacy.indexOf('LEGACY_ENDPOINT_DISABLED') < legacy.indexOf('basePrice * 0.03'));
+    assert.ok(legacy.indexOf('LEGACY_ENDPOINT_DISABLED') > 0);
+    assert.doesNotMatch(server, /basePrice \* 0\.03|4\.90/, 'la formule historique a été supprimée, pas seulement rendue inatteignable');
     // Le moteur de paiement d’api/ ne lit aucune variable de taux.
     assert.doesNotMatch(root('api/stripe-policy.js'), /PLATFORM_COMMISSION_RATE|COMMISSION_RATE/);
 });
