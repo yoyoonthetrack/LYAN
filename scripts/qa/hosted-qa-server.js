@@ -28,6 +28,7 @@ const path = require('path');
 const { spawn } = require('child_process');
 const { evaluateStripeTestEnv, parseEnvFile } = require('./stripe-test-preflight');
 const { assertHostedIsolation, NEW_PRODUCTION_REF } = require('../../api/runtime-isolation');
+const { verifyStripeQaIsolation, readCliIdentity, DEFAULT_CLI_PROFILE } = require('./stripe-isolation');
 const { readServiceKeyDetailed, assertServiceKey } = require('../create-support-account');
 
 const ROOT = path.join(__dirname, '..', '..');
@@ -79,6 +80,13 @@ async function main(argv = process.argv.slice(2)) {
     const problems = preflight({ stripe, serviceKey, anonKey, bind });
     if (!serviceKey) problems.push('clé de service absente : ' + why);
     if (problems.length) { console.error('Backend de test REFUSÉ :\n - ' + [...new Set(problems)].join('\n - ')); return 1; }
+    // Isolation Stripe : sandbox QA indépendant (clés, profil CLI et secret de webhook du même compte, aucun webhook actif vers un domaine
+    // historique LYANN). Lectures seules ; un endpoint historique actif est un refus, jamais désactivé par ce script.
+    const Stripe = require('stripe');
+    const isolation = await verifyStripeQaIsolation({ env: stripe, stripe: new Stripe(stripe.STRIPE_SECRET_KEY), cli: readCliIdentity(arg('--cli-profile', DEFAULT_CLI_PROFILE)) });
+    isolation.warnings.forEach((w) => console.log('ATTENTION : ' + w));
+    if (isolation.problems.length) { console.error('Backend de test REFUSÉ (isolation Stripe) :\n - ' + isolation.problems.join('\n - ')); return 1; }
+    console.log('Isolation Stripe OK : sandbox ' + isolation.accountId + ', aucun webhook actif vers un domaine historique.');
     console.log('Contrôles OK : cible ' + NEW_PRODUCTION_REF + ' (rebuild), Stripe TEST, Live exclu, aucun travailleur automatique, liaison ' + bind + ':' + port);
     if (!argv.includes('--execute')) { console.log('[simulation] le serveur n\'est pas lancé (ajouter --execute après autorisation).'); return 0; }
 
