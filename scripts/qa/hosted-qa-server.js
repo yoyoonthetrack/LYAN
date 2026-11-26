@@ -28,6 +28,7 @@ const path = require('path');
 const { spawn } = require('child_process');
 const { evaluateStripeTestEnv, parseEnvFile } = require('./stripe-test-preflight');
 const { assertHostedIsolation, NEW_PRODUCTION_REF } = require('../../api/runtime-isolation');
+const { readArm } = require('./money-gate');
 const { verifyStripeQaIsolation, readCliIdentity, DEFAULT_CLI_PROFILE } = require('./stripe-isolation');
 const { readServiceKeyDetailed, assertServiceKey } = require('../create-support-account');
 
@@ -95,6 +96,7 @@ async function main(argv = process.argv.slice(2)) {
     const child = spawn(process.execPath, [path.join(__dirname, 'gateway-entry.js')], { cwd: ROOT, stdio: 'inherit', env: buildServerEnv({ stripe, serviceKey, anonKey, port, bind, empty }) });
     const stop = () => child.kill('SIGTERM');
     process.on('SIGINT', stop); process.on('SIGTERM', stop);
+    console.log('Verrou financier : ' + (readArm() ? 'ARMÉ (voir node scripts/qa/payment-arm.js status)' : 'NON ARMÉ — toute création de compte Connect, de PaymentIntent, transfert ou remboursement est refusée (node scripts/qa/payment-arm.js arm … après confirmation)'));
     console.log('Backend de test lancé : http://' + bind + ':' + port + ' (Ctrl-C pour arrêter). Webhooks : scripts/qa/stripe-listen.sh ' + port);
     return new Promise((resolve) => child.on('exit', (code) => resolve(code || 0)));
 }
