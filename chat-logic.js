@@ -4305,6 +4305,9 @@ function paintDossierActions(host, dossier, quotes) {
     if (checking) {
         ensurePayoutReadiness(providerId).then(() => {
             if (!host.isConnected) return;
+            // Tant que l'état n'est pas connu (module de versement indisponible), ne pas repeindre : chaque peinture relancerait
+            // cette vérification, qui se résout aussitôt, et l'onglet boucle sans fin.
+            if (!payoutReadinessByUser.has(providerId)) return;
             paintDossierActions(host, dossier, quotes);
             paintPendingActionBanner();
         }).catch(() => {});
