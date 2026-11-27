@@ -45,3 +45,23 @@ test('an identity never invents a Supabase project or a backend', () => {
   assert.equal(identity.sha, '');
   assert.equal(identity.version, '1.0');
 });
+
+test('un paquet QA Rebuild exige le verrou Rebuild, refuse Production, Staging et tout backend hors réseau local', () => {
+  const ok = { supabase: 'bmbmdnytctdxktwjmmqn', lock: 'bmbmdnytctdxktwjmmqn', backend: 'http://192.168.1.27:8787' };
+  const html = '<html>bmbmdnytctdxktwjmmqn</html>';
+  const previous = process.env.LYANN_SUPABASE_LOCK;
+  process.env.LYANN_SUPABASE_LOCK = 'bmbmdnytctdxktwjmmqn';
+  try {
+    assert.doesNotThrow(() => assertRecipeNativeBundle(ok, html));
+    assert.doesNotThrow(() => assertRecipeNativeBundle({ ...ok, backend: '' }, html));
+    assert.throws(() => assertRecipeNativeBundle({ ...ok, lock: '' }, html), /verrouiller Supabase/);
+    assert.throws(() => assertRecipeNativeBundle(ok, '<html>bmbmdnytctdxktwjmmqn gzispjfoywklpqatjyop</html>'), /Production/);
+    assert.throws(() => assertRecipeNativeBundle(ok, '<html>bmbmdnytctdxktwjmmqn tdktfbtqceldlaeqjtow</html>'), /Staging/);
+    assert.throws(() => assertRecipeNativeBundle(ok, '<html></html>'), /verrou Rebuild/);
+    assert.throws(() => assertRecipeNativeBundle({ ...ok, backend: 'https://lyann.app' }, html), /réseau local/);
+    assert.throws(() => assertRecipeNativeBundle({ ...ok, backend: 'http://8.8.8.8:80' }, html), /réseau local/);
+  } finally {
+    if (previous == null) delete process.env.LYANN_SUPABASE_LOCK;
+    else process.env.LYANN_SUPABASE_LOCK = previous;
+  }
+});
