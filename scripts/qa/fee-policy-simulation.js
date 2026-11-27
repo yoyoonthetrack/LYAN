@@ -26,6 +26,14 @@ const STRIPE_SCENARIOS = [
     { id: 'observe', label: 'Taux observé extrapolé (6,09 € / 185,40 € = 3,285 %, sans fixe)', percent: (609 / 18540) * 100, fixedCents: 0 }
 ];
 
+// Frais Connect : HYPOTHÈSES (aucune n'est un tarif confirmé du compte). Ils se paient par versement au Lyanneur, pas par paiement du demandeur.
+const CONNECT_SCENARIOS = [
+    { id: 'none', label: 'Aucun frais Connect', percent: 0, fixedCents: 0 },
+    { id: 'payout', label: 'Frais Connect par versement (hypothèse 0,25 % du net + 0,25 €)', percent: 0.25, fixedCents: 25 }
+];
+// Missions types : un seul paiement, ou plusieurs jalons (chaque jalon est un paiement Stripe distinct : frais fixes multipliés).
+const MISSIONS_EUR = [[100], [180], [600], [180, 180, 240], [50, 50, 50, 50], [1000], [250, 250, 250, 250]];
+
 const eur = (cents) => (cents / 100).toLocaleString('fr-FR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + ' €';
 const stripeFee = (totalCents, scenario) => Math.round(totalCents * scenario.percent / 100) + scenario.fixedCents;
 
@@ -53,6 +61,41 @@ function simulate({ connectCents = 0 } = {}) {
     return rows;
 }
 
+const connectFee = (netCents, scenario) => Math.round(netCents * scenario.percent / 100) + scenario.fixedCents;
+
+// Marge d'une mission entière : somme des jalons, frais Stripe prélevés sur CHAQUE paiement, frais Connect sur CHAQUE versement.
+function simulateMission(milestonesEur, version, stripeScenario, connectScenario) {
+    const total = { service: 0, customerTotal: 0, gross: 0, stripe: 0, connect: 0, providerNet: 0 };
+    for (const amount of milestonesEur) {
+        const p = FEE_POLICY.calculate(Math.round(amount * 100), version);
+        total.service += p.service_amount_cents;
+        total.customerTotal += p.customer_total_cents;
+        total.gross += p.lyann_revenue_cents;
+        total.providerNet += p.provider_net_cents;
+        total.stripe += stripeFee(p.customer_total_cents, stripeScenario);
+        total.connect += connectFee(p.provider_net_cents, connectScenario);
+    }
+    return { ...total, net_margin_cents: total.gross - total.stripe - total.connect, margin_percent_of_service: Number(((total.gross - total.stripe - total.connect) / total.service * 100).toFixed(2)) };
+}
+
+function renderMissions() {
+    const out = [];
+    for (const connect of CONNECT_SCENARIOS) {
+        for (const stripe of STRIPE_SCENARIOS) {
+            out.push('');
+            out.push(`Missions — ${stripe.label} ; ${connect.label}`);
+            out.push('| Mission (jalons) | 3 % + 3 % : brute | frais Stripe+Connect | marge nette | 5 % + 5 % : brute | frais Stripe+Connect | marge nette | gain de marge |');
+            out.push('|:---|---:|---:|---:|---:|---:|---:|---:|');
+            for (const m of MISSIONS_EUR) {
+                const a = simulateMission(m, 'v1_3_3', stripe, connect);
+                const b = simulateMission(m, 'v2_5_5', stripe, connect);
+                out.push(`| ${m.join(' + ')} € | ${eur(a.gross)} | ${eur(a.stripe + a.connect)} | ${eur(a.net_margin_cents)} | ${eur(b.gross)} | ${eur(b.stripe + b.connect)} | ${eur(b.net_margin_cents)} | ${eur(b.net_margin_cents - a.net_margin_cents)} |`);
+            }
+        }
+    }
+    return out.join('\n');
+}
+
 function render(rows) {
     const out = [];
     out.push('SIMULATION — pas une transaction réelle. Frais Stripe = hypothèses à confirmer ; frais Connect non inclus sauf --connect-cents.');
@@ -73,6 +116,7 @@ function render(rows) {
             out.push(`| ${eur(a.service_cents)} | ${eur(a.margins[s.id].stripe_fee_cents)} | ${eur(a.margins[s.id].margin_cents)} | ${eur(b.margins[s.id].stripe_fee_cents)} | ${eur(b.margins[s.id].margin_cents)} | ${eur(b.margins[s.id].margin_cents - a.margins[s.id].margin_cents)} |`);
         }
     }
+    out.push(renderMissions());
     return out.join('\n');
 }
 
@@ -83,4 +127,4 @@ if (require.main === module) {
     console.log(argv.includes('--json') ? JSON.stringify({ simulation: true, stripe_scenarios: STRIPE_SCENARIOS, rows }, null, 2) : render(rows));
 }
 
-module.exports = { simulate, render, STRIPE_SCENARIOS, AMOUNTS_EUR };
+module.exports = { simulate, simulateMission, render, STRIPE_SCENARIOS, CONNECT_SCENARIOS, MISSIONS_EUR, AMOUNTS_EUR };
