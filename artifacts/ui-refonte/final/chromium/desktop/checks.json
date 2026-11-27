@@ -1,0 +1,24 @@
+{
+  "forbiddenRequests": 0,
+  "externalHosts": [
+    "api.dicebear.com",
+    "fonts.googleapis.com",
+    "browser.sentry-cdn.com"
+  ],
+  "checks": [
+    {
+      "width": 1280,
+      "screen": "messagerie-bureau-membre",
+      "overflowX": 0,
+      "scrollHeight": 2174,
+      "errors": []
+    },
+    {
+      "width": 1920,
+      "screen": "messagerie-bureau-membre",
+      "overflowX": 0,
+      "scrollHeight": 2200,
+      "errors": []
+    }
+  ]
+}

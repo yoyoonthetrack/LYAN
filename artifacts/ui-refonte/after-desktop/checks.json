@@ -1,0 +1,38 @@
+{
+  "forbiddenRequests": 0,
+  "externalHosts": [
+    "fonts.googleapis.com",
+    "api.dicebear.com",
+    "browser.sentry-cdn.com"
+  ],
+  "checks": [
+    {
+      "width": 1280,
+      "screen": "discover-membre",
+      "overflowX": 0,
+      "scrollHeight": 2263,
+      "errors": []
+    },
+    {
+      "width": 1280,
+      "screen": "annonces-membre",
+      "overflowX": 0,
+      "scrollHeight": 1978,
+      "errors": []
+    },
+    {
+      "width": 1280,
+      "screen": "lyanneurs-membre",
+      "overflowX": 0,
+      "scrollHeight": 1678,
+      "errors": []
+    },
+    {
+      "width": 1280,
+      "screen": "messagerie-bureau-membre",
+      "overflowX": 0,
+      "scrollHeight": 2263,
+      "errors": []
+    }
+  ]
+}

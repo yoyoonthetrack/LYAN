@@ -1,0 +1,202 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>LYANN — Prévisualisation de la refonte UI/UX (avant / après)</title>
+<style>
+  :root { --deep:#163D2D; --green:#246B49; --cream:#F7F3EB; --sand:#EFE8D8; --line:#D4DDD2; --yellow:#F4D570; }
+  * { box-sizing: border-box; }
+  body { margin:0; font:16px/1.5 -apple-system, "Helvetica Neue", Arial, sans-serif; color:var(--deep); background:var(--cream); }
+  header.top { position:sticky; top:0; z-index:20; background:rgba(247,243,235,.95); backdrop-filter: blur(8px); border-bottom:1px solid var(--line); padding:10px 24px; display:flex; flex-wrap:wrap; gap:8px 20px; align-items:center; }
+  header.top strong { font-size:1.05rem; }
+  nav a { color:var(--green); text-decoration:none; font-weight:600; margin-right:14px; font-size:.92rem; }
+  nav a:hover { text-decoration:underline; }
+  .badge { margin-left:auto; background:#FCE9E5; color:#7A1F14; border:1px solid #E9B8AE; border-radius:999px; padding:3px 12px; font-size:.82rem; font-weight:700; }
+  main { max-width:1500px; margin:0 auto; padding:8px 24px 80px; }
+  section { padding-top:36px; }
+  h2 { font-size:1.7rem; margin:0 0 4px; }
+  h2::after { content:""; display:block; width:56px; height:4px; background:var(--yellow); border-radius:2px; margin-top:6px; }
+  p.lead { margin:10px 0 18px; max-width:80ch; color:#3d5448; }
+  h3 { margin:28px 0 10px; font-size:1.1rem; }
+  .row { display:flex; flex-wrap:wrap; gap:28px; align-items:flex-start; }
+  figure { margin:0; }
+  figcaption { font-size:.85rem; font-weight:700; margin-bottom:8px; display:flex; gap:8px; align-items:center; }
+  .tag { border-radius:999px; padding:2px 10px; font-size:.75rem; font-weight:800; text-transform:uppercase; letter-spacing:.04em; }
+  .tag.before { background:var(--sand); color:#6b5a2e; border:1px solid #D9CCA8; }
+  .tag.after { background:#DFF0E3; color:var(--deep); border:1px solid #A9CDB3; }
+  .phone { width:390px; border:10px solid #1b1f1c; border-radius:44px; overflow:hidden; background:#fff; box-shadow:0 10px 30px rgba(22,61,45,.18); }
+  .phone.s375 { width:375px; } .phone.s430 { width:430px; }
+  .phone.scroll { max-height:820px; overflow-y:auto; }
+  .phone img { display:block; width:100%; height:auto; cursor:zoom-in; }
+  .desk { width:min(1000px, 100%); border:1px solid #b9c4bc; border-radius:12px; overflow:hidden; box-shadow:0 10px 30px rgba(22,61,45,.15); background:#fff; }
+  .desk img { display:block; width:100%; height:auto; cursor:zoom-in; }
+  ul.notes { margin:8px 0 0; padding-left:20px; max-width:80ch; font-size:.92rem; color:#3d5448; }
+  #lb { position:fixed; inset:0; background:rgba(10,20,15,.88); display:none; overflow:auto; z-index:50; padding:20px; cursor:zoom-out; }
+  #lb.on { display:block; }
+  #lb img { display:block; margin:0 auto; max-width:min(100%, 1400px); height:auto; border-radius:8px; background:#fff; }
+  footer { max-width:1500px; margin:0 auto; padding:0 24px 60px; font-size:.85rem; color:#56695E; }
+</style>
+</head>
+<body>
+<header class="top">
+  <strong>LYANN · Refonte UI/UX — avant / après</strong>
+  <nav>
+    <a href="#decouvrir">1. Découvrir</a>
+    <a href="#annonces">2. Cartes Annonces</a>
+    <a href="#filtres">3. Filtres</a>
+    <a href="#messagerie">4. Messagerie</a>
+    <a href="#tailles">5. 375 / 390 / 430</a>
+    <a href="#bureau">6. Bureau</a>
+  </nav>
+  <span class="badge">NO-GO public maintenu</span>
+</header>
+
+<main>
+<p class="lead" style="margin-top:20px">
+  Captures réelles réalisées dans un navigateur (WebKit) sur la branche locale <code>ui/finalisation-refonte</code>, avec des données de test synthétiques (aucun appel à Supabase, Stripe ni aux anciens environnements).
+  Cliquez sur une image pour l'agrandir. « Avant » = état à <code>eb47ecb</code>, « Après » = <code>51a2711</code>.
+</p>
+
+<section id="decouvrir">
+  <h2>1. Page Découvrir sur iPhone</h2>
+  <p class="lead">Hero photo des Antilles, recherche en pilule, deux boutons côte à côte, services illustrés (catégories officielles), « À la une » saisonnier, barre du bas à onglet actif vert pastel. Les captures longues sont défilables.</p>
+  <h3>Connecté — page complète (390 px)</h3>
+  <div class="row">
+    <figure><figcaption><span class="tag before">Avant</span></figcaption><div class="phone scroll"><img src="img/before-390-discover-complet.png" alt="Découvrir avant"></div></figure>
+    <figure><figcaption><span class="tag after">Après</span></figcaption><div class="phone scroll"><img src="img/after-390-discover-complet.png" alt="Découvrir après"></div></figure>
+  </div>
+  <h3>Connecté — premier écran (390 px)</h3>
+  <div class="row">
+    <figure><figcaption><span class="tag before">Avant</span></figcaption><div class="phone"><img src="img/before-390-discover.png" alt=""></div></figure>
+    <figure><figcaption><span class="tag after">Après</span></figcaption><div class="phone"><img src="img/after-390-discover.png" alt=""></div></figure>
+  </div>
+  <h3>Visiteur déconnecté (web mobile, 390 px)</h3>
+  <div class="row">
+    <figure><figcaption><span class="tag before">Avant</span></figcaption><div class="phone"><img src="img/before-390-discover-visiteur.png" alt=""></div></figure>
+    <figure><figcaption><span class="tag after">Après</span></figcaption><div class="phone"><img src="img/after-390-discover-visiteur.png" alt=""></div></figure>
+  </div>
+  <ul class="notes">
+    <li>Sur les captures pleine page, la barre du bas apparaît au milieu : c'est un artefact de la capture (barre fixe), pas de l'interface.</li>
+    <li>Le visiteur web ne voit pas la barre du bas ni le menu membre, comme avant la refonte.</li>
+  </ul>
+</section>
+
+<section id="annonces">
+  <h2>2. Cartes Annonces pleine largeur</h2>
+  <p class="lead">Plus de colonne photo : avatar + identité + badge de catégorie compact (ellipse) sur la première ligne, titre et description sur toute la largeur, lieu / prix / date lisibles. Les fixtures contiennent des catégories et titres longs.</p>
+  <div class="row">
+    <figure><figcaption><span class="tag before">Avant</span> 390 px</figcaption><div class="phone scroll"><img src="img/before-390-annonces-cartes.png" alt=""></div></figure>
+    <figure><figcaption><span class="tag after">Après</span> 390 px</figcaption><div class="phone scroll"><img src="img/after-390-annonces-cartes.png" alt=""></div></figure>
+  </div>
+  <ul class="notes">
+    <li>Limite connue : sur l'application native iOS, les boutons « Lyanner » / « Voir l'annonce » restent empilés (règle iOS existante, volontairement non modifiée).</li>
+    <li>Le bouton « Poster une annonce » de cette page garde son ancien dégradé vert→or : il n'entrait pas dans le périmètre demandé.</li>
+  </ul>
+</section>
+
+<section id="filtres">
+  <h2>3. Filtres améliorés</h2>
+  <p class="lead">Fini le blanc sur blanc : feuille crème, groupes en vert pâle, champs blancs avec bordure franche, bouton « Réinitialiser » sable, action principale verte.</p>
+  <h3>Annonces</h3>
+  <div class="row">
+    <figure><figcaption><span class="tag before">Avant</span></figcaption><div class="phone"><img src="img/before-390-filtres-annonces.png" alt=""></div></figure>
+    <figure><figcaption><span class="tag after">Après</span></figcaption><div class="phone"><img src="img/after-390-filtres-annonces.png" alt=""></div></figure>
+  </div>
+  <h3>Lyanneurs</h3>
+  <div class="row">
+    <figure><figcaption><span class="tag before">Avant</span></figcaption><div class="phone"><img src="img/before-390-filtres-lyanneurs.png" alt=""></div></figure>
+    <figure><figcaption><span class="tag after">Après</span></figcaption><div class="phone"><img src="img/after-390-filtres-lyanneurs.png" alt=""></div></figure>
+  </div>
+  <h3>Catégorie sélectionnée</h3>
+  <div class="row">
+    <figure><figcaption><span class="tag after">Après</span> « Maison &amp; travaux » active (vert plein) — liste vide car les données de test n'ont pas de Lyanneur correspondant</figcaption><div class="phone"><img src="img/after-390-filtres-famille.png" alt=""></div></figure>
+  </div>
+</section>
+
+<section id="messagerie">
+  <h2>4. Messagerie avec plusieurs missions</h2>
+  <p class="lead">Conversation de test avec deux missions (salle de bain avec paiement à sécuriser, taille de haie avec devis en attente). Fil de discussion teinté, bulles reçues bordées, carte mission avec barre verte, jalons structurés avec statuts en français, bouton « Missions (2) » qui ne tronque plus le prénom.</p>
+  <h3>Conversation</h3>
+  <div class="row">
+    <figure><figcaption><span class="tag before">Avant</span></figcaption><div class="phone scroll"><img src="img/before-390-messagerie-conversation.png" alt=""></div></figure>
+    <figure><figcaption><span class="tag after">Après</span></figcaption><div class="phone scroll"><img src="img/after-390-messagerie-conversation.png" alt=""></div></figure>
+  </div>
+  <h3>Liste « Missions ensemble »</h3>
+  <div class="row">
+    <figure><figcaption><span class="tag before">Avant</span></figcaption><div class="phone"><img src="img/before-390-messagerie-missions.png" alt=""></div></figure>
+    <figure><figcaption><span class="tag after">Après</span></figcaption><div class="phone"><img src="img/after-390-messagerie-missions.png" alt=""></div></figure>
+  </div>
+  <h3>Liste des conversations (après)</h3>
+  <div class="row">
+    <figure><figcaption><span class="tag after">Après</span> 390 px</figcaption><div class="phone"><img src="img/after-390-messagerie-liste.png" alt=""></div></figure>
+  </div>
+  <ul class="notes">
+    <li>Seul l'affichage a changé : devis, paiements et règles financières ne sont pas modifiés. Les statuts de jalons sont traduits à l'affichage uniquement.</li>
+  </ul>
+</section>
+
+<section id="tailles">
+  <h2>5. Comparaison 375 / 390 / 430 px (après)</h2>
+  <h3>Découvrir</h3>
+  <div class="row">
+    <figure><figcaption>375</figcaption><div class="phone s375"><img src="img/after-375-discover.png" alt=""></div></figure>
+    <figure><figcaption>390</figcaption><div class="phone"><img src="img/after-390-discover.png" alt=""></div></figure>
+    <figure><figcaption>430</figcaption><div class="phone s430"><img src="img/after-430-discover.png" alt=""></div></figure>
+  </div>
+  <h3>Annonces</h3>
+  <div class="row">
+    <figure><figcaption>375</figcaption><div class="phone s375"><img src="img/after-375-annonces.png" alt=""></div></figure>
+    <figure><figcaption>390</figcaption><div class="phone"><img src="img/after-390-annonces.png" alt=""></div></figure>
+    <figure><figcaption>430</figcaption><div class="phone s430"><img src="img/after-430-annonces.png" alt=""></div></figure>
+  </div>
+  <h3>Lyanneurs</h3>
+  <div class="row">
+    <figure><figcaption>375</figcaption><div class="phone s375"><img src="img/after-375-lyanneurs.png" alt=""></div></figure>
+    <figure><figcaption>390</figcaption><div class="phone"><img src="img/after-390-lyanneurs.png" alt=""></div></figure>
+    <figure><figcaption>430</figcaption><div class="phone s430"><img src="img/after-430-lyanneurs.png" alt=""></div></figure>
+  </div>
+  <h3>Messagerie (conversation)</h3>
+  <div class="row">
+    <figure><figcaption>375</figcaption><div class="phone s375"><img src="img/after-375-messagerie.png" alt=""></div></figure>
+    <figure><figcaption>390</figcaption><div class="phone"><img src="img/after-390-messagerie.png" alt=""></div></figure>
+    <figure><figcaption>430</figcaption><div class="phone s430"><img src="img/after-430-messagerie.png" alt=""></div></figure>
+  </div>
+</section>
+
+<section id="bureau">
+  <h2>6. Bureau (1280 px)</h2>
+  <h3>Découvrir</h3>
+  <div class="row">
+    <figure><figcaption><span class="tag before">Avant</span></figcaption><div class="desk"><img src="img/before-1280-discover.png" alt=""></div></figure>
+    <figure><figcaption><span class="tag after">Après</span></figcaption><div class="desk"><img src="img/after-1280-discover.png" alt=""></div></figure>
+  </div>
+  <h3>Annonces</h3>
+  <div class="row">
+    <figure><figcaption><span class="tag before">Avant</span></figcaption><div class="desk"><img src="img/before-1280-annonces.png" alt=""></div></figure>
+    <figure><figcaption><span class="tag after">Après</span></figcaption><div class="desk"><img src="img/after-1280-annonces.png" alt=""></div></figure>
+  </div>
+  <h3>Lyanneurs et messagerie (après)</h3>
+  <div class="row">
+    <figure><figcaption><span class="tag after">Après</span> Lyanneurs</figcaption><div class="desk"><img src="img/after-1280-lyanneurs.png" alt=""></div></figure>
+    <figure><figcaption><span class="tag after">Après</span> Messagerie</figcaption><div class="desk"><img src="img/after-1280-messagerie.png" alt=""></div></figure>
+  </div>
+</section>
+</main>
+
+<footer>
+  Polices système dans l'outil de capture : les métriques de texte sont approximatives par rapport à l'iPhone réel. Aucun build iOS, aucun déploiement, aucun push.
+</footer>
+
+<div id="lb" role="dialog" aria-label="Image agrandie"><img alt=""></div>
+<script>
+  const lb = document.getElementById('lb'), big = lb.querySelector('img');
+  document.addEventListener('click', (e) => {
+    const img = e.target.closest('.phone img, .desk img');
+    if (img) { big.src = img.src; lb.classList.add('on'); lb.scrollTop = 0; return; }
+    if (lb.contains(e.target) || e.target === lb) lb.classList.remove('on');
+  });
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape') lb.classList.remove('on'); });
+</script>
+</body>
+</html>

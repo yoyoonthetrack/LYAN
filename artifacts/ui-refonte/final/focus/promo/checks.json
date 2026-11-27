@@ -1,0 +1,38 @@
+{
+  "forbiddenRequests": 0,
+  "externalHosts": [
+    "api.dicebear.com",
+    "fonts.googleapis.com",
+    "browser.sentry-cdn.com"
+  ],
+  "checks": [
+    {
+      "width": 768,
+      "screen": "discover-scroll-promo",
+      "overflowX": 0,
+      "scrollHeight": 2564,
+      "errors": []
+    },
+    {
+      "width": 768,
+      "screen": "discover-membre-scroll-promo",
+      "overflowX": 0,
+      "scrollHeight": 2564,
+      "errors": []
+    },
+    {
+      "width": 1280,
+      "screen": "discover-scroll-promo",
+      "overflowX": 0,
+      "scrollHeight": 2174,
+      "errors": []
+    },
+    {
+      "width": 1280,
+      "screen": "discover-membre-scroll-promo",
+      "overflowX": 0,
+      "scrollHeight": 2174,
+      "errors": []
+    }
+  ]
+}

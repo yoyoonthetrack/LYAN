@@ -1,0 +1,136 @@
+{
+  "forbiddenRequests": 0,
+  "externalHosts": [
+    "fonts.googleapis.com",
+    "api.dicebear.com",
+    "browser.sentry-cdn.com"
+  ],
+  "checks": [
+    {
+      "width": 375,
+      "screen": "discover",
+      "overflowX": 0,
+      "scrollHeight": 1515,
+      "errors": []
+    },
+    {
+      "width": 375,
+      "screen": "discover-membre",
+      "overflowX": 0,
+      "scrollHeight": 1531,
+      "errors": []
+    },
+    {
+      "width": 375,
+      "screen": "annonces",
+      "overflowX": 0,
+      "scrollHeight": 1934,
+      "errors": []
+    },
+    {
+      "width": 375,
+      "screen": "annonces-membre",
+      "overflowX": 0,
+      "scrollHeight": 1950,
+      "errors": []
+    },
+    {
+      "width": 375,
+      "screen": "lyanneurs",
+      "overflowX": 0,
+      "scrollHeight": 977,
+      "errors": []
+    },
+    {
+      "width": 375,
+      "screen": "lyanneurs-membre",
+      "overflowX": 0,
+      "scrollHeight": 993,
+      "errors": []
+    },
+    {
+      "width": 390,
+      "screen": "discover",
+      "overflowX": 0,
+      "scrollHeight": 1498,
+      "errors": []
+    },
+    {
+      "width": 390,
+      "screen": "discover-membre",
+      "overflowX": 0,
+      "scrollHeight": 1514,
+      "errors": []
+    },
+    {
+      "width": 390,
+      "screen": "annonces",
+      "overflowX": 0,
+      "scrollHeight": 1905,
+      "errors": []
+    },
+    {
+      "width": 390,
+      "screen": "annonces-membre",
+      "overflowX": 0,
+      "scrollHeight": 1921,
+      "errors": []
+    },
+    {
+      "width": 390,
+      "screen": "lyanneurs",
+      "overflowX": 0,
+      "scrollHeight": 991,
+      "errors": []
+    },
+    {
+      "width": 390,
+      "screen": "lyanneurs-membre",
+      "overflowX": 0,
+      "scrollHeight": 1007,
+      "errors": []
+    },
+    {
+      "width": 430,
+      "screen": "discover",
+      "overflowX": 0,
+      "scrollHeight": 1517,
+      "errors": []
+    },
+    {
+      "width": 430,
+      "screen": "discover-membre",
+      "overflowX": 0,
+      "scrollHeight": 1533,
+      "errors": []
+    },
+    {
+      "width": 430,
+      "screen": "annonces",
+      "overflowX": 0,
+      "scrollHeight": 1882,
+      "errors": []
+    },
+    {
+      "width": 430,
+      "screen": "annonces-membre",
+      "overflowX": 0,
+      "scrollHeight": 1898,
+      "errors": []
+    },
+    {
+      "width": 430,
+      "screen": "lyanneurs",
+      "overflowX": 0,
+      "scrollHeight": 1008,
+      "errors": []
+    },
+    {
+      "width": 430,
+      "screen": "lyanneurs-membre",
+      "overflowX": 0,
+      "scrollHeight": 1024,
+      "errors": []
+    }
+  ]
+}
