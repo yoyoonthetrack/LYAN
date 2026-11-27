@@ -60,6 +60,10 @@ Représentations du taux repérées : pourcentage (3), centimes (`* 3 + 50`), li
 * `tests/fee-policy.test.js` : règles pures (180 €, minimum 1,49 €, 0,01 € à 2 000 € × 2 versions, parité serveur/interface/règles de 0,01 € à 1 500 €, jalons multiples, litiges 0/100 et 70/30, registre = graines SQL, pas de taux en dur, rapprochement, aperçu Lyanneur, simulation).
 * `tests/fee-policy-v2-journey.test.js` : **PostgreSQL 17 réel + PostgREST + `api/server.js` + doublure Stripe** — parité SQL/serveur sur 400 000 calculs ; avant activation 3 % + 3 % ; activation sans toucher l'existant ; nouvelle prestation 180 € (18 900 centimes = montant du PaymentIntent) ; mission historique de 600 € (jalons 2 et 3 en 3 %) ; devis envoyé avant activation puis révisé = 3 % ; mission neuve de 600 € = 189 + 189 + 252 ; minimum de 1,49 € ; avenant ; immuabilité ; garde-fou SQL ; version inconnue refusée ; litiges 0/100 et 70/30 (décision SQL, exécution du remboursement) pour les deux versions ; double clic, webhooks rejoués ; script de contrôle ; retour arrière d'activation.
 * `tests/fee-policy-rollback.test.js` : retour arrière de la migration, serveur actuel compatible **sans** migration (185,40 € pour 180 €), réapplication idempotente.
+* `tests/migrations-109-110-local.test.js` : migrations 109 et 110 sur PostgreSQL 17 réel — comportement, idempotence, retours arrière fidèles, ordre, gardes d'ordre sur les empreintes du schéma hébergé, privilèges, RLS, cycle de vie après activation.
+* `tests/qa-mission-v1-preservation.test.js` : mission QA de 600 € (180/180/240, jalon 1 financé) intégralement en 3 % + 3 % après activation (paiement inchangé, 185,40 € / 247,20 €, versements 174,60 € / 232,80 €, notifications, plan de remboursement, activation annulée puis rejouée).
+* `tests/qa-local-ui-fee-display.test.js` : interface réelle Chromium + WebKit, Demandeur et Lyanneur, devis historique 185,40 € / devis récent 189,00 €.
+* `tests/stripe-fee-report.test.js` : suivi des frais Stripe réels en lecture seule.
 * Non couverts (nécessitent une autorisation) : paiements Stripe Test réels, transferts, remboursements, litiges Stripe réels sur l'hébergé.
 
 ## 6. Rentabilité (Phase 6) — SIMULATION, pas des transactions
@@ -86,6 +90,8 @@ Marge après frais Stripe pour 180 € : frais **observés** 6,09 € (carte de 
 * Natif : mêmes fichiers (copiés par `build_mobile.js`, vérifié : `fee-policy.js` présent dans `www/`, `ios/.../public/`, `android/.../public/`). Aucun code natif à modifier. Rebuild + `npx cap sync` nécessaires.
 
 ## 8. Plan d'activation sans rupture
+
+> Version détaillée en 10 étapes, avec opérations irréversibles, retour arrière après création de devis V2 et autorisations groupées : **`docs/FEE_ACTIVATION_PLAN.md`** (fait foi). Texte juridique et message utilisateurs : `docs/legal/CGU_FRAIS_5_5_PROJET.md`.
 
 Ordre impératif (chaque étape est réversible indépendamment) :
 
