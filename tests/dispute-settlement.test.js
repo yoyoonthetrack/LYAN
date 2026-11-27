@@ -3,7 +3,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const {
-    computeSettlement, executionGate, previewSettlement, decideSettlement, executeSettlement, createNotifier, KIND
+    computeSettlement, executionGate, previewSettlement, decideSettlement, executeSettlement, createNotifier, KIND, LIVE_EXECUTION_CODE_UNLOCKED
 } = require('../api/dispute-settlement');
 const {
     evaluateTransfer, fundedChargeTransferDecision, refundIdempotencyKey, applyChargeRefunded
@@ -55,6 +55,24 @@ test('calcul : 100/0 est la libération standard, 0/100 inclut les frais', () =>
     assert.equal(full.kind, KIND.FULL_REFUND);
     assert.equal(full.customer_fee_refunded_cents, 149);
     assert.equal(full.ledger.provider_net_reversed_cents, payment.provider_net_cents);
+});
+
+test('calcul jalon C : 70 % sur 180 € en v2_5_5 donne 54,00 €, 119,70 € et 15,30 €', () => {
+    const plan = computeSettlement({
+        service_amount_cents: 18000,
+        customer_fee_cents: 900,
+        customer_total_cents: 18900,
+        provider_fee_cents: 900,
+        provider_net_cents: 17100,
+        fee_policy_version: 'v2_5_5'
+    }, 70);
+    assert.equal(plan.ok, true);
+    assert.equal(plan.refund_cents, 5400);
+    assert.equal(plan.transfer_cents, 11970);
+    assert.equal(plan.retained_cents, 1530);
+    assert.equal(plan.refund_cents + plan.transfer_cents + plan.retained_cents, 18900);
+    assert.ok(plan.transfer_cents <= 17100);
+    assert.equal(LIVE_EXECUTION_CODE_UNLOCKED, false);
 });
 
 test('calcul : les frais client restent conservés sur une répartition intermédiaire, commission 3 % sur la part brute', () => {

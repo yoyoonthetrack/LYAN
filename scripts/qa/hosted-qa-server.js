@@ -52,7 +52,8 @@ function buildServerEnv({ stripe, serviceKey, anonKey, port, bind, empty }) {
         STRIPE_SECRET_KEY: stripe.STRIPE_SECRET_KEY,
         STRIPE_PUBLISHABLE_KEY: stripe.STRIPE_PUBLISHABLE_KEY,
         STRIPE_WEBHOOK_SECRET: stripe.STRIPE_WEBHOOK_SECRET
-        // Volontairement absents : OPENAI_API_KEY, LYANN_AI_API_KEY, MODERATION_WORKER_SECRET, CRON_SECRET, PUSH_* (aucun travailleur automatique).
+        // Volontairement absents : OPENAI_API_KEY, LYANN_AI_API_KEY, MODERATION_WORKER_SECRET, CRON_SECRET, PUSH_*,
+        // LYANN_QA_DISPUTE_C_WINDOW, LYANN_DISPUTE_SETTLEMENT_EXECUTION, STRIPE_LIVE_ENABLED.
     };
 }
 

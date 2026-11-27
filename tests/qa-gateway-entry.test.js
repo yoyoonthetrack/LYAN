@@ -3,7 +3,10 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const http = require('http');
-const { createQaEntry, suspiciousPath, DEFAULT_PROTECTED_REQUEST_IDS } = require('../scripts/qa/gateway-entry');
+const { createQaEntry, suspiciousPath, DEFAULT_PROTECTED_REQUEST_IDS, DISPUTE_C_MILESTONE, DISPUTE_C_REFUND_CENTS, DISPUTE_C_TRANSFER_CENTS } = require('../scripts/qa/gateway-entry');
+const { computeSettlement, LIVE_EXECUTION_CODE_UNLOCKED } = require('../api/dispute-settlement');
+const MILESTONE_B = 'f92c210e-e9ff-4a22-ad1b-952a85af8cf8';
+const PLAN_C = { refundCents: DISPUTE_C_REFUND_CENTS, transferCents: DISPUTE_C_TRANSFER_CENTS };
 
 const QA_REQUEST = '11111111-1111-4111-8111-111111111111';
 const OTHER_REQUEST = '22222222-2222-4222-8222-222222222222';
@@ -58,6 +61,92 @@ test('porte réduite : /v1 seulement, chemins douteux refusés, en-têtes de ré
         assert.equal(/SECRET/.test(text), false, 'ni jeton ni paramètre dans le journal');
     });
     assert.equal(suspiciousPath('/v1/payments/webhook'), false);
+});
+
+test('fenêtre litige C : seul un FINANCE, le jalon C et 70 % franchissent les plafonds', async () => {
+    const disputeC = '33333333-3333-4333-8333-333333333333';
+    const disputeB = '44444444-4444-4444-8444-444444444444';
+    const forwarded = [];
+    const gateway = async (req, res) => {
+        assert.equal(req.readable, true);
+        const chunks = [];
+        await new Promise((resolve, reject) => { req.on('data', (c) => chunks.push(c)); req.on('end', resolve); req.on('error', reject); });
+        forwarded.push(Buffer.concat(chunks).toString('utf8'));
+        res.statusCode = 200;
+        res.end('{"success":true}');
+    };
+    const plan = computeSettlement({
+        service_amount_cents: 18000, customer_fee_cents: 900, customer_total_cents: 18900,
+        provider_fee_cents: 900, provider_net_cents: 17100, fee_policy_version: 'v2_5_5'
+    }, 70);
+    assert.equal(plan.refund_cents, 5400);
+    assert.equal(plan.transfer_cents, 11970);
+    assert.equal(plan.retained_cents, 1530);
+    assert.equal(LIVE_EXECUTION_CODE_UNLOCKED, false);
+    const server = http.createServer(createQaEntry({
+        gateway,
+        isQaAuthor: async () => false,
+        disputeWindow: true,
+        disputeMilestoneOf: async (id) => (id === disputeC ? DISPUTE_C_MILESTONE : MILESTONE_B),
+        financeAdminOf: async (authorization) => authorization === 'Bearer finance-test',
+        settlementPlanOf: async (id) => (id === disputeC ? PLAN_C : { refundCents: 18900, transferCents: 0 })
+    }));
+    await new Promise((r) => server.listen(0, '127.0.0.1', r));
+    const base = `http://127.0.0.1:${server.address().port}`;
+    const post = (path, body, token) => fetch(base + path, { method: 'POST', headers: { 'content-type': 'application/json', ...(token ? { authorization: token } : {}) }, body: JSON.stringify(body) });
+    try {
+        const stranger = await post('/v1/admin/ops/disputes/' + disputeC + '/settlement', { confirm: true, pct: 70 }, 'Bearer demandeur');
+        assert.equal((await stranger.json()).code, 'QA_FINANCE_REQUIRED');
+        assert.equal((await (await post('/v1/admin/ops/disputes/' + disputeB + '/settlement', { confirm: true, pct: 70 }, 'Bearer finance-test')).json()).code, 'QA_DISPUTE_NOT_C');
+        for (const pct of [0, 30, 100]) {
+            assert.equal((await (await post('/v1/admin/ops/disputes/' + disputeC + '/settlement', { confirm: true, pct }, 'Bearer finance-test')).json()).code, 'QA_DISPUTE_AMOUNT', String(pct));
+        }
+        assert.equal((await (await post('/v1/admin/team/x', {}, 'Bearer finance-test')).json()).code, 'QA_ADMIN_WRITE_FENCED');
+        const closed = http.createServer(createQaEntry({
+            gateway, isQaAuthor: async () => false, disputeWindow: false,
+            disputeMilestoneOf: async () => DISPUTE_C_MILESTONE,
+            financeAdminOf: async () => true,
+            settlementPlanOf: async () => PLAN_C
+        }));
+        await new Promise((r) => closed.listen(0, '127.0.0.1', r));
+        const shut = await fetch('http://127.0.0.1:' + closed.address().port + '/v1/admin/ops/disputes/' + disputeC + '/settlement', {
+            method: 'POST', headers: { 'content-type': 'application/json', authorization: 'Bearer finance-test' },
+            body: JSON.stringify({ confirm: true, pct: 70 })
+        });
+        assert.equal((await shut.json()).code, 'QA_ADMIN_WRITE_FENCED');
+        closed.close();
+        const ok = await post('/v1/admin/ops/disputes/' + disputeC + '/settlement', { confirm: true, pct: 70 }, 'Bearer finance-test');
+        assert.equal(ok.status, 200);
+        assert.match(forwarded[0], /"pct":70/);
+        const execute = await post('/v1/admin/ops/disputes/' + disputeC + '/settlement/execute', { confirm: true }, 'Bearer finance-test');
+        assert.equal(execute.status, 200);
+        assert.equal(forwarded.length, 2);
+    } finally { server.close(); }
+});
+
+test('la variable du jalon B n’ouvre pas la fenêtre C', async () => {
+    const previousB = process.env.LYANN_QA_DISPUTE_B_WINDOW;
+    const previousC = process.env.LYANN_QA_DISPUTE_C_WINDOW;
+    process.env.LYANN_QA_DISPUTE_B_WINDOW = '1';
+    delete process.env.LYANN_QA_DISPUTE_C_WINDOW;
+    const server = http.createServer(createQaEntry({
+        gateway: async (_req, res) => { res.statusCode = 200; res.end('{"success":true}'); },
+        isQaAuthor: async () => false
+    }));
+    await new Promise((r) => server.listen(0, '127.0.0.1', r));
+    try {
+        const res = await fetch('http://127.0.0.1:' + server.address().port + '/v1/admin/ops/disputes/33333333-3333-4333-8333-333333333333/settlement', {
+            method: 'POST', headers: { 'content-type': 'application/json', authorization: 'Bearer finance-test' },
+            body: JSON.stringify({ confirm: true, pct: 70 })
+        });
+        assert.equal((await res.json()).code, 'QA_ADMIN_WRITE_FENCED');
+    } finally {
+        server.close();
+        if (previousB === undefined) delete process.env.LYANN_QA_DISPUTE_B_WINDOW;
+        else process.env.LYANN_QA_DISPUTE_B_WINDOW = previousB;
+        if (previousC === undefined) delete process.env.LYANN_QA_DISPUTE_C_WINDOW;
+        else process.env.LYANN_QA_DISPUTE_C_WINDOW = previousC;
+    }
 });
 
 test('annonces QA : identifiant exact + auteur QA + postérieure au compte, jamais le préfixe du titre', () => {
