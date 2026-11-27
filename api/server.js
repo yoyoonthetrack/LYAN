@@ -2127,15 +2127,40 @@ app.post('/v1/admin/maison/profiles/:id/quotes/:quoteId/withdraw', (req, res) =>
 
 // 5.0 GET CURRENT ADMIN USER SESSION (/v1/admin/me)
 app.get('/v1/admin/me', async (req, res) => {
-    const authResult = await verifyAdminPermission(req);
-    if (!authResult.authorized) {
-        return res.status(authResult.status).json({ success: false, error: authResult.error });
+    const authHeader = req.headers.authorization || req.headers.Authorization;
+    if (!authHeader || !authHeader.startsWith('Bearer ')) {
+        return res.status(401).json({ success: false, error: "Authentification administrative requise." });
+    }
+    const token = authHeader.split(' ')[1];
+    const { data: authData, error: authErr } = await supabaseAdmin.auth.getUser(token);
+    if (authErr || !authData?.user) {
+        return res.status(401).json({ success: false, error: "Jeton d'authentification invalide ou expiré." });
+    }
+    const { data: member } = await supabaseAdmin
+        .from('admin_members')
+        .select('role_id, status, admin_roles!role_id(code)')
+        .eq('user_id', authData.user.id)
+        .eq('status', 'ACTIVE')
+        .maybeSingle();
+    const role = member && member.admin_roles && member.admin_roles.code;
+    if (!member || !role) {
+        return res.status(403).json({ success: false, error: "Droits insuffisants (Deny by Default). Compte non enregistré comme Administrateur LYANN dans admin_members." });
+    }
+    const isOwner = ['SUPER_ADMIN', 'OWNER'].includes(role);
+    let permissions = ['*'];
+    if (!isOwner) {
+        const { data: links } = await supabaseAdmin
+            .from('admin_role_permissions')
+            .select('admin_permissions(code)')
+            .eq('role_id', member.role_id);
+        permissions = (links || []).map((row) => row.admin_permissions && row.admin_permissions.code).filter(Boolean);
     }
     return res.json({
         success: true,
-        user_id: authResult.userId,
-        role: authResult.role,
-        is_owner: ['SUPER_ADMIN', 'OWNER'].includes(authResult.role)
+        user_id: authData.user.id,
+        role,
+        is_owner: isOwner,
+        permissions
     });
 });
 
@@ -2244,11 +2269,17 @@ function adminFormatPayment(row, profiles) {
 }
 
 app.get('/v1/admin/ops', async (req, res) => {
-    const authResult = await verifyAdminPermission(req);
+    const resource = String(req.query.resource || '').trim();
+    const financeRead = ['payments', 'payouts', 'invoices'].includes(resource);
+    const disputeRead = resource === 'disputes';
+    let authResult = await verifyAdminPermission(req);
+    if (!authResult.authorized && financeRead) authResult = await verifyAdminPermission(req, 'finance.read');
+    if (!authResult.authorized && financeRead) authResult = await verifyAdminPermission(req, 'finance.refund');
+    if (!authResult.authorized && disputeRead) authResult = await verifyAdminPermission(req, 'disputes.read');
+    if (!authResult.authorized && disputeRead) authResult = await verifyAdminPermission(req, 'disputes.manage');
     if (!authResult.authorized) {
         return res.status(authResult.status).json({ success: false, error: authResult.error });
     }
-    const resource = String(req.query.resource || '').trim();
     const limit = Math.min(Number(req.query.limit) || 150, 300);
     try {
         if (resource === 'users' || resource === 'lyanneurs') {

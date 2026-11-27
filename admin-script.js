@@ -3,6 +3,12 @@
    ========================================================================== */
 
 let authCheckInProgress = false;
+let authCheckQueued = null;
+
+function adminPermissionsFromMe(meData) {
+    if (meData && (meData.is_owner || meData.role === 'OWNER' || meData.role === 'SUPER_ADMIN')) return ['*'];
+    return Array.isArray(meData && meData.permissions) ? meData.permissions.filter((code) => typeof code === 'string') : [];
+}
 window.AUTH_STATE = "LOADING";
 window.currentAdminUser = null;
 window.adminDataLoaded = false;
@@ -360,7 +366,8 @@ window.forceAdminLogout = async function() {
 
 window.runAdminAuthCheck = async function(reason = 'BOOT') {
     if (authCheckInProgress) {
-        console.log(`[AUTH ENGINE] Verification deja en cours (${reason}), ignoree.`);
+        authCheckQueued = reason;
+        console.log(`[AUTH ENGINE] Verification deja en cours, reprise demandee (${reason}).`);
         return;
     }
     authCheckInProgress = true;
@@ -463,7 +470,7 @@ window.runAdminAuthCheck = async function(reason = 'BOOT') {
                     role: meData.role,
                     isOwner: meData.is_owner,
                     token: token,
-                    permissions: ['*']
+                    permissions: adminPermissionsFromMe(meData)
                 };
                 window.currentAdminUser = adminProfile;
                 updateAdminHeaderProfile(adminProfile);
@@ -498,7 +505,7 @@ window.runAdminAuthCheck = async function(reason = 'BOOT') {
                             role: meDataRetry.role,
                             isOwner: meDataRetry.is_owner,
                             token: newToken,
-                            permissions: ['*']
+                            permissions: adminPermissionsFromMe(meDataRetry)
                         };
                         window.currentAdminUser = adminProfile;
                         updateAdminHeaderProfile(adminProfile);
@@ -535,6 +542,9 @@ window.runAdminAuthCheck = async function(reason = 'BOOT') {
         setViewState('ERROR', "Erreur inattendue lors de la vérification de session.");
     } finally {
         authCheckInProgress = false;
+        const queued = authCheckQueued;
+        authCheckQueued = null;
+        if (queued) void window.runAdminAuthCheck(queued);
     }
 };
 
@@ -655,9 +665,7 @@ document.addEventListener('DOMContentLoaded', async () => {
             }
 
             if (event === 'SIGNED_IN') {
-                if (window.AUTH_STATE === 'AUTHORIZED' || authCheckInProgress) {
-                    return;
-                }
+                if (window.AUTH_STATE === 'AUTHORIZED') return;
                 window.runAdminAuthCheck('SIGNED_IN_EVENT');
             }
         });
@@ -880,17 +888,44 @@ document.addEventListener('DOMContentLoaded', async () => {
         'sec-health': { title: 'Santé système', crumb: 'Administration' }
     };
 
-    function adminCanSeeFinance() {
+    function adminIsOwner() {
         const user = window.currentAdminUser || {};
-        if (user.isOwner || user.role === 'OWNER' || user.role === 'SUPER_ADMIN') return true;
-        const perms = user.permissions || [];
-        return perms.includes('*') || perms.some((p) => String(p).startsWith('finance'));
+        return !!(user.isOwner || user.role === 'OWNER' || user.role === 'SUPER_ADMIN' || (user.permissions || []).includes('*'));
+    }
+
+    function adminHas(code) {
+        if (adminIsOwner()) return true;
+        return (window.currentAdminUser && window.currentAdminUser.permissions || []).includes(code);
+    }
+
+    const ADMIN_SECTION_ANY = {
+        'sec-finances': ['finance.read', 'finance.refund', 'finance.payout'],
+        'sec-payouts': ['finance.read', 'finance.payout'],
+        'sec-invoices': ['finance.read', 'finance.refund'],
+        'sec-subscriptions': ['finance.read'],
+        'sec-protection': ['finance.read'],
+        'sec-disputes': ['disputes.read', 'disputes.manage'],
+        'sec-cancellations': ['disputes.manage', 'finance.refund'],
+        'sec-audit-logs': ['audit.read']
+    };
+
+    function adminCanSeeSection(sectionId) {
+        if (adminIsOwner()) return true;
+        const any = ADMIN_SECTION_ANY[sectionId];
+        return Array.isArray(any) && any.some((code) => adminHas(code));
+    }
+
+    function adminCanSeeFinance() {
+        return adminCanSeeSection('sec-finances');
     }
 
     function applyAdminRbacVisibility() {
+        document.querySelectorAll('.admin-nav-item[data-section]').forEach((el) => {
+            el.hidden = !adminCanSeeSection(el.getAttribute('data-section'));
+        });
         const showFinance = adminCanSeeFinance();
         document.querySelectorAll('[data-rbac="finance"]').forEach((el) => {
-            el.hidden = !showFinance;
+            if (!el.classList.contains('admin-nav-item')) el.hidden = !showFinance;
         });
     }
 
@@ -939,7 +974,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         item.addEventListener('click', (e) => {
             e.preventDefault();
             const targetSectionId = item.getAttribute('data-section');
-            if (!targetSectionId) return;
+            if (!targetSectionId || item.hidden || !adminCanSeeSection(targetSectionId)) return;
 
             // Fermeture du drawer sur mobile
             const sidebar = document.querySelector('.admin-sidebar');
@@ -5755,8 +5790,12 @@ document.addEventListener('DOMContentLoaded', async () => {
         if (!window.adminAuxLoaded) {
             window.adminAuxLoaded = true;
             if (typeof window.loadAdminSection === 'function') {
-                window.loadAdminSection('sec-users');
+                const first = adminCanSeeSection('sec-users')
+                    ? 'sec-users'
+                    : (adminCanSeeSection('sec-disputes') ? 'sec-disputes' : (adminCanSeeSection('sec-finances') ? 'sec-finances' : null));
+                if (first) window.loadAdminSection(first);
             }
+            if (typeof applyAdminRbacVisibility === 'function') applyAdminRbacVisibility();
             window.loadMikaControlRoom();
             recordAdminAuditLog('ADMIN_SESSION_START', 'Système Admin', 'Session', window.currentAdminUser ? window.currentAdminUser.username : 'Admin', 'Connexion Administrateur Habilité');
             // Journal central : écrit par le serveur (une ligne par fenêtre de 10 minutes), jamais dans audit_logs depuis le navigateur.

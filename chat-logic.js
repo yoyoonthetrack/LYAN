@@ -3675,26 +3675,43 @@ async function handleChatAction(actionId, missionOrExtra = null, extraDataInput 
     }
 
     else if (actionId === 'REPORT_PROBLEM') {
-        const reason = await window.lyannPrompt("Quel est le problème ?");
-        if (!reason) return;
-        const milestoneId = await resolveChatMilestoneId(
-            extraData.milestoneId || (mission && mission.milestoneId),
-            null,
-            milestoneScope
-        );
-        if (!milestoneId || !window.LYANN_API_CLIENT || typeof window.LYANN_API_CLIENT.raiseMilestoneDispute !== 'function') {
-            return refuseUnlinkedMission('Signalement');
-        }
+        const preferred = extraData.milestoneId || (mission && mission.milestoneId) || 'report';
+        if (dealMutationGuard && dealMutationGuard.isBusy('report', preferred)) return;
         try {
-            await window.LYANN_API_CLIENT.raiseMilestoneDispute(milestoneId, reason);
+            await runDealMutation('report', preferred, {
+                execute: async (handle) => {
+                    const reason = await window.lyannPrompt("Quel est le problème ?");
+                    if (!reason) {
+                        const abort = new Error('__deal_mutation_cancelled__');
+                        abort.dealMutationCancelled = true;
+                        throw abort;
+                    }
+                    const milestoneId = await resolveChatMilestoneId(
+                        extraData.milestoneId || (mission && mission.milestoneId),
+                        null,
+                        milestoneScope
+                    );
+                    if (!milestoneId || !window.LYANN_API_CLIENT || typeof window.LYANN_API_CLIENT.raiseMilestoneDispute !== 'function') {
+                        throw new Error('Signalement indisponible pour le moment. Rouvrez la conversation, puis réessayez.');
+                    }
+                    if (dealMutationGuard && !dealMutationGuard.shouldApply(handle)) {
+                        const stale = new Error('__deal_mutation_stale__');
+                        stale.dealMutationStale = true;
+                        throw stale;
+                    }
+                    return window.LYANN_API_CLIENT.raiseMilestoneDispute(milestoneId, reason);
+                },
+                apply: async () => {
+                    if (typeof window.showToast === 'function') {
+                        window.showToast('Signalement enregistré. Les fonds restent gelés le temps de la médiation.', 'success');
+                    }
+                    refreshOpenBusinessCards();
+                }
+            });
         } catch (err) {
+            if (err && (err.dealMutationCancelled || err.dealMutationStale || err.message === '__deal_mutation_cancelled__' || err.message === '__deal_mutation_stale__')) return;
             notifyActionUnavailable(err);
-            return;
         }
-        if (typeof window.showToast === 'function') {
-            window.showToast('Signalement enregistré. Les fonds restent gelés le temps de la médiation.', 'success');
-        }
-        refreshOpenBusinessCards();
         return;
     }
 
@@ -4781,7 +4798,8 @@ function pendingActionCopy(row, userId) {
             title,
             status: (dossier && dossier.statusLabel) || 'En discussion',
             context: 'Vous pouvez proposer un devis pour cette mission.',
-            label: 'Proposer un devis'
+            label: 'Proposer un devis',
+            dealAction: 'propose'
         };
     }
     const payment = window.LYANN_QUOTE_PAYMENT;
@@ -5062,6 +5080,10 @@ function paintPendingActionBanner() {
                 if (window.LYANN_MISSION_SURFACES && typeof window.LYANN_MISSION_SURFACES.openPicker === 'function') {
                     window.LYANN_MISSION_SURFACES.openPicker();
                 }
+                return;
+            }
+            if (copy.dealAction === 'propose') {
+                void beginAnytimeQuote();
                 return;
             }
             if (copy.dealAction === 'view' || copy.dealAction === 'done' || copy.dealAction === 'release' || copy.dealAction === 'pay' || copy.dealAction === 'accept' || copy.dealAction === 'decline') {
