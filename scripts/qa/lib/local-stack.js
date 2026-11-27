@@ -129,6 +129,8 @@ async function startLocalStack(options = {}) {
     must(applyFile(path.join(ROOT, '109_payment_secured_notice_skip.sql')), 'migration 109 (locale)');
     // 110 : versionnement tarifaire, appliqué ICI seulement (base jetable). Inerte tant que la version active reste v1_3_3.
     must(applyFile(path.join(ROOT, '110_fee_policy_versioning.sql')), 'migration 110 (locale)');
+    // 111 : bucket privé dispute-evidence, appliqué ICI seulement. Jamais sur l'hébergé sans autorisation.
+    must(applyFile(path.join(ROOT, '111_dispute_evidence_bucket.sql')), 'migration 111 (locale)');
 
     const query = (sql, vars = {}, as) => {
         const args = ['-d', 'lyn'];

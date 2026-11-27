@@ -5,6 +5,7 @@
 
 const path = require('path');
 const fs = require('fs');
+const crypto = require('crypto');
 const express = require('express');
 const cors = require('cors');
 if (typeof global.WebSocket === 'undefined') {
@@ -356,7 +357,8 @@ app.use((req, res, next) => {
         const maisonMedia = url.includes('/v1/admin/maison/');
         const reqPath = String(req.originalUrl || req.url || req.path || '').split('?')[0];
         const highlightImage = reqPath === '/v1/admin/editorial/highlights/image';
-        express.json({ limit: reqPath === '/v1/business/documents' ? '3mb' : maisonMedia ? '16mb' : highlightImage ? '2mb' : '1mb' })(req, res, next);
+        const disputeEvidence = /^\/v1\/disputes\/[^/]+\/evidence$/.test(reqPath);
+        express.json({ limit: disputeEvidence ? '12mb' : reqPath === '/v1/business/documents' ? '3mb' : maisonMedia ? '16mb' : highlightImage ? '2mb' : '1mb' })(req, res, next);
     }
 });
 
@@ -2216,6 +2218,15 @@ function adminCentsToEuro(cents) {
     return Number(cents || 0) / 100;
 }
 
+function adminSettledProviderNet(row) {
+    const net = Number(row.provider_net_cents);
+    if (!Number.isFinite(net)) return adminCentsToEuro(row.provider_net_cents);
+    if (row.provider_net_reversed_cents == null || row.provider_net_reversed_cents === '') return net / 100;
+    const reversed = Number(row.provider_net_reversed_cents);
+    if (!Number.isInteger(reversed) || reversed < 0 || reversed > net) return net / 100;
+    return (net - reversed) / 100;
+}
+
 async function adminMapProfiles(ids) {
     const unique = [...new Set((ids || []).filter(Boolean))];
     if (!unique.length) return {};
@@ -2259,7 +2270,8 @@ function adminFormatPayment(row, profiles) {
         customer_total: adminCentsToEuro(row.customer_total_cents),
         lyann_revenue: adminCentsToEuro(row.lyann_revenue_cents),
         customer_fee: adminCentsToEuro(row.customer_fee_cents),
-        provider_net: adminCentsToEuro(row.provider_net_cents),
+        provider_net: adminSettledProviderNet(row),
+        amount_refunded: row.amount_refunded_cents == null || row.amount_refunded_cents === '' ? null : adminCentsToEuro(row.amount_refunded_cents),
         payment_status: row.payment_status || row.status || null,
         transfer_status: row.transfer_status || null,
         stripe_payment_intent_id: row.stripe_payment_intent_id || null,
@@ -2387,7 +2399,7 @@ app.get('/v1/admin/ops', async (req, res) => {
             }
             const rows = await adminSafeSelect(
                 'payments',
-                'id, mission_id, requester_id, provider_id, customer_total_cents, customer_fee_cents, lyann_revenue_cents, provider_net_cents, payment_status, transfer_status, stripe_payment_intent_id, stripe_transfer_id, created_at',
+                'id, mission_id, requester_id, provider_id, customer_total_cents, customer_fee_cents, lyann_revenue_cents, provider_net_cents, provider_fee_cents, provider_fee_reversed_cents, provider_net_reversed_cents, amount_refunded_cents, payment_status, transfer_status, stripe_payment_intent_id, stripe_transfer_id, created_at',
                 (q) => q.order('created_at', { ascending: false }).limit(limit)
             );
             const profiles = await adminMapProfiles(rows.flatMap((row) => [row.requester_id, row.provider_id]));
@@ -6082,6 +6094,133 @@ app.post('/v1/milestones/claim-transfer', async (req, res) => {
  * Payload: { "milestone_id": "uuid", "reason": "..." }
  * Authorization: Requester/Client ONLY
  */
+const DISPUTE_EVIDENCE_TTL_SECONDS = 120;
+const DISPUTE_EVIDENCE_MAX_BYTES = 8 * 1024 * 1024;
+const DISPUTE_EVIDENCE_MAX_FILES = 4;
+const DISPUTE_EVIDENCE_TYPES = {
+    'image/jpeg': 'jpg',
+    'image/png': 'png',
+    'image/webp': 'webp',
+    'application/pdf': 'pdf'
+};
+let disputeEvidenceKey = process.env.DISPUTE_EVIDENCE_SIGNING_KEY || '';
+
+function disputeEvidenceSecret() {
+    if (!disputeEvidenceKey) disputeEvidenceKey = crypto.randomBytes(32).toString('hex');
+    return disputeEvidenceKey;
+}
+
+function disputeEvidenceMac(disputeId, evidenceId, exp) {
+    return crypto.createHmac('sha256', disputeEvidenceSecret()).update(`${disputeId}.${evidenceId}.${exp}`).digest('base64url');
+}
+
+function disputeEvidenceSignatureOk(disputeId, evidenceId, exp, sig) {
+    const now = Math.floor(Date.now() / 1000);
+    const expiry = Number(exp);
+    if (!Number.isInteger(expiry) || expiry < now || expiry > now + DISPUTE_EVIDENCE_TTL_SECONDS) return false;
+    const expected = disputeEvidenceMac(disputeId, evidenceId, expiry);
+    const given = Buffer.from(String(sig || ''));
+    const wanted = Buffer.from(expected);
+    if (given.length !== wanted.length) return false;
+    return crypto.timingSafeEqual(given, wanted);
+}
+
+async function disputeEvidenceCaller(req, disputeId) {
+    const user = await requireBearerUser(req);
+    if (!user) return { status: 401, error: 'Authentification requise.' };
+    const { data: dispute, error } = await supabaseAdmin
+        .from('disputes')
+        .select('id, requester_id, provider_id')
+        .eq('id', disputeId)
+        .maybeSingle();
+    if (error || !dispute) return { status: 404, error: 'Litige introuvable.' };
+    const party = user.id === dispute.requester_id || user.id === dispute.provider_id;
+    if (party) return { user, dispute, party: true, admin: false };
+    const read = await supabaseAdmin.rpc('has_admin_permission', { p_user_id: user.id, p_permission_code: 'disputes.read' });
+    const manage = await supabaseAdmin.rpc('has_admin_permission', { p_user_id: user.id, p_permission_code: 'disputes.manage' });
+    if (read.data === true || manage.data === true) return { user, dispute, party: false, admin: true };
+    return { status: 403, error: 'Accès refusé.', code: 'DISPUTE_EVIDENCE_FORBIDDEN' };
+}
+
+app.post('/v1/disputes/:disputeId/evidence', async (req, res) => {
+    try {
+        const disputeId = String(req.params.disputeId || '');
+        const access = await disputeEvidenceCaller(req, disputeId);
+        if (access.status) return res.status(access.status).json({ success: false, code: access.code || 'DISPUTE_EVIDENCE_FORBIDDEN', error: access.error });
+        if (!access.party) return res.status(403).json({ success: false, code: 'DISPUTE_EVIDENCE_FORBIDDEN', error: 'Seule une partie du litige peut ajouter un justificatif.' });
+        const fileType = String((req.body && req.body.file_type) || '');
+        const ext = DISPUTE_EVIDENCE_TYPES[fileType];
+        const size = Number(req.body && req.body.file_size_bytes);
+        if (!ext) return res.status(400).json({ success: false, code: 'DISPUTE_EVIDENCE_TYPE', error: 'Format accepté : JPEG, PNG, WebP ou PDF.' });
+        if (!Number.isInteger(size) || size <= 0 || size > DISPUTE_EVIDENCE_MAX_BYTES) {
+            return res.status(400).json({ success: false, code: 'DISPUTE_EVIDENCE_SIZE', error: 'Ce fichier dépasse 8 Mo.' });
+        }
+        const raw = String((req.body && req.body.content_base64) || '').replace(/^data:[^,]*,/, '');
+        const bytes = Buffer.from(raw, 'base64');
+        if (!bytes.length || bytes.length !== size) {
+            return res.status(400).json({ success: false, code: 'DISPUTE_EVIDENCE_SIZE', error: 'Le fichier reçu ne correspond pas à la taille annoncée.' });
+        }
+        const { count, error: countError } = await supabaseAdmin
+            .from('dispute_evidence')
+            .select('id', { count: 'exact', head: true })
+            .eq('dispute_id', disputeId);
+        if (countError) return res.status(500).json({ success: false, error: 'Les justificatifs n’ont pas pu être vérifiés.' });
+        if ((count || 0) >= DISPUTE_EVIDENCE_MAX_FILES) {
+            return res.status(409).json({ success: false, code: 'DISPUTE_EVIDENCE_LIMIT', error: 'Quatre justificatifs maximum pour ce litige.' });
+        }
+        const fileId = crypto.randomUUID();
+        const objectPath = `${disputeId}/${access.user.id}/${fileId}.${ext}`;
+        const recorded = await supabaseAdmin.rpc('lyann_record_dispute_evidence', {
+            p_actor: access.user.id,
+            p_dispute_id: disputeId,
+            p_path: objectPath,
+            p_file_type: fileType,
+            p_file_size: size,
+            p_content_base64: raw
+        });
+        if (recorded.error || !recorded.data) {
+            const message = recorded.error && recorded.error.message ? recorded.error.message : '';
+            if (message.includes('DISPUTE_EVIDENCE_LIMIT')) return res.status(409).json({ success: false, code: 'DISPUTE_EVIDENCE_LIMIT', error: 'Quatre justificatifs maximum pour ce litige.' });
+            if (message.includes('DISPUTE_EVIDENCE_FORBIDDEN')) return res.status(403).json({ success: false, code: 'DISPUTE_EVIDENCE_FORBIDDEN', error: 'Accès refusé.' });
+            if (message.includes('lyann_record_dispute_evidence')) return res.status(503).json({ success: false, code: 'DISPUTE_EVIDENCE_UNAVAILABLE', error: 'Le stockage privé des justificatifs n’est pas encore ouvert.' });
+            return res.status(400).json({ success: false, code: 'DISPUTE_EVIDENCE_REJECTED', error: 'Le justificatif n’a pas pu être enregistré.' });
+        }
+        const evidenceId = recorded.data;
+        const exp = Math.floor(Date.now() / 1000) + DISPUTE_EVIDENCE_TTL_SECONDS;
+        const sig = disputeEvidenceMac(disputeId, evidenceId, exp);
+        return res.status(201).json({
+            success: true,
+            id: evidenceId,
+            expires_in: DISPUTE_EVIDENCE_TTL_SECONDS,
+            url: `/v1/disputes/${disputeId}/evidence/${evidenceId}/file?exp=${exp}&sig=${encodeURIComponent(sig)}`
+        });
+    } catch (error) {
+        console.error('dispute evidence:', error.message || error);
+        return res.status(500).json({ success: false, error: 'Le justificatif n’a pas pu être enregistré.' });
+    }
+});
+
+app.get('/v1/disputes/:disputeId/evidence/:evidenceId/file', async (req, res) => {
+    const disputeId = String(req.params.disputeId || '');
+    const evidenceId = String(req.params.evidenceId || '');
+    if (!disputeEvidenceSignatureOk(disputeId, evidenceId, req.query.exp, req.query.sig)) {
+        return res.status(403).json({ success: false, code: 'DISPUTE_EVIDENCE_FORBIDDEN', error: 'Lien expiré ou invalide.' });
+    }
+    const read = await supabaseAdmin.rpc('lyann_read_dispute_evidence', {
+        p_dispute_id: disputeId,
+        p_evidence_id: evidenceId
+    });
+    const row = Array.isArray(read.data) ? read.data[0] : read.data;
+    if (read.error || !row || !row.content_base64) {
+        return res.status(404).json({ success: false, code: 'DISPUTE_EVIDENCE_ABSENT', error: 'Justificatif introuvable.' });
+    }
+    const bytes = Buffer.from(String(row.content_base64), 'base64');
+    res.setHeader('Content-Type', row.file_type || 'application/octet-stream');
+    res.setHeader('Cache-Control', 'private, max-age=0, no-store');
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    return res.status(200).send(bytes);
+});
+
 app.post('/v1/milestones/raise-dispute', async (req, res) => {
     try {
         const authHeader = req.headers.authorization;

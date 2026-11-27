@@ -5118,7 +5118,7 @@ document.addEventListener('DOMContentLoaded', async () => {
                 const rows = data.rows || [];
                 tbody.innerHTML = rows.length ? rows.map((row) => `<tr>
                     <td style="font-family:var(--admin-font-mono);">${adminEscape(row.id)}</td>
-                    <td>${adminMoney(row.customer_total)}</td>
+                    <td>${adminMoney(row.customer_total)}${Number(row.amount_refunded) > 0 ? '<br><span>remboursé ' + adminMoney(row.amount_refunded) + '</span>' : ''}</td>
                     <td>${adminMoney(row.lyann_revenue)}</td>
                     <td>${adminMoney(row.customer_fee)}</td>
                     <td>${adminMoney(row.provider_net)}</td>

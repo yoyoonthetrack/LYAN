@@ -248,6 +248,16 @@
     // The technical status stays COMPLETED; only the wording differs.
     function closureCopy(quote, role) {
         const all = (quote && quote.milestones) || [];
+        const partialPay = paymentsOf(quote).some((payment) => String(payment && payment.payment_status || '').toUpperCase() === 'PARTIALLY_REFUNDED');
+        if (partialPay) {
+            return {
+                partial: true,
+                status: role === 'provider' ? 'Règlement partiel terminé' : 'Mission clôturée partiellement',
+                context: role === 'provider'
+                    ? 'Le versement partiel est terminé. Le montant affiché est celui qui a été transféré.'
+                    : 'Une partie du paiement a été remboursée. Le reste de la mission est clos.'
+            };
+        }
         const cancelled = all.filter((m) => m && String(m.status || '').toUpperCase() === 'CANCELLED');
         const released = all.filter((m) => m && milestoneFundsReleased(quote, m));
         if (cancelled.length && released.length) {

@@ -7603,7 +7603,13 @@ safeDomReady(() => {
             return;
         }
         const columns = 'id, created_at, requester_id, provider_id, payment_status, transfer_status, stripe_transfer_id, service_amount_cents, customer_fee_cents, customer_total_cents, provider_fee_cents, provider_net_cents';
-        const { data, error } = await client.from('payments').select(columns).or('requester_id.eq.' + userId + ',provider_id.eq.' + userId).order('created_at', { ascending: false });
+        const ledgerColumns = columns + ', amount_refunded_cents, customer_fee_refunded_cents, service_refunded_cents, provider_fee_reversed_cents, provider_net_reversed_cents';
+        let result = await client.from('payments').select(ledgerColumns).or('requester_id.eq.' + userId + ',provider_id.eq.' + userId).order('created_at', { ascending: false });
+        if (result.error) {
+            result = await client.from('payments').select(columns).or('requester_id.eq.' + userId + ',provider_id.eq.' + userId).order('created_at', { ascending: false });
+        }
+        const data = result.data;
+        const error = result.error;
         if (error) {
             hosts.forEach((host) => { host.textContent = 'Vos mouvements n’ont pas pu être chargés.'; });
             return;
@@ -7613,6 +7619,7 @@ safeDomReady(() => {
     };
 
     function financeLineDetail(line) {
+        if (line.detail) return line.detail;
         if (line.kind === 'expense') {
             const parts = [];
             if (line.serviceCents != null) parts.push('prestation ' + eurosFromCents(line.serviceCents));
@@ -7630,7 +7637,12 @@ safeDomReady(() => {
         const shown = lines.filter((line) => filter === 'all' || (filter === 'gains' ? line.kind === 'gain' : line.kind === 'expense'));
         const gainWaiting = lines.filter((line) => line.kind === 'gain' && line.cents != null && /À recevoir/.test(line.label)).reduce((sum, line) => sum + line.cents, 0);
         const spent = lines.filter((line) => line.kind === 'expense' && line.cents != null && line.label === 'Paiement sécurisé').reduce((sum, line) => sum + line.cents, 0);
-        const refunded = lines.filter((line) => line.label === 'Remboursé' && line.cents != null).reduce((sum, line) => sum + line.cents, 0);
+        const refunded = lines.reduce((sum, line) => {
+            if (line.kind === 'gain') return sum;
+            if (line.refundedCents != null) return sum + line.refundedCents;
+            if (line.label === 'Remboursé' && line.cents != null) return sum + line.cents;
+            return sum;
+        }, 0);
         const filters = [
             ['all', 'Tout'],
             ['gains', 'Gains'],
@@ -7638,7 +7650,8 @@ safeDomReady(() => {
         ].map(([id, label]) => '<button type="button" data-finance-filter="' + id + '" class="btn ' + (filter === id ? 'btn-primary' : 'btn-outline') + '" style="min-height:36px;">' + label + '</button>').join('');
         const rows = shown.length
             ? shown.map((line) => {
-                const title = line.label === 'Remboursé' ? 'Remboursé' : (line.kind === 'gain' ? 'Gain' : 'Dépense');
+                const titled = line.label === 'Remboursé' || line.label === 'Mission clôturée partiellement' || line.label === 'Règlement partiel terminé';
+                const title = titled ? line.label : (line.kind === 'gain' ? 'Gain' : 'Dépense');
                 return '<article style="padding:12px 0;border-top:1px solid #E2E8F0;"><strong>' + title + '</strong> · ' + eurosFromCents(line.cents) + '<p style="margin:4px 0 0;color:#64748B;font-size:0.85rem;">' + financeLineDetail(line) + '</p><p style="margin:2px 0 0;color:#64748B;font-size:0.85rem;">' + line.label + '</p></article>';
             }).join('')
             : '<p style="color:#64748B;">' + (lines.length ? (filter === 'gains' ? 'Pas encore de gain.' : 'Pas encore de dépense.') : 'Pas encore de mouvement. Une mission payée ou réalisée apparaîtra ici, sans mélange des gains et des dépenses.') + '</p>';

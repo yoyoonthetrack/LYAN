@@ -4291,6 +4291,42 @@ function hydrateQuoteForDossier(quote, dossier) {
     return next;
 }
 
+function mountDisputeEvidence(host, quote) {
+    var ui = window.LYANN_DISPUTE_EVIDENCE;
+    var client = window.LYANN_API_CLIENT;
+    if (!ui || !client || !client.supabase || !quote || typeof ui.mount !== 'function') return;
+    var ids = (quote.milestones || []).map(function (milestone) { return milestone && milestone.id; }).filter(Boolean);
+    if (!ids.length) return;
+    client.supabase.from('disputes').select('id,milestone_id,status').in('milestone_id', ids).then(function (result) {
+        var row = result && result.data && result.data[0];
+        if (!row || !host.isConnected) return;
+        return client.supabase.from('dispute_evidence').select('id').eq('dispute_id', row.id).then(function (files) {
+            if (!host.isConnected) return;
+            var slot = document.createElement('div');
+            slot.setAttribute('data-dispute-evidence', '1');
+            slot.style.marginTop = '12px';
+            host.appendChild(slot);
+            ui.mount(slot, {
+                disputeId: row.id,
+                existingCount: files && files.data ? files.data.length : 0,
+                send: function (body) {
+                    return client.authorizedBackendJson('/v1/disputes/' + row.id + '/evidence', {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify(body)
+                    }, { retryAuth: true, retryTransport: false }).then(function (outcome) {
+                        if (!outcome || outcome.error || (outcome.status && outcome.status >= 400)) {
+                            var message = outcome && outcome.error && outcome.error.message;
+                            return { error: { message: message || 'Le justificatif n’a pas pu être envoyé.' } };
+                        }
+                        return { data: outcome.data || outcome };
+                    });
+                }
+            });
+        });
+    }).catch(function () {});
+}
+
 function paintDossierActions(host, dossier, quotes) {
     if (!host || !dossier) return;
     host.replaceChildren();
@@ -4445,6 +4481,7 @@ function paintDossierActions(host, dossier, quotes) {
         wrap.appendChild(wait);
     }
     host.appendChild(wrap);
+    mountDisputeEvidence(host, quote);
     if (view && Array.isArray(view.details) && view.details.length) {
         const jalons = document.createElement('div');
         jalons.className = 'chat-dossier-jalons';

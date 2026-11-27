@@ -17,6 +17,9 @@
         if (pay.payment_status === 'REFUNDED') {
             return { code: 'REFUNDED', title: 'Remboursé', autoRefund: false, path: 'DONE', funds: 'rendus au client' };
         }
+        if (pay.payment_status === 'PARTIALLY_REFUNDED') {
+            return { code: 'PARTIAL_SETTLEMENT', title: 'Mission clôturée partiellement', autoRefund: false, path: 'DONE', funds: 'règlement partiel enregistré' };
+        }
         if (ms.status === 'DISPUTED' || pay.payment_status === 'DISPUTED') {
             return { code: 'DISPUTED', title: 'Litige — fonds bloqués', autoRefund: false, path: 'DISPUTE', funds: 'gelés' };
         }
@@ -66,6 +69,7 @@
             DISPUTED: 'Les fonds restent bloqués jusqu’à résolution.',
             POST_TRANSFER: 'Un Transfer Stripe existe. Cela ne confirme pas un virement bancaire reçu.',
             REFUNDED: 'Le client a déjà été remboursé.',
+            PARTIAL_SETTLEMENT: 'Le règlement partiel est terminé. Les montants affichés sont ceux du grand livre, pas un pourcentage recalculé.',
             VALIDATED: 'Le client a validé la partie : le versement n’est plus une annulation simple.',
             MISSION_CANCELLED: 'Arbitrage LYANN requis.',
             ABSENT: 'Aucun dossier paiement pour cette mission.',
@@ -83,6 +87,7 @@
             VALIDATED: 'Fonds en attente du transfert',
             POST_TRANSFER: 'Transfer Stripe créé — versement bancaire non confirmé',
             REFUNDED: 'Remboursement confirmé',
+            PARTIAL_SETTLEMENT: 'Règlement partiel terminé',
             DISPUTED: 'Litige ouvert — fonds bloqués',
             MISSION_CANCELLED: 'Fonds en attente',
             ABSENT: 'Aucun paiement',
@@ -301,17 +306,26 @@
             const customerTotal = finiteCents(pay.customer_total_cents);
             const providerFee = finiteCents(pay.provider_fee_cents);
             const providerNet = finiteCents(pay.provider_net_cents);
-            const amount = kind === 'gain' ? (providerNet != null ? providerNet : service) : customerTotal;
+            const facts = settledFacts(pay);
+            const settled = settlementView(facts, kind, ledgerStatus(pay, kind), {
+                service: service,
+                customerTotal: customerTotal,
+                providerNet: providerNet
+            });
             lines.push({
                 id: String(pay.id),
                 kind: kind,
-                cents: amount,
+                cents: settled.cents,
                 serviceCents: service,
                 customerFeeCents: customerFee,
                 customerTotalCents: customerTotal,
                 providerFeeCents: providerFee,
                 netCents: providerNet,
-                label: ledgerStatus(pay, kind),
+                refundedCents: settled.refundedCents,
+                transferredCents: facts.transferred,
+                commissionKeptCents: facts.commissionKept,
+                detail: settled.detail,
+                label: settled.label,
                 at: pay.created_at || null
             });
         });
@@ -352,7 +366,14 @@
             }
             const line = ledgerLines(userId, [pay])[0];
             if (!line) return '';
-            if (line.label === 'Remboursé') return '« ' + name + ' » remboursé ' + cents(line.cents) + '. Ce n’est plus un paiement actif.';
+            if (line.label === 'Remboursé') {
+                const amount = line.cents != null ? cents(line.cents) : 'montant indisponible';
+                const extra = line.detail ? ' ' + line.detail : '';
+                return '« ' + name + ' » remboursé ' + amount + '.' + extra + ' Ce n’est plus un paiement actif.';
+            }
+            if (line.label === 'Mission clôturée partiellement' || line.label === 'Règlement partiel terminé') {
+                return '« ' + name + ' » : ' + (line.detail || line.label) + ' ' + line.label + '.';
+            }
             if (role === 'gain') {
                 const brut = line.serviceCents != null ? cents(line.serviceCents) : 'montant indisponible';
                 const fee = line.providerFeeCents != null ? ', commission ' + cents(line.providerFeeCents) : '';
@@ -374,16 +395,97 @@
         const lines = ledgerLines(userId, payments);
         if (!lines.length) return '';
         return lines.map((line) => {
-            const title = line.label === 'Remboursé' ? 'Remboursé' : (line.kind === 'gain' ? 'Gain' : 'Payé');
+            const titled = line.label === 'Remboursé' || line.label === 'Mission clôturée partiellement' || line.label === 'Règlement partiel terminé';
+            const title = titled ? line.label : (line.kind === 'gain' ? 'Gain' : 'Payé');
             const amount = line.cents == null ? 'montant indisponible' : cents(line.cents);
-            return title + ' ' + amount + ' — ' + line.label;
+            return title + ' ' + amount + ' — ' + line.label + (line.detail ? '. ' + line.detail : '');
         }).join(' · ');
     }
 
+    function finiteStored(value) {
+        if (value == null || value === '') return null;
+        const n = Number(value);
+        return Number.isInteger(n) && n >= 0 ? n : null;
+    }
+
+    // Soustraction de deux montants déjà enregistrés. Pas de pourcentage, pas de quote-part.
+    function storedDifference(total, reversed) {
+        if (total == null || reversed == null) return null;
+        if (reversed > total) return null;
+        return total - reversed;
+    }
+
+    function moneyOrUnavailable(value) {
+        return value == null ? 'indisponible' : cents(value);
+    }
+
+    function settledFacts(pay) {
+        const total = finiteStored(pay.customer_total_cents);
+        const refunded = finiteStored(pay.amount_refunded_cents);
+        const net = finiteStored(pay.provider_net_cents);
+        const netReversed = finiteStored(pay.provider_net_reversed_cents);
+        const fee = finiteStored(pay.provider_fee_cents);
+        const feeReversed = finiteStored(pay.provider_fee_reversed_cents);
+        return {
+            paymentStatus: String(pay.payment_status || '').toUpperCase(),
+            total: total,
+            refunded: refunded,
+            transferred: storedDifference(net, netReversed),
+            commissionKept: storedDifference(fee, feeReversed),
+            unrefunded: storedDifference(total, refunded)
+        };
+    }
+
+    function settlementView(facts, kind, label, fallback) {
+        if (facts.paymentStatus === 'PARTIALLY_REFUNDED') {
+            if (kind === 'gain') {
+                return {
+                    label: label,
+                    cents: facts.transferred,
+                    refundedCents: null,
+                    detail: 'Montant transféré ' + moneyOrUnavailable(facts.transferred) + '. Commission retenue ' + moneyOrUnavailable(facts.commissionKept) + '.'
+                };
+            }
+            return {
+                label: label,
+                cents: facts.total,
+                refundedCents: facts.refunded,
+                detail: 'Paiement initial ' + moneyOrUnavailable(facts.total) + '. Montant remboursé ' + moneyOrUnavailable(facts.refunded) + '. Montant non remboursé ' + moneyOrUnavailable(facts.unrefunded) + '.'
+            };
+        }
+        if (facts.paymentStatus === 'REFUNDED') {
+            if (kind === 'gain') {
+                return {
+                    label: label,
+                    cents: facts.transferred,
+                    refundedCents: null,
+                    detail: 'Montant transféré ' + moneyOrUnavailable(facts.transferred) + '. Commission retenue ' + moneyOrUnavailable(facts.commissionKept) + '.'
+                };
+            }
+            const refunded = facts.refunded != null ? facts.refunded : facts.total;
+            const unrefunded = storedDifference(facts.total, refunded);
+            return {
+                label: label,
+                cents: refunded,
+                refundedCents: refunded,
+                detail: 'Paiement initial ' + moneyOrUnavailable(facts.total) + '. Montant remboursé ' + moneyOrUnavailable(refunded) + '. Montant non remboursé ' + moneyOrUnavailable(unrefunded) + '.'
+            };
+        }
+        return {
+            label: label,
+            cents: kind === 'gain' ? (fallback.providerNet != null ? fallback.providerNet : fallback.service) : fallback.customerTotal,
+            refundedCents: null,
+            detail: ''
+        };
+    }
+
     function ledgerStatus(pay, kind) {
-        const paymentStatus = String(pay.payment_status || '');
+        const paymentStatus = String(pay.payment_status || '').toUpperCase();
         const transferStatus = String(pay.transfer_status || '');
         if (paymentStatus === 'REFUNDED') return 'Remboursé';
+        if (paymentStatus === 'PARTIALLY_REFUNDED') {
+            return kind === 'gain' ? 'Règlement partiel terminé' : 'Mission clôturée partiellement';
+        }
         if (paymentStatus === 'DISPUTED') return 'Litige — fonds bloqués';
         if (kind === 'gain') {
             if (paymentStatus !== 'SUCCEEDED') return 'Gain attendu — paiement pas encore sécurisé';

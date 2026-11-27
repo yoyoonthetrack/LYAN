@@ -17,7 +17,8 @@ const SHARED_RUNTIME_TAGS = [
   '<script src="pull-to-refresh.js?v=20261007a"></script>',
   '<script src="payout-account.js?v=20261015j"></script>',
   '<script src="fee-policy.js"></script>',
-  '<script src="finance-policy-ui.js"></script>'
+  '<script src="finance-policy-ui.js"></script>',
+  '<script src="dispute-evidence-ui.js"></script>'
 ];
 const SHARED_RUNTIME_ANCHORS = [
   'sentry-init.js',
