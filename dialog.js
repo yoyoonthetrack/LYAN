@@ -153,6 +153,58 @@ if (typeof window.NotificationService.showToast !== 'function') {
     window.NotificationService.showToast = (type, message) => window.lyannToast(message, type);
 }
 
+window.openChangePasswordModal = function () {
+    if (document.getElementById('lyannChangePasswordOverlay')) return;
+    if (typeof window.closeUserAccountModal === 'function') window.closeUserAccountModal();
+    const overlay = document.createElement('div');
+    overlay.className = 'modal-overlay active';
+    overlay.id = 'lyannChangePasswordOverlay';
+    overlay.style.cssText = 'z-index: ' + (window.LYANN_LAYER && window.LYANN_LAYER.dialog || 80) + '; display: flex; align-items: center; justify-content: center;';
+    overlay.innerHTML = `
+        <form class="lyann-dialog-card" id="lyannChangePasswordForm" novalidate>
+            <div class="lyann-dialog-icon info"><i class="ph ph-lock-key"></i></div>
+            <h3 class="lyann-dialog-title">Changer mon mot de passe</h3>
+            <p class="lyann-dialog-message">Choisis un nouveau mot de passe d'au moins 8 caractères.</p>
+            <div style="margin-top: 16px; width: 100%; display: grid; gap: 10px;">
+                <input type="password" id="lyannChangePasswordNew" class="modal-input" placeholder="Nouveau mot de passe" autocomplete="new-password" minlength="8" required style="width: 100%;">
+                <input type="password" id="lyannChangePasswordConfirm" class="modal-input" placeholder="Confirmer le mot de passe" autocomplete="new-password" minlength="8" required style="width: 100%;">
+                <p id="lyannChangePasswordError" role="alert" style="display:none; margin:0; color:#B42318; font-size:0.85rem; font-weight:600;"></p>
+            </div>
+            <div class="lyann-dialog-actions">
+                <button type="button" class="btn btn-outline" id="lyannChangePasswordBack">Revenir en arrière</button>
+                <button type="submit" class="btn btn-primary" id="lyannChangePasswordSubmit">Enregistrer</button>
+            </div>
+        </form>`;
+    if (typeof raiseLyannDialog === 'function') raiseLyannDialog(overlay);
+    else document.body.appendChild(overlay);
+    const errorEl = overlay.querySelector('#lyannChangePasswordError');
+    const showError = (msg) => { errorEl.textContent = msg; errorEl.style.display = 'block'; };
+    const back = () => {
+        overlay.remove();
+        if (typeof window.openAccountModalSubView === 'function') window.openAccountModalSubView('settings');
+    };
+    overlay.querySelector('#lyannChangePasswordBack').onclick = back;
+    overlay.querySelector('#lyannChangePasswordForm').onsubmit = async (event) => {
+        event.preventDefault();
+        const password = overlay.querySelector('#lyannChangePasswordNew').value;
+        const confirm = overlay.querySelector('#lyannChangePasswordConfirm').value;
+        if (password.length < 8) return showError('Le mot de passe doit contenir au moins 8 caractères.');
+        if (password !== confirm) return showError('Les deux mots de passe ne correspondent pas.');
+        const submit = overlay.querySelector('#lyannChangePasswordSubmit');
+        if (submit.disabled) return;
+        submit.disabled = true;
+        submit.textContent = 'Enregistrement…';
+        const res = window.LYANN_API_CLIENT && typeof window.LYANN_API_CLIENT.updatePassword === 'function'
+            ? await window.LYANN_API_CLIENT.updatePassword(password)
+            : { error: { message: 'Le changement de mot de passe n’est pas disponible sur cet écran.' } };
+        submit.disabled = false;
+        submit.textContent = 'Enregistrer';
+        if (res && res.error) return showError(res.error.message || 'Le mot de passe n’a pas pu être modifié.');
+        overlay.remove();
+        if (typeof window.lyannToast === 'function') window.lyannToast('Mot de passe modifié.', 'success');
+    };
+};
+
 window.openLyannPasswordRecovery = function() {
     if (document.getElementById('lyannPasswordRecoveryOverlay')) return;
     const overlay = document.createElement('div');

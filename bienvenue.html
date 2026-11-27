@@ -42,6 +42,9 @@
             var cap = window.Capacitor;
             var native = !!(cap && typeof cap.isNativePlatform === 'function' && cap.isNativePlatform());
             if (native) document.documentElement.classList.add('is-native-shell');
+            if (native && typeof cap.getPlatform === 'function' && cap.getPlatform() === 'android') {
+                document.documentElement.classList.add('is-android-shell');
+            }
         })();
     </script>
     <style>html.lyann-boot-splash-skip .lyann-boot-splash{display:none!important}</style>
@@ -433,7 +436,7 @@
                 <div class="auth-divider"><span>ou avec votre email</span></div>
                 <form id="nativeGuestLoginForm">
                     <label for="nativeGuestLoginEmail">Adresse email</label>
-                    <input type="email" id="nativeGuestLoginEmail" autocomplete="username" placeholder="votre.email@exemple.com" aria-label="Adresse email de connexion" required>
+                    <input type="email" inputmode="email" id="nativeGuestLoginEmail" autocomplete="email" autocapitalize="none" autocorrect="off" spellcheck="false" placeholder="votre.email@exemple.com" aria-label="Adresse email de connexion" required>
                     <label for="nativeGuestLoginPassword">Mot de passe</label>
                     <input type="password" id="nativeGuestLoginPassword" autocomplete="current-password" placeholder="••••••••" aria-label="Mot de passe de connexion" required>
                     <button type="button" class="forgot-link" id="btnNativeGuestForgot">Mot de passe oublié&nbsp;?</button>
@@ -998,8 +1001,6 @@
                 authSheet.hidden = false;
                 authSheet.setAttribute('aria-hidden', 'false');
                 if (typeof window.ensureAppleSignInButtons === 'function') window.ensureAppleSignInButtons();
-                var email = document.getElementById('nativeGuestLoginEmail');
-                if (email) window.setTimeout(function () { email.focus(); }, 80);
             };
             var closeNativeGuestAuth = function () {
                 if (!authSheet) return;
@@ -1282,6 +1283,12 @@
                 e.preventDefault();
                 var email = document.getElementById('nativeGuestLoginEmail');
                 var password = document.getElementById('nativeGuestLoginPassword');
+                if (email) {
+                    var address = email.value.trim();
+                    var valid = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(address);
+                    email.setCustomValidity(valid ? '' : 'Indique une adresse email valide.');
+                    if (!email.reportValidity()) return;
+                }
                 var loginEmail = document.getElementById('loginEmail');
                 var loginPassword = document.getElementById('loginPassword');
                 var loginForm = document.getElementById('loginForm');

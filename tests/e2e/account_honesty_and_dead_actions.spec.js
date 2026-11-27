@@ -382,4 +382,97 @@ test.describe('Account honesty and previously dead actions', () => {
     await expect(page.getByRole('button', { name: 'Publier une demande indisponible' })).toBeDisabled();
     await expect(page.locator('#portalCardWorkspace')).not.toContainText('publiée avec succès');
   });
+
+  test('settings password row opens the change form and can return', async ({ page }) => {
+    const jsErrors = [];
+    page.on('pageerror', (err) => jsErrors.push(err.message));
+    await page.goto('/feed.html');
+    await page.waitForFunction(() => window.LYANN_API_CLIENT && window.openAccountModalSubView);
+    await page.evaluate((userId) => {
+      const mockUser = { id: userId, email: 'helper@lyann.app' };
+      document.body.classList.remove('user-is-logged-out', 'auth-resolving');
+      document.body.classList.add('user-is-logged-in', 'auth-ready');
+      window.CURRENT_USER_ID = userId;
+      window.LYANN_CURRENT_USER = { id: userId, first_name: 'Helper', last_name: 'LYANN', email: mockUser.email };
+      window.LYANN_AUTH_STATE = window.LYANN_AUTH_STATE || {};
+      window.LYANN_AUTH_STATE.isAuthenticated = () => true;
+      window.LYANN_AUTH_STATE.getSnapshot = () => ({ status: 'ready', authenticated: true, userId, user: mockUser });
+      window.LYANN_AUTH_STATE.ready = async () => window.LYANN_AUTH_STATE.getSnapshot();
+      window.requireAuthSession = async () => ({ user: mockUser });
+      window.__passwordUpdates = [];
+      window.LYANN_API_CLIENT.updatePassword = async (password) => {
+        window.__passwordUpdates.push(password);
+        return { data: { user: mockUser } };
+      };
+      window.LYANN_API_CLIENT.getUserProfile = async () => window.LYANN_CURRENT_USER;
+    }, USER_ID);
+    await page.evaluate(async () => { await window.openAccountModalSubView('settings'); });
+    await page.locator('#lyannChangePasswordRow').click();
+    await expect(page.locator('#lyannChangePasswordOverlay')).toBeVisible();
+    await expect(page.locator('#userAccountModal')).toBeHidden();
+    await page.locator('#lyannChangePasswordNew').fill('court');
+    await page.locator('#lyannChangePasswordConfirm').fill('court');
+    await page.locator('#lyannChangePasswordSubmit').click();
+    await expect(page.locator('#lyannChangePasswordError')).toContainText('au moins 8 caractères');
+    await page.locator('#lyannChangePasswordNew').fill('motdepasse1');
+    await page.locator('#lyannChangePasswordConfirm').fill('autrechose');
+    await page.locator('#lyannChangePasswordSubmit').click();
+    await expect(page.locator('#lyannChangePasswordError')).toContainText('ne correspondent pas');
+    await page.locator('#lyannChangePasswordConfirm').fill('motdepasse1');
+    await page.locator('#lyannChangePasswordSubmit').click();
+    await expect.poll(() => page.evaluate(() => window.__passwordUpdates)).toEqual(['motdepasse1']);
+    await expect(page.locator('#lyannChangePasswordOverlay')).toHaveCount(0);
+    await page.evaluate(async () => { await window.openAccountModalSubView('settings'); });
+    await page.locator('#lyannChangePasswordRow').click();
+    await page.locator('#lyannChangePasswordBack').click();
+    await expect(page.locator('#lyannChangePasswordOverlay')).toHaveCount(0);
+    await expect(page.locator('#lyannChangePasswordRow')).toBeVisible();
+    expect(jsErrors.filter((message) => !/Configuration Supabase manquante/.test(message))).toEqual([]);
+  });
+
+  test('the other settings rows open a screen and the delete action can be cancelled', async ({ page }) => {
+    const jsErrors = [];
+    page.on('pageerror', (err) => jsErrors.push(err.message));
+    await page.goto('/feed.html');
+    await page.waitForFunction(() => window.LYANN_API_CLIENT && window.openAccountModalSubView);
+    await page.evaluate((userId) => {
+      const mockUser = { id: userId, email: 'helper@lyann.app' };
+      document.body.classList.remove('user-is-logged-out', 'auth-resolving');
+      document.body.classList.add('user-is-logged-in', 'auth-ready');
+      window.CURRENT_USER_ID = userId;
+      window.LYANN_CURRENT_USER = { id: userId, first_name: 'Helper', last_name: 'LYANN', email: mockUser.email };
+      window.LYANN_AUTH_STATE = window.LYANN_AUTH_STATE || {};
+      window.LYANN_AUTH_STATE.isAuthenticated = () => true;
+      window.LYANN_AUTH_STATE.getSnapshot = () => ({ status: 'ready', authenticated: true, userId, user: mockUser });
+      window.requireAuthSession = async () => ({ user: mockUser });
+      window.LYANN_API_CLIENT.getUserProfile = async () => window.LYANN_CURRENT_USER;
+      window.__deleteCalls = 0;
+      window.LYANN_API_CLIENT.deleteMyAccount = async () => { window.__deleteCalls += 1; };
+    }, USER_ID);
+    await page.evaluate(async () => { await window.openAccountModalSubView('settings'); });
+    await page.locator('#userAccountModal').getByText('Confidentialité', { exact: true }).click();
+    await expect(page).toHaveURL(/confidentialite\.html/);
+    await page.goBack();
+    await page.goto('/feed.html');
+    await page.waitForFunction(() => window.openAccountModalSubView);
+    await page.evaluate((userId) => {
+      const mockUser = { id: userId, email: 'helper@lyann.app' };
+      window.CURRENT_USER_ID = userId;
+      window.LYANN_CURRENT_USER = { id: userId, first_name: 'Helper', email: mockUser.email };
+      window.requireAuthSession = async () => ({ user: mockUser });
+      window.LYANN_API_CLIENT.getUserProfile = async () => window.LYANN_CURRENT_USER;
+      window.__deleteCalls = 0;
+      window.LYANN_API_CLIENT.deleteMyAccount = async () => { window.__deleteCalls += 1; };
+    }, USER_ID);
+    await page.evaluate(async () => { await window.openAccountModalSubView('settings'); });
+    await page.getByText('Supprimer mon compte', { exact: true }).click();
+    await expect(page.getByRole('button', { name: 'Annuler' })).toBeVisible();
+    await page.getByRole('button', { name: 'Annuler' }).click();
+    await expect.poll(() => page.evaluate(() => window.__deleteCalls)).toBe(0);
+    await page.evaluate(async () => { await window.openAccountModalSubView('aboutLyann'); });
+    await expect(page.locator('#userAccountModal')).toContainText('Mentions légales');
+    await page.getByText('Conditions & informations légales', { exact: true }).click();
+    await expect(page).toHaveURL(/legal\.html/);
+    expect(jsErrors.filter((message) => !/Configuration Supabase manquante/.test(message))).toEqual([]);
+  });
 });

@@ -3625,6 +3625,48 @@ body.legal-page {
     color: var(--text);
 }
 
+#lyannCguGate {
+    position: fixed;
+    inset: 0;
+    z-index: 80;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 24px;
+    background: rgba(20, 24, 22, 0.45);
+}
+#lyannCguGate[hidden] { display: none; }
+.lyann-cgu-gate-card {
+    width: min(560px, 100%);
+    max-height: 100%;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    padding: 24px;
+    border-radius: 18px;
+    background: #fff;
+    color: var(--text);
+}
+.lyann-cgu-gate-card h2 { margin: 0 0 8px; font-size: 1.25rem; }
+.lyann-cgu-gate-card .btn { width: 100%; margin-top: 10px; }
+#lyannCguChoice[hidden],
+#lyannCguReader[hidden] { display: none; }
+#lyannCguReader {
+    min-height: 0;
+    flex: 1 1 auto;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+}
+.lyann-cgu-reader-body {
+    min-height: 0;
+    flex: 1 1 auto;
+    overflow: auto;
+    margin-top: 8px;
+    -webkit-overflow-scrolling: touch;
+}
+.lyann-cgu-gate-actions { flex-shrink: 0; }
+
 .lyann-cgu-accept input {
     margin-top: 3px;
     accent-color: var(--primary);
@@ -22576,6 +22618,13 @@ label:not(:has(input, textarea, select, [contenteditable="true"])),
 .chat-contact-name {
     -webkit-user-select: none;
     user-select: none;
+    -webkit-touch-callout: none;
+}
+html.is-android-shell input,
+html.is-android-shell textarea,
+html.is-android-shell select {
+    -webkit-user-select: auto;
+    user-select: auto;
     -webkit-touch-callout: none;
 }
 input,

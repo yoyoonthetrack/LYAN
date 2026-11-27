@@ -197,14 +197,6 @@ runOnDomReady(() => {
                 e.preventDefault();
                 const provider = btn.classList.contains('btn-apple-auth') ? 'apple' : 'google';
                 const providerName = provider === 'apple' ? 'Apple' : 'Google';
-                if (btn.closest('#onboardingModal')) {
-                    const accept = document.getElementById('obAcceptCgu');
-                    if (!accept || !accept.checked) {
-                        if (window.lyannAlert) window.lyannAlert('Pour créer un compte, cochez « J\'accepte les Conditions générales d\'utilisation ».');
-                        else alert('Pour créer un compte, cochez « J\'accepte les Conditions générales d\'utilisation ».');
-                        return;
-                    }
-                }
                 if (window.LYANN_API_CLIENT && window.LYANN_API_CLIENT.supabase) {
                     try {
                         const isNative = (typeof window.isNativePlatform === 'function' && window.isNativePlatform()) || (window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform());
@@ -349,23 +341,137 @@ runOnDomReady(() => {
         if (window.lyannAlert) window.lyannAlert('Si cette adresse attend une confirmation, un nouveau lien vient d’être envoyé.');
     };
 
-    function ensureCguAcceptRow() {
-        if (document.getElementById('obAcceptCgu')) return;
-        const step = document.getElementById('obStep2');
-        if (!step) return;
-        const wrap = document.createElement('label');
-        wrap.className = 'lyann-cgu-accept';
-        wrap.setAttribute('for', 'obAcceptCgu');
-        wrap.innerHTML = `
-            <input type="checkbox" id="obAcceptCgu" name="obAcceptCgu" required>
-            <span>J'accepte les <a href="legal.html#cgu" target="_blank" rel="noopener">Conditions générales d'utilisation</a>.</span>
-        `;
-        wrap.querySelector('a').addEventListener('click', (ev) => ev.stopPropagation());
-        const footerText = step.querySelector('.auth-footer-text');
-        if (footerText) step.insertBefore(wrap, footerText);
-        else step.appendChild(wrap);
+    const LYANN_CGU_VERSION = '1.0';
+
+    function cguAlreadyAccepted(profile) {
+        return !!(profile && profile.cgu_version === LYANN_CGU_VERSION && profile.cgu_accepted_at);
     }
-    ensureCguAcceptRow();
+    window.lyannCguAlreadyAccepted = cguAlreadyAccepted;
+
+    function ensureCguGate() {
+        if (document.getElementById('lyannCguGate')) return;
+        const gate = document.createElement('div');
+        gate.id = 'lyannCguGate';
+        gate.hidden = true;
+        gate.innerHTML = `
+            <div class="lyann-cgu-gate-card" role="dialog" aria-modal="true" aria-labelledby="lyannCguTitle">
+                <h2 id="lyannCguTitle">Conditions générales</h2>
+                <div id="lyannCguChoice">
+                    <p>Avant d'utiliser LYANN, lis et accepte les conditions en vigueur (version ${LYANN_CGU_VERSION}).</p>
+                    <button type="button" class="btn btn-outline" id="lyannCguRead">Lire les CGU</button>
+                </div>
+                <div id="lyannCguReader" hidden>
+                    <button type="button" class="btn btn-outline" id="lyannCguReaderBack">Fermer la lecture</button>
+                    <div id="lyannCguReaderBody" class="lyann-cgu-reader-body"></div>
+                </div>
+                <div class="lyann-cgu-gate-actions">
+                    <button type="button" class="btn btn-primary" id="lyannCguAccept">J'accepte</button>
+                    <button type="button" class="btn" id="lyannCguDecline">Revenir en arrière</button>
+                </div>
+            </div>`;
+        document.body.appendChild(gate);
+        document.getElementById('lyannCguRead').addEventListener('click', openCguReader);
+        document.getElementById('lyannCguReaderBack').addEventListener('click', closeCguReader);
+    }
+
+    function closeCguReader() {
+        const choice = document.getElementById('lyannCguChoice');
+        const reader = document.getElementById('lyannCguReader');
+        if (choice) choice.hidden = false;
+        if (reader) reader.hidden = true;
+    }
+
+    async function openCguReader() {
+        const choice = document.getElementById('lyannCguChoice');
+        const reader = document.getElementById('lyannCguReader');
+        const body = document.getElementById('lyannCguReaderBody');
+        if (!reader || !body) return;
+        if (choice) choice.hidden = true;
+        reader.hidden = false;
+        if (body.dataset.loaded === '1') return;
+        body.textContent = 'Chargement des CGU…';
+        try {
+            const res = await fetch('legal.html');
+            if (!res.ok) throw new Error('cgu');
+            const doc = new DOMParser().parseFromString(await res.text(), 'text/html');
+            const source = doc.querySelector('#cgu .legal-drawer-body');
+            if (!source) throw new Error('cgu');
+            const copy = document.importNode(source, true);
+            copy.querySelectorAll('a[href]').forEach((link) => {
+                const href = link.getAttribute('href') || '';
+                if (href.startsWith('mailto:') || href.startsWith('tel:')) return;
+                link.removeAttribute('href');
+                link.removeAttribute('target');
+            });
+            body.replaceChildren(copy);
+            body.dataset.loaded = '1';
+        } catch (_) {
+            body.textContent = 'Les CGU n’ont pas pu s’afficher. Tu peux quand même accepter ou revenir en arrière.';
+        }
+    }
+    ensureCguGate();
+
+    let cguPrompt = null;
+    window.lyannEnsureCguAcceptance = function (profile) {
+        if (cguAlreadyAccepted(profile)) {
+            const open = document.getElementById('lyannCguGate');
+            if (open) open.hidden = true;
+            document.body.classList.remove('lyann-cgu-blocking');
+            return Promise.resolve(true);
+        }
+        if (cguPrompt) return cguPrompt;
+        ensureCguGate();
+        const gate = document.getElementById('lyannCguGate');
+        closeCguReader();
+        gate.hidden = false;
+        document.body.classList.add('lyann-cgu-blocking');
+        cguPrompt = new Promise((resolve) => {
+            const acceptBtn = document.getElementById('lyannCguAccept');
+            const declineBtn = document.getElementById('lyannCguDecline');
+            const finish = (accepted) => {
+                acceptBtn.removeEventListener('click', onAccept);
+                declineBtn.removeEventListener('click', onDecline);
+                cguPrompt = null;
+                resolve(accepted);
+            };
+            async function onAccept() {
+                acceptBtn.disabled = true;
+                try {
+                    const client = window.LYANN_API_CLIENT && window.LYANN_API_CLIENT.supabase;
+                    const { error } = await client.rpc('lyann_accept_current_cgu');
+                    if (error) throw error;
+                    if (profile) {
+                        profile.cgu_version = LYANN_CGU_VERSION;
+                        profile.cgu_accepted_at = new Date().toISOString();
+                    }
+                    gate.hidden = true;
+                    document.body.classList.remove('lyann-cgu-blocking');
+                    finish(true);
+                } catch (err) {
+                    acceptBtn.disabled = false;
+                    const text = 'L\'acceptation n\'a pas pu être enregistrée. Réessaie.';
+                    if (window.lyannAlert) window.lyannAlert(text);
+                    else alert(text);
+                }
+            }
+            async function onDecline() {
+                gate.hidden = true;
+                document.body.classList.remove('lyann-cgu-blocking');
+                try {
+                    if (window.LYANN_API_CLIENT && typeof window.LYANN_API_CLIENT.logout === 'function') {
+                        await window.LYANN_API_CLIENT.logout();
+                    }
+                } catch (_) {}
+                if (typeof window.updateHeaderAuthState === 'function') {
+                    await window.updateHeaderAuthState();
+                }
+                finish(false);
+            }
+            acceptBtn.addEventListener('click', onAccept);
+            declineBtn.addEventListener('click', onDecline);
+        });
+        return cguPrompt;
+    };
 
     // Attach Signup Triggers
     const signupTriggers = document.querySelectorAll('.open-signup-trigger, .open-register-modal, #btnWelcomeSignup');
@@ -623,14 +729,6 @@ runOnDomReady(() => {
                     return;
                 }
 
-                const acceptCgu = document.getElementById('obAcceptCgu');
-                if (!acceptCgu || !acceptCgu.checked) {
-                    if (window.lyannAlert) window.lyannAlert('Pour continuer, acceptez les Conditions générales d\'utilisation.');
-                    else alert('Pour continuer, acceptez les Conditions générales d\'utilisation.');
-                    if (acceptCgu) acceptCgu.focus();
-                    return;
-                }
-
                 // Check duplicate email
                 const users = getRegisteredUsers();
                 const duplicate = users.find(u => u.email.toLowerCase() === em.toLowerCase());
@@ -653,15 +751,6 @@ runOnDomReady(() => {
 
             // Submit on Step 2 (Engagement) -> Click "Créer mon compte"
             if (currentStep === 1) {
-                const acceptCgu = document.getElementById('obAcceptCgu');
-                if (!acceptCgu || !acceptCgu.checked) {
-                    if (window.lyannAlert) window.lyannAlert('Pour créer un compte, acceptez les Conditions générales d\'utilisation.');
-                    else alert('Pour créer un compte, acceptez les Conditions générales d\'utilisation.');
-                    currentStep = 0;
-                    updateStepsUI();
-                    if (acceptCgu) acceptCgu.focus();
-                    return;
-                }
                 obNextBtn.disabled = true;
                 obNextBtn.textContent = 'Création en cours...';
 
@@ -752,9 +841,7 @@ runOnDomReady(() => {
         if (lnEl) lnEl.value = '';
         if (emEl) emEl.value = '';
         if (pwEl) pwEl.value = '';
-        const acceptCgu = document.getElementById('obAcceptCgu');
-        if (acceptCgu) acceptCgu.checked = false;
-        
+
         onboardingData = { intent: 'unified_profile', firstName: '', lastName: '', email: '', password: '' };
         updateStepsUI();
     }

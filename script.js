@@ -7912,7 +7912,7 @@ safeDomReady(() => {
                                 <i class="ph ph-caret-right row-chevron"></i>
                             </div>
                             <div class="account-divider"></div>
-                            <div class="account-touch-row" onclick="window.closeUserAccountModal(); if(typeof window.openChangePasswordModal==='function') window.openChangePasswordModal();">
+                            <div class="account-touch-row" id="lyannChangePasswordRow" onclick="if(typeof window.openChangePasswordModal==='function') window.openChangePasswordModal();">
                                 <div class="row-icon"><i class="ph ph-lock-key"></i></div>
                                 <div class="row-content">
                                     <strong class="row-title">Sécurité</strong>
@@ -9309,6 +9309,10 @@ safeDomReady(() => {
 
             const profileData = await loadAndApplyUserProfile(userId, session);
             if (generation !== headerAuthGeneration) return;
+            if (typeof window.lyannEnsureCguAcceptance === 'function') {
+                const accepted = await window.lyannEnsureCguAcceptance(profileData);
+                if (!accepted || generation !== headerAuthGeneration) return;
+            }
             if (typeof window.__lyannBoot === 'function') window.__lyannBoot('profile');
             syncDrawerAuthState(true, profileData);
 

@@ -90,6 +90,10 @@ test('un seul onboarding : les slides de bienvenue existantes restent la source 
     assert.equal((welcome.match(/class="native-guest-slide native-guest-premium"/g) || []).length, 5);
     assert.match(welcome, /id="btnNativeJoin"/);
     assert.match(welcome, /id="btnNativeLogin"/);
+    assert.match(welcome, /id="nativeGuestLoginEmail"/);
+    assert.match(welcome, /<input type="email" inputmode="email" id="nativeGuestLoginEmail"/);
+    assert.doesNotMatch(welcome, /autocomplete="username"/);
+    assert.doesNotMatch(welcome, /email\.focus\(\)/);
     assert.doesNotMatch(index, /native-guest-slide/);
     assert.doesNotMatch(index, /feed\.html/, 'Bokantaj n\'est pas ouvert par défaut');
 });

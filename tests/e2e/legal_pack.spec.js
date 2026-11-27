@@ -30,12 +30,14 @@ test.describe('LYANN V1 — Conditions & informations légales', () => {
     await expect(page.getByText('Commission nationale de l’informatique et des libertés (CNIL)')).toBeVisible();
   });
 
-  test('Signup requires a CGU checkbox linked to the CGU', async ({ page }) => {
+  test('Signup does not hide CGU acceptance behind the form', async ({ page }) => {
     await page.goto('/index.html');
     await page.locator('.open-signup-trigger:visible').first().click();
-    const box = page.locator('#obAcceptCgu');
-    await expect(box).toBeVisible();
-    await expect(page.locator('label[for="obAcceptCgu"] a[href="legal.html#cgu"]')).toBeVisible();
+    await expect(page.locator('#obAcceptCgu')).toHaveCount(0);
+    await expect(page.locator('#lyannCguRead')).toBeAttached();
+    await expect(page.locator('#lyannCguAccept')).toBeAttached();
+    await expect(page.locator('#lyannCguDecline')).toBeAttached();
+    await expect(page.locator('#lyannCguGate')).toBeHidden();
   });
 
 });

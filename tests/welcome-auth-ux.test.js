@@ -28,6 +28,21 @@ test('email quota and native reset stay on the client', () => {
     assert.doesNotMatch(client, /app\.lyann\.dom:\/\/confirm-signup\?action=reset_password/);
 });
 
+test('les réglages ouvrent le changement de mot de passe au lieu de fermer le menu', () => {
+    const script = read('script.js');
+    const dialog = read('dialog.js');
+    assert.match(script, /id="lyannChangePasswordRow"/);
+    assert.match(script, /openChangePasswordModal\(\)/);
+    assert.doesNotMatch(script, /lyannChangePasswordRow" onclick="window.closeUserAccountModal\(\)/);
+    assert.match(dialog, /window\.openChangePasswordModal = function/);
+    assert.match(dialog, /updatePassword\(password\)/);
+    assert.match(dialog, /Revenir en arrière/);
+    assert.match(dialog, /Les deux mots de passe ne correspondent pas/);
+    const submit = dialog.slice(dialog.indexOf('lyannChangePasswordForm'), dialog.indexOf('window.openLyannPasswordRecovery'));
+    assert.match(submit, /if \(submit\.disabled\) return/);
+    assert.match(submit, /if \(res && res\.error\) return showError/);
+});
+
 test('native Google does not open a provider error page and recovery deep-links', () => {
     const onboarding = read('onboarding.js');
     assert.match(onboarding, /fetch\(data\.url, \{ method: 'GET', redirect: 'manual' \}\)/);
