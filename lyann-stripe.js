@@ -6,6 +6,8 @@
     let stripePromise = null;
     let stripe = null;
     let cardElement = null;
+    let walletButton = null;
+    let walletRequest = null;
     let clientSecret = null;
     let paymentIntentId = null;
     let preparing = null;
@@ -114,11 +116,107 @@
         return stripePromise;
     }
 
+    function clearWallet() {
+        if (walletButton && typeof walletButton.unmount === 'function') {
+            try { walletButton.unmount(); } catch (e) {}
+        }
+        walletButton = null;
+        if (walletRequest && typeof walletRequest.off === 'function') {
+            try { walletRequest.off('paymentmethod'); walletRequest.off('cancel'); } catch (e) {}
+        }
+        walletRequest = null;
+        const host = document.getElementById('lyannWalletPayment');
+        if (host) host.hidden = true;
+    }
+
     function unmountCard() {
+        clearWallet();
         if (cardElement && typeof cardElement.unmount === 'function') {
             try { cardElement.unmount(); } catch (e) {}
         }
         cardElement = null;
+    }
+
+    function walletHost() {
+        let host = document.getElementById('lyannWalletPayment');
+        if (host) return host;
+        const mount = document.getElementById('lyannCardPaymentElement');
+        const label = mount && mount.previousElementSibling;
+        if (!mount || !mount.parentNode) return null;
+        host = document.createElement('div');
+        host.id = 'lyannWalletPayment';
+        host.hidden = true;
+        host.style.cssText = 'margin:0 0 12px;min-height:44px;';
+        mount.parentNode.insertBefore(host, label && label.tagName === 'LABEL' ? label : mount);
+        return host;
+    }
+
+    async function mountWallet(stripeSdk, amountCents, token) {
+        clearWallet();
+        const cents = Number(amountCents);
+        if (!Number.isInteger(cents) || cents <= 0 || typeof stripeSdk.paymentRequest !== 'function') return;
+        const request = stripeSdk.paymentRequest({
+            country: 'FR',
+            currency: 'eur',
+            total: { label: 'LYANN', amount: cents },
+            requestPayerName: false,
+            requestPayerEmail: false
+        });
+        let available = null;
+        try { available = await request.canMakePayment(); } catch (e) { available = null; }
+        if (token !== generation) return;
+        const apple = !!(available && available.applePay);
+        const google = !!(available && available.googlePay);
+        if (!apple && !google) return;
+        const host = walletHost();
+        if (!host || typeof stripeSdk.elements !== 'function') return;
+        const elements = stripeSdk.elements();
+        const button = elements.create('paymentRequestButton', {
+            paymentRequest: request,
+            style: { paymentRequestButton: { type: 'default', theme: 'dark', height: '44px' } }
+        });
+        host.hidden = false;
+        button.mount(host);
+        walletButton = button;
+        walletRequest = request;
+        request.on('cancel', () => {
+            setPaymentError('');
+        });
+        request.on('paymentmethod', async (ev) => {
+            if (!clientSecret || !stripe) {
+                ev.complete('fail');
+                return;
+            }
+            try {
+            const result = await stripe.confirmCardPayment(clientSecret, {
+                payment_method: ev.paymentMethod.id
+            }, { handleActions: false });
+            if (result.error) {
+                ev.complete('fail');
+                const recovered = await retrieveStatus();
+                if (recovered && (recovered.status === 'succeeded' || recovered.status === 'requires_capture' || recovered.status === 'processing')) {
+                    return finishConfirmedPayment(recovered.status, recovered.id);
+                }
+                explainPaymentFailure(refusedCopy());
+                return;
+            }
+            ev.complete('success');
+            let intent = result.paymentIntent;
+            if (intent && intent.status === 'requires_action') {
+                const next = await stripe.confirmCardPayment(clientSecret);
+                if (next.error) {
+                    explainPaymentFailure(refusedCopy());
+                    return;
+                }
+                intent = next.paymentIntent;
+            }
+            if (!intent || (intent.status !== 'succeeded' && intent.status !== 'requires_capture' && intent.status !== 'processing')) return;
+            return finishConfirmedPayment(intent.status, intent.id);
+            } catch (err) {
+                try { ev.complete('fail'); } catch (e) {}
+                explainPaymentFailure(refusedCopy());
+            }
+        });
     }
 
     function destroyCard() {
@@ -377,6 +475,7 @@
                 setPaymentError(event.error ? event.error.message : '');
                 if (mount) mount.dataset.complete = event.complete ? 'true' : 'false';
             });
+            mountWallet(stripeSdk, payload.amounts.customer_total_cents, token).catch(() => {});
             if (token !== generation) {
                 unmountCard();
                 return { error: { message: 'Paiement annulé.' } };

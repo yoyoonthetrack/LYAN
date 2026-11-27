@@ -154,7 +154,7 @@ function injectSharedStylesheet(html) {
 }
 
 const BOOT_SPLASH_SKIP_SCRIPT = `<style>html.lyann-boot-splash-skip .lyann-boot-splash{display:none!important}</style>
-    <script>(function(){try{var skip=sessionStorage.getItem('lyann_boot_splash_seen')==='1'||/Playwright|HeadlessChrome/i.test(navigator.userAgent);if(skip)document.documentElement.classList.add('lyann-boot-splash-skip');}catch(e){}})();</script>`;
+    <script>(function(){try{var seen=Number(sessionStorage.getItem('lyann_boot_splash_seen')||0);var recent=seen>100000&&(Date.now()-seen)<8000;var skip=recent||/Playwright|HeadlessChrome/i.test(navigator.userAgent);if(skip)document.documentElement.classList.add('lyann-boot-splash-skip');}catch(e){}})();</script>`;
 const BOOT_SPLASH_MARKUP = `<div id="lyannBootSplash" class="lyann-boot-splash" role="status" aria-label="Chargement de LYANN" style="position:fixed;inset:0;z-index:2147483000;display:flex;align-items:center;justify-content:center;background:#F8F8F5;border:0;margin:0;padding:0;box-shadow:none;">
   <img src="lyann-boot-logo.webp" alt="" width="132" height="132" decoding="async" style="width:132px;height:132px;border:0;outline:none;box-shadow:none;background:#F8F8F5;display:block;border-radius:0;mix-blend-mode:darken;">
 </div>
@@ -162,21 +162,31 @@ const BOOT_SPLASH_MARKUP = `<div id="lyannBootSplash" class="lyann-boot-splash" 
 (function(){
   var el=document.getElementById('lyannBootSplash');
   if(!el) return;
-  var skip=false;
-  try { skip=sessionStorage.getItem('lyann_boot_splash_seen')==='1'; } catch(e) {}
-  if(skip || /Playwright|HeadlessChrome/i.test(navigator.userAgent) || (window.matchMedia&&window.matchMedia('(prefers-reduced-motion: reduce)').matches)){
+  var seen=0;
+  try { seen=Number(sessionStorage.getItem('lyann_boot_splash_seen')||0); } catch(e) {}
+  var recent=seen>100000 && (Date.now()-seen)<8000;
+  if(recent || /Playwright|HeadlessChrome/i.test(navigator.userAgent) || (window.matchMedia&&window.matchMedia('(prefers-reduced-motion: reduce)').matches)){
     el.remove();
     return;
   }
-  try { sessionStorage.setItem('lyann_boot_splash_seen','1'); } catch(e) {}
+  try { sessionStorage.setItem('lyann_boot_splash_seen', String(Date.now())); } catch(e) {}
   function hide(){
     if(!el||!el.parentNode) return;
     el.classList.add('is-done');
     setTimeout(function(){ if(el&&el.parentNode) el.remove(); }, 380);
   }
-  var shownAt=Date.now();
-  function hideWhenReady(){ setTimeout(hide, Math.max(0, 220-(Date.now()-shownAt))); }
-  if(document.readyState==='complete') hideWhenReady(); else window.addEventListener('load', hideWhenReady, {once:true});
+  var imageReady=false, pageReady=document.readyState==='complete';
+  function maybeHide(){ if(imageReady && pageReady) hide(); }
+  var img=el.querySelector('img');
+  if(img){
+    if(img.complete && img.naturalWidth) imageReady=true;
+    else {
+      img.addEventListener('load', function(){ imageReady=true; maybeHide(); }, {once:true});
+      img.addEventListener('error', function(){ imageReady=true; maybeHide(); }, {once:true});
+    }
+  } else imageReady=true;
+  if(pageReady) maybeHide();
+  else window.addEventListener('load', function(){ pageReady=true; maybeHide(); }, {once:true});
   setTimeout(hide, 4000);
 })();
 </script>`;
