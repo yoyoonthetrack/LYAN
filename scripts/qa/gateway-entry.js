@@ -26,6 +26,11 @@ const DISPUTE_C_REFUND_CENTS = 5400;
 const DISPUTE_C_TRANSFER_CENTS = 11970;
 const DISPUTE_C_DECISION = new RegExp('^/v1/admin/ops/disputes/(' + UUID + ')/settlement$');
 const DISPUTE_C_EXECUTE = new RegExp('^/v1/admin/ops/disputes/(' + UUID + ')/settlement/execute$');
+const CANONICAL_DISPUTE_IDS = new Set([
+    'c564b36b-c6f2-4afb-841b-e77748de10e2',
+    '5f976633-d8c1-4ee4-9759-f5170773f5d4'
+]);
+const CANONICAL_MILESTONE_IDS = new Set([DISPUTE_C_MILESTONE]);
 // Annonces préexistantes sur la nouvelle Production : interdites de modification, quoi qu'il arrive.
 const DEFAULT_PROTECTED_REQUEST_IDS = ['3a11a22e-91d4-4dbf-ab70-38184d8f692c', 'c02361df-02a1-4724-8898-fa0d9ba84ec4'];
 const STRIPPED_HEADERS = ['x-vercel-original-url', 'x-forwarded-uri', 'x-original-url', 'x-rewrite-url'];
@@ -54,6 +59,28 @@ function admitDisputeCWrite({ windowOpen, milestoneId, finance, execute, body, p
         return { allow: true, code: 'ADMITTED' };
     }
     if (body.pct !== DISPUTE_C_PCT) return { allow: false, code: 'QA_DISPUTE_AMOUNT' };
+    return { allow: true, code: 'ADMITTED' };
+}
+
+// Fenêtre de recette, fermée par défaut. Elle ne laisse passer que 0 % ou 70 % sur un litige
+// dont le demandeur est un compte QA, jamais un litige canonique déjà réglé.
+function admitRecipeSettlement({ windowOpen, qa, milestoneId, disputeId, execute, body }) {
+    if (windowOpen !== true) return { allow: false, code: 'QA_ADMIN_WRITE_FENCED' };
+    if (qa !== true) return { allow: false, code: 'QA_REQUEST_NOT_QA_AUTHOR' };
+    const dispute = String(disputeId || '').toLowerCase();
+    const milestone = String(milestoneId || '').toLowerCase();
+    if (!dispute || CANONICAL_DISPUTE_IDS.has(dispute) || CANONICAL_MILESTONE_IDS.has(milestone)) {
+        return { allow: false, code: 'QA_DISPUTE_CANONICAL' };
+    }
+    if (!body || typeof body !== 'object' || Array.isArray(body) || body.confirm !== true) {
+        return { allow: false, code: 'QA_DISPUTE_BODY' };
+    }
+    if (execute) {
+        if (body.pct != null || body.amount != null || body.amount_cents != null) return { allow: false, code: 'QA_DISPUTE_AMOUNT' };
+        return { allow: true, code: 'ADMITTED' };
+    }
+    if (body.pct !== 0 && body.pct !== 70) return { allow: false, code: 'QA_DISPUTE_AMOUNT' };
+    if (!String(body.note || '').trim()) return { allow: false, code: 'QA_DISPUTE_BODY' };
     return { allow: true, code: 'ADMITTED' };
 }
 
@@ -121,7 +148,7 @@ function isLocalPeer(address) {
     return Object.values(os.networkInterfaces()).some((list) => (list || []).some((i) => i.address === a));
 }
 
-function createQaEntry({ gateway, isQaAuthor, protectedIds = DEFAULT_PROTECTED_REQUEST_IDS, moneyGate = null, isLocalWebhookPeer = isLocalPeer, disputeMilestoneOf = async () => null, financeAdminOf = async () => false, settlementPlanOf = async () => null, disputeWindow = process.env.LYANN_QA_DISPUTE_C_WINDOW === '1', log = () => {} }) {
+function createQaEntry({ gateway, isQaAuthor, protectedIds = DEFAULT_PROTECTED_REQUEST_IDS, moneyGate = null, isLocalWebhookPeer = isLocalPeer, disputeMilestoneOf = async () => null, financeAdminOf = async () => false, settlementPlanOf = async () => null, qaDisputeOf = async () => ({ qa: false, milestoneId: null }), disputeWindow = process.env.LYANN_QA_DISPUTE_C_WINDOW === '1', recipeSettlementWindow = process.env.LYANN_QA_RECIPE_SETTLEMENT === '1', log = () => {} }) {
     const protectedSet = new Set(protectedIds.map((id) => id.toLowerCase()));
     return async function qaEntry(req, res) {
         const started = Date.now();
@@ -151,7 +178,24 @@ function createQaEntry({ gateway, isQaAuthor, protectedIds = DEFAULT_PROTECTED_R
         const write = !['GET', 'HEAD', 'OPTIONS'].includes(req.method);
         if (write && pathname.startsWith('/v1/admin')) {
             const settlement = disputeCRoute(req.method, pathname);
-            if (settlement && disputeWindow === true) {
+            if (settlement && recipeSettlementWindow === true) {
+                let raw;
+                try { raw = await readSmallBody(req); } catch (_) { return sendJson(res, 403, 'QA_DISPUTE_BODY', 'Corps de règlement refusé.'); }
+                let body;
+                try { body = JSON.parse(raw.length ? raw.toString('utf8') : '{}'); } catch (_) { return sendJson(res, 403, 'QA_DISPUTE_BODY', 'Corps de règlement refusé.'); }
+                let qaDispute = { qa: false, milestoneId: null };
+                try { qaDispute = await qaDisputeOf(settlement.disputeId) || qaDispute; } catch (_) { qaDispute = { qa: false, milestoneId: null }; }
+                const admitted = admitRecipeSettlement({
+                    windowOpen: true,
+                    qa: qaDispute.qa === true,
+                    milestoneId: qaDispute.milestoneId,
+                    disputeId: settlement.disputeId,
+                    execute: settlement.execute,
+                    body
+                });
+                if (!admitted.allow) return sendJson(res, 403, admitted.code, 'Règlement de recette refusé.');
+                replayBody(req, raw);
+            } else if (settlement && disputeWindow === true) {
                 let raw;
                 try { raw = await readSmallBody(req); } catch (_) { return sendJson(res, 403, 'QA_DISPUTE_BODY', 'Corps de règlement refusé.'); }
                 let body;
@@ -213,6 +257,23 @@ function start() {
         const member = await admin.from('admin_members').select('status, admin_roles!role_id(code)').eq('user_id', userId).eq('status', 'ACTIVE').maybeSingle();
         return Boolean(member.data && member.data.admin_roles && member.data.admin_roles.code === 'FINANCE');
     };
+    const qaDisputeOf = async (disputeId) => {
+        const dispute = await admin.from('disputes').select('milestone_id').eq('id', disputeId).maybeSingle();
+        const milestoneId = dispute.data && dispute.data.milestone_id;
+        if (!milestoneId) return { qa: false, milestoneId: null };
+        const milestone = await admin.from('milestones').select('quote_id').eq('id', milestoneId).maybeSingle();
+        const quote = milestone.data && milestone.data.quote_id
+            ? await admin.from('quotes').select('mission_id').eq('id', milestone.data.quote_id).maybeSingle()
+            : { data: null };
+        const mission = quote.data && quote.data.mission_id
+            ? await admin.from('missions').select('requester_id').eq('id', quote.data.mission_id).maybeSingle()
+            : { data: null };
+        const requesterId = mission.data && mission.data.requester_id;
+        if (!requesterId) return { qa: false, milestoneId };
+        const user = await admin.auth.admin.getUserById(requesterId);
+        const qa = Boolean(user.data && user.data.user && (user.data.user.user_metadata || {}).account_origin === 'lyann_qa');
+        return { qa, milestoneId };
+    };
     const settlementPlanOf = async (disputeId) => {
         const dispute = await admin.from('disputes').select('payment_id').eq('id', disputeId).maybeSingle();
         if (!dispute.data || !dispute.data.payment_id) return null;
@@ -224,7 +285,7 @@ function start() {
     };
     const extra = String(process.env.LYANN_QA_PROTECTED_REQUEST_IDS || '').split(',').map((s) => s.trim()).filter(Boolean);
     const { createMoneyGate } = require('./money-gate');
-    const entry = createQaEntry({ gateway, isQaAuthor, disputeMilestoneOf, financeAdminOf, settlementPlanOf, protectedIds: [...DEFAULT_PROTECTED_REQUEST_IDS, ...extra], moneyGate: createMoneyGate({ log: (line) => console.log(line) }), log: (line) => console.log(line) });
+    const entry = createQaEntry({ gateway, isQaAuthor, disputeMilestoneOf, financeAdminOf, settlementPlanOf, qaDisputeOf, protectedIds: [...DEFAULT_PROTECTED_REQUEST_IDS, ...extra], moneyGate: createMoneyGate({ log: (line) => console.log(line) }), log: (line) => console.log(line) });
     const port = Number(process.env.PORT || 8787);
     const bind = process.env.LYANN_API_BIND || '127.0.0.1';
     http.createServer(entry).listen(port, bind, () => console.log(`Passerelle QA à l'écoute sur http://${bind}:${port}`));
@@ -232,5 +293,5 @@ function start() {
 
 module.exports = {
     isLocalPeer,
-    STRIPE_WEBHOOK_PATHS, QA_CONNECT_RETURN_PATH, QA_CONNECT_RETURN_HTML, createQaEntry, suspiciousPath, DEFAULT_PROTECTED_REQUEST_IDS, MODERATION_ROUTE, DISPUTE_C_MILESTONE, DISPUTE_C_PCT, DISPUTE_C_REFUND_CENTS, DISPUTE_C_TRANSFER_CENTS, admitDisputeCWrite };
+    STRIPE_WEBHOOK_PATHS, QA_CONNECT_RETURN_PATH, QA_CONNECT_RETURN_HTML, createQaEntry, suspiciousPath, DEFAULT_PROTECTED_REQUEST_IDS, MODERATION_ROUTE, DISPUTE_C_MILESTONE, DISPUTE_C_PCT, DISPUTE_C_REFUND_CENTS, DISPUTE_C_TRANSFER_CENTS, admitDisputeCWrite, admitRecipeSettlement };
 if (require.main === module) start();

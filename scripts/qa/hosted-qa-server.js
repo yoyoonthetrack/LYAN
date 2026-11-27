@@ -35,7 +35,7 @@ const { readServiceKeyDetailed, assertServiceKey } = require('../create-support-
 const ROOT = path.join(__dirname, '..', '..');
 const SUPABASE_URL = 'https://' + NEW_PRODUCTION_REF + '.supabase.co';
 
-function buildServerEnv({ stripe, serviceKey, anonKey, port, bind, empty }) {
+function buildServerEnv({ stripe, serviceKey, anonKey, port, bind, empty, recipeMoney = false }) {
     return {
         PATH: process.env.PATH, HOME: process.env.HOME, TMPDIR: process.env.TMPDIR,
         NODE_ENV: 'production',
@@ -51,9 +51,15 @@ function buildServerEnv({ stripe, serviceKey, anonKey, port, bind, empty }) {
         LYANN_WEBHOOK_VERIFY_AT_SOURCE: '1',
         STRIPE_SECRET_KEY: stripe.STRIPE_SECRET_KEY,
         STRIPE_PUBLISHABLE_KEY: stripe.STRIPE_PUBLISHABLE_KEY,
-        STRIPE_WEBHOOK_SECRET: stripe.STRIPE_WEBHOOK_SECRET
-        // Volontairement absents : OPENAI_API_KEY, LYANN_AI_API_KEY, MODERATION_WORKER_SECRET, CRON_SECRET, PUSH_*,
-        // LYANN_QA_DISPUTE_C_WINDOW, LYANN_DISPUTE_SETTLEMENT_EXECUTION, STRIPE_LIVE_ENABLED.
+        STRIPE_WEBHOOK_SECRET: stripe.STRIPE_WEBHOOK_SECRET,
+        ...(recipeMoney ? {
+            STRIPE_TEST_AUTO_REFUND: 'true',
+            LYANN_CUSTOMER_FEE_REFUND: 'refund',
+            LYANN_DISPUTE_SETTLEMENT_EXECUTION: '1',
+            LYANN_QA_RECIPE_SETTLEMENT: '1'
+        } : {})
+        // Volontairement absents hors --recipe-money : OPENAI_API_KEY, LYANN_AI_API_KEY, MODERATION_WORKER_SECRET,
+        // CRON_SECRET, PUSH_*, LYANN_QA_DISPUTE_C_WINDOW, STRIPE_LIVE_ENABLED.
     };
 }
 
@@ -96,7 +102,13 @@ async function main(argv = process.argv.slice(2)) {
 
     const empty = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'lyann-hosted-qa-')), 'empty.env');
     fs.writeFileSync(empty, '');
-    const child = spawn(process.execPath, [path.join(__dirname, 'gateway-entry.js')], { cwd: ROOT, stdio: 'inherit', env: buildServerEnv({ stripe, serviceKey, anonKey, port, bind, empty }) });
+    const recipeMoney = argv.includes('--recipe-money');
+    if (recipeMoney && !String(stripe.STRIPE_SECRET_KEY || '').startsWith('sk_test_')) {
+        console.error('Backend de test REFUSÉ : --recipe-money exige une clé Stripe Test.');
+        return 1;
+    }
+    if (recipeMoney) console.log('Fenêtre recette OUVERTE : remboursements et règlements 0/70 en Stripe Test seulement. Relancer sans --recipe-money pour la refermer.');
+    const child = spawn(process.execPath, [path.join(__dirname, 'gateway-entry.js')], { cwd: ROOT, stdio: 'inherit', env: buildServerEnv({ stripe, serviceKey, anonKey, port, bind, empty, recipeMoney }) });
     const stop = () => child.kill('SIGTERM');
     process.on('SIGINT', stop); process.on('SIGTERM', stop);
     console.log('Verrou financier : ' + (readArm() ? 'ARMÉ (voir node scripts/qa/payment-arm.js status)' : 'NON ARMÉ — toute création de compte Connect, de PaymentIntent, transfert ou remboursement est refusée (node scripts/qa/payment-arm.js arm … après confirmation)'));

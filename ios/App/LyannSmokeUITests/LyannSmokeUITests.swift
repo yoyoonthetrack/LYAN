@@ -8,6 +8,216 @@ final class LyannSmokeUITests: XCTestCase {
         try? "".write(to: reportURL, atomically: true, encoding: .utf8)
     }
 
+    func testAllowNotificationAlert() throws {
+        let app = XCUIApplication()
+        addUIInterruptionMonitor(withDescription: "notifications") { alert in
+            let allow = alert.buttons["Autoriser"]
+            if allow.exists {
+                allow.tap()
+                return true
+            }
+            return false
+        }
+        app.launch()
+        let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
+        let allow = springboard.buttons["Autoriser"]
+        if allow.waitForExistence(timeout: 8) {
+            allow.tap()
+        } else {
+            app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.2)).tap()
+        }
+        let gone = !springboard.buttons["Autoriser"].waitForExistence(timeout: 3)
+        note(gone ? "notification-allowed" : "notification-alert-still-up")
+        XCTAssertTrue(gone, "L’alerte de notifications est encore affichée.")
+    }
+
+    func testConnectedRecipeRemainder() throws {
+        let app = XCUIApplication()
+        app.launch()
+        signIn(app)
+        XCTAssertTrue(app.buttons["Profil"].waitForExistence(timeout: 20), "Session recette absente.")
+
+        if tapIfHittable(app.buttons["Découvrir"].firstMatch, name: "Découvrir") {
+            let query = app.searchFields["Quel service recherchez-vous ?"].firstMatch
+            let fallback = app.textFields["Quel service recherchez-vous ?"].firstMatch
+            let field = query.exists ? query : fallback
+            if field.waitForExistence(timeout: 6) {
+                forceTap(field)
+                let keyboard = app.keyboards.firstMatch.waitForExistence(timeout: 5)
+                note(keyboard ? "discover-keyboard-open" : "discover-keyboard-missing")
+                if keyboard { field.typeText("jardin") }
+                dismissKeyboard(app)
+                if tapIfHittable(app.buttons["Rechercher un talent"].firstMatch, name: "Recherche") {
+                    let results = waitUntil(app, seconds: 12) {
+                        app.buttons["Annonces"].exists || app.staticTexts.matching(NSPredicate(format: "label CONTAINS[c] %@", "jardin")).firstMatch.exists
+                    }
+                    note(results ? "search-shown" : "search-pending")
+                }
+            } else {
+                note("discover-search-missing")
+            }
+            save(app, "recette-discover")
+        }
+
+        visit(app, "Lyanneurs", "recette-lyanneurs", ready: "Lyanneurs")
+        let card = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "Guadeloupe")).firstMatch
+        if card.waitForExistence(timeout: 8) {
+            forceTap(card)
+            let contact = app.buttons.matching(NSPredicate(format: "label CONTAINS[c] %@", "Contacter")).firstMatch
+            note(contact.waitForExistence(timeout: 8) ? "profile-open" : "profile-not-open")
+            save(app, "recette-profil")
+            if app.buttons["Fermer"].exists { app.buttons["Fermer"].firstMatch.tap() }
+        } else {
+            note("lyanneur-card-absent")
+        }
+
+        visit(app, "Annonces", "recette-annonces", ready: "Annonces")
+        let listing = app.staticTexts.matching(NSPredicate(format: "label CONTAINS[c] %@", "pelouse")).firstMatch
+        note(listing.waitForExistence(timeout: 6) ? "known-listing-visible" : "known-listing-not-in-feed")
+        let carte = app.buttons.matching(NSPredicate(format: "label == %@", "Carte")).firstMatch
+        let carteText = app.staticTexts["Carte"].firstMatch
+        let carteTarget = carte.exists ? carte : carteText
+        if carteTarget.waitForExistence(timeout: 4) {
+            forceTap(carteTarget)
+            let map = app.otherElements["Carte des publications géolocalisées"].firstMatch
+            let mapReady = map.waitForExistence(timeout: 8) || app.maps.firstMatch.waitForExistence(timeout: 2)
+            note(mapReady ? "map-shown" : "map-missing")
+            save(app, "recette-carte")
+            let liste = app.buttons.matching(NSPredicate(format: "label == %@", "Liste")).firstMatch
+            if liste.exists { forceTap(liste) }
+        } else {
+            note("carte-absent")
+        }
+
+        let messages = app.buttons["Messages"].firstMatch
+        if messages.waitForExistence(timeout: 5) {
+            messages.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.3)).tap()
+            let thread = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Ouvrir la conversation")).firstMatch
+            let inbox = waitUntil(app, seconds: 15) {
+                thread.exists
+                    || app.staticTexts["Aucune conversation pour le moment."].exists
+                    || app.staticTexts["Impossible de charger les conversations."].exists
+                    || app.staticTexts["Chargement des conversations…"].exists
+            }
+            note(inbox ? "messages-open" : "messages-pending")
+            if thread.waitForExistence(timeout: 8) { forceTap(thread) }
+            let composer = app.textViews["Écrivez un message..."].firstMatch
+            if composer.waitForExistence(timeout: 8) {
+                forceTap(composer)
+                let keyboard = app.keyboards.firstMatch.waitForExistence(timeout: 5)
+                note(keyboard ? "message-keyboard-open" : "message-keyboard-missing")
+                XCTAssertTrue(keyboard, "Le clavier du message ne s’ouvre pas.")
+                dismissKeyboard(app)
+                note(app.keyboards.count == 0 ? "message-keyboard-closed" : "message-keyboard-stuck")
+            } else {
+                note("message-composer-missing")
+                save(app, "recette-messages")
+                XCTFail("Compositeur de message absent.")
+            }
+            save(app, "recette-messages")
+            if app.buttons["Fermer"].exists { app.buttons["Fermer"].firstMatch.tap() }
+        }
+
+        if tapIfHittable(app.buttons["Menu Principal"].firstMatch, name: "Menu") {
+            if tapIfHittable(app.links["Ouvrir Mon activité"].firstMatch, name: "Mon activité") {
+                let annonce = app.staticTexts.matching(NSPredicate(format: "label CONTAINS[c] %@", "pelouse")).firstMatch.waitForExistence(timeout: 8)
+                note(annonce ? "activity-listing-visible" : "activity-listing-missing")
+                let dossiers = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Dossiers")).firstMatch
+                if dossiers.waitForExistence(timeout: 4) {
+                    forceTap(dossiers)
+                    let deal = waitUntil(app, seconds: 8) {
+                        app.staticTexts.matching(NSPredicate(format: "label CONTAINS[c] %@ OR label CONTAINS[c] %@", "devis", "pelouse")).firstMatch.exists
+                    }
+                    note(deal ? "dossier-visible" : "dossier-missing")
+                } else {
+                    note("dossiers-absent")
+                }
+                save(app, "recette-missions")
+                if app.buttons["Fermer"].exists { app.buttons["Fermer"].firstMatch.tap() }
+            }
+            if tapIfHittable(app.links["Ouvrir Finances"].firstMatch, name: "Finances")
+                || tapIfHittable(app.buttons["Menu Principal"].firstMatch, name: "Menu finances") && tapIfHittable(app.links["Ouvrir Finances"].firstMatch, name: "Finances") {
+                let ledger = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "À recevoir")).firstMatch.waitForExistence(timeout: 8)
+                    || app.staticTexts.matching(NSPredicate(format: "label CONTAINS[c] %@", "finance")).firstMatch.exists
+                note(ledger ? "finances-open" : "finances-missing")
+                save(app, "recette-finances")
+                if app.buttons["Fermer"].exists { app.buttons["Fermer"].firstMatch.tap() }
+            }
+            if tapIfHittable(app.links["Ouvrir Mon compte"].firstMatch, name: "Mon compte")
+                || (tapIfHittable(app.buttons["Menu Principal"].firstMatch, name: "Menu compte") && tapIfHittable(app.links["Ouvrir Mon compte"].firstMatch, name: "Mon compte")) {
+                let account = app.buttons["Modifier mon profil public"].firstMatch.waitForExistence(timeout: 8)
+                note(account ? "account-open" : "account-missing")
+                let reglages = app.buttons["Réglages"].firstMatch
+                if reglages.waitForExistence(timeout: 4) {
+                    forceTap(reglages)
+                    for _ in 0..<4 where !app.staticTexts["Mot de passe actuel"].exists { app.swipeUp() }
+                    let password = app.staticTexts["Mot de passe actuel"].waitForExistence(timeout: 4)
+                    note(password ? "password-settings-visible" : "password-settings-missing")
+                } else {
+                    note("reglages-absent")
+                }
+                save(app, "recette-reglages")
+                dismissSheet(app)
+            }
+        }
+    }
+
+    func testConnectedRecipeGaps() throws {
+        let app = XCUIApplication()
+        app.launch()
+        if !app.buttons["Profil"].waitForExistence(timeout: 20) { signIn(app) }
+        XCTAssertTrue(app.buttons["Profil"].waitForExistence(timeout: 20), "Session recette absente.")
+        closeBlockingSheets(app)
+        let annonces = app.buttons["Annonces"].firstMatch
+        XCTAssertTrue(annonces.waitForExistence(timeout: 8) && annonces.isHittable, "L’onglet Annonces reste couvert. \(visibleLabels(app))")
+        forceTap(annonces)
+        let poster = app.buttons["Poster une annonce"].firstMatch
+        XCTAssertTrue(poster.waitForExistence(timeout: 15), "Le fil des annonces ne s’affiche pas.")
+        let carteText = app.staticTexts["Carte"].firstMatch
+        let carteTab = app.tabs["Carte"].firstMatch
+        if carteText.waitForExistence(timeout: 4) { forceTap(carteText) }
+        else if carteTab.exists { forceTap(carteTab) }
+        else {
+            let frame = poster.frame
+            app.coordinate(withNormalizedOffset: CGVector(dx: 0, dy: 0))
+                .withOffset(CGVector(dx: frame.maxX - frame.width * 0.22, dy: frame.minY - 36))
+                .tap()
+            note("carte-coordinate")
+        }
+        let caption = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "sur la carte")).firstMatch
+        let shown = caption.waitForExistence(timeout: 8)
+        save(app, "recette-carte")
+        XCTAssertTrue(shown, "La carte ne s’affiche pas.")
+        closeBlockingSheets(app)
+        let messages = app.buttons["Messages"].firstMatch
+        XCTAssertTrue(messages.waitForExistence(timeout: 6) && messages.isHittable, "Onglet Messages couvert. \(visibleLabels(app))")
+        forceTap(messages)
+        let thread = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Ouvrir la conversation")).firstMatch
+        XCTAssertTrue(thread.waitForExistence(timeout: 15), "Aucune conversation à ouvrir. \(visibleLabels(app))")
+        forceTap(thread)
+        let composer = app.textViews["Écrivez un message..."].firstMatch
+        XCTAssertTrue(composer.waitForExistence(timeout: 8), "Compositeur de message absent.")
+        forceTap(composer)
+        let keyboard = app.keyboards.firstMatch.waitForExistence(timeout: 6)
+        save(app, "recette-messages")
+        XCTAssertTrue(keyboard, "Le clavier du message ne s’ouvre pas.")
+    }
+
+    private func closeBlockingSheets(_ app: XCUIApplication) {
+        let closer = NSPredicate(format: "label BEGINSWITH %@", "Fermer")
+        for _ in 0..<6 {
+            if app.buttons["Annonces"].exists && app.buttons["Annonces"].isHittable { return }
+            let button = app.buttons.matching(closer).firstMatch
+            if button.exists {
+                forceTap(button)
+                RunLoop.current.run(until: Date().addingTimeInterval(0.4))
+                continue
+            }
+            app.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.08)).tap()
+            RunLoop.current.run(until: Date().addingTimeInterval(0.4))
+        }
+    }
+
     func testQaLoginSessionAndSurfaces() throws {
         let app = XCUIApplication()
         app.launch()

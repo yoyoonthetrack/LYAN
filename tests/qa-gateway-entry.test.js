@@ -22,6 +22,20 @@ async function withEntry(fn) {
     try { await fn({ base, forwarded, logs }); } finally { server.close(); }
 }
 
+test('fenêtre de recette : 0 % et 70 % pour un litige QA, jamais un litige canonique', () => {
+    const { admitRecipeSettlement } = require('../scripts/qa/gateway-entry');
+    const qa = { windowOpen: true, qa: true, milestoneId: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', disputeId: 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb', execute: false, body: { confirm: true, pct: 0, note: 'recette' } };
+    assert.equal(admitRecipeSettlement(qa).code, 'ADMITTED');
+    assert.equal(admitRecipeSettlement({ ...qa, body: { confirm: true, pct: 70, note: 'recette' } }).code, 'ADMITTED');
+    assert.equal(admitRecipeSettlement({ ...qa, body: { confirm: true, pct: 50, note: 'recette' } }).code, 'QA_DISPUTE_AMOUNT');
+    assert.equal(admitRecipeSettlement({ ...qa, windowOpen: false }).code, 'QA_ADMIN_WRITE_FENCED');
+    assert.equal(admitRecipeSettlement({ ...qa, qa: false }).code, 'QA_REQUEST_NOT_QA_AUTHOR');
+    assert.equal(admitRecipeSettlement({ ...qa, disputeId: 'c564b36b-c6f2-4afb-841b-e77748de10e2' }).code, 'QA_DISPUTE_CANONICAL');
+    assert.equal(admitRecipeSettlement({ ...qa, milestoneId: DISPUTE_C_MILESTONE }).code, 'QA_DISPUTE_CANONICAL');
+    assert.equal(admitRecipeSettlement({ ...qa, execute: true, body: { confirm: true } }).code, 'ADMITTED');
+    assert.equal(admitRecipeSettlement({ ...qa, execute: true, body: { confirm: true, amount_cents: 1 } }).code, 'QA_DISPUTE_AMOUNT');
+});
+
 test('les annonces préexistantes sont protégées par identifiant exact, quel que soit leur titre', () => {
     assert.deepEqual(DEFAULT_PROTECTED_REQUEST_IDS, ['3a11a22e-91d4-4dbf-ab70-38184d8f692c', 'c02361df-02a1-4724-8898-fa0d9ba84ec4']);
 });
