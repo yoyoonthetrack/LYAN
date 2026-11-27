@@ -7,6 +7,24 @@
 
 BEGIN;
 
+-- Garde d'ordre : n'écrase que la fonction du schéma 107/108 (empreinte relevée sur le projet QA hébergé), ou refait la 109 (idempotence).
+DO $guard$
+DECLARE
+    v_actual text;
+BEGIN
+    IF to_regprocedure('public.lyann_notify_on_message()') IS NULL THEN
+        RAISE EXCEPTION '109 refusée : public.lyann_notify_on_message() est absente.';
+    END IF;
+    IF pg_get_functiondef('public.lyann_notify_on_message()'::regprocedure) LIKE '%payment_secured_notice%' THEN
+        RETURN; -- déjà appliquée : la ré-application est idempotente
+    END IF;
+    v_actual := md5(pg_get_functiondef('public.lyann_notify_on_message()'::regprocedure));
+    IF v_actual IS DISTINCT FROM '6cfc49d6185212acbf543ca1bc56df0e' THEN
+        RAISE EXCEPTION '109 refusée : lyann_notify_on_message() n''est pas dans l''état attendu (empreinte %). Rebaser la migration.', v_actual;
+    END IF;
+END
+$guard$;
+
 CREATE OR REPLACE FUNCTION public.lyann_notify_on_message()
 RETURNS trigger
 LANGUAGE plpgsql

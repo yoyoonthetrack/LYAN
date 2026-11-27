@@ -19,6 +19,35 @@
 
 BEGIN;
 
+-- Garde d'ordre : les quatre fonctions remplacées doivent être exactement celles du schéma 107/108 (empreintes relevées sur le
+-- projet QA hébergé), sauf si la 110 est déjà installée (ré-application idempotente). Sinon : arrêt sans rien changer.
+DO $guard$
+DECLARE
+    v_fn record;
+    v_actual text;
+BEGIN
+    IF to_regclass('public.fee_policies') IS NOT NULL THEN
+        RETURN;
+    END IF;
+    FOR v_fn IN
+        SELECT * FROM (VALUES
+            ('public.lyann_guard_payment_insert()',                           'caab6e979d239bacab2a0b572754adb2'),
+            ('public.lyann_insert_milestone_payment(uuid,jsonb)',             '972a07e8af38a5b54928b3168599958a'),
+            ('public.lyann_dispute_settlement_decide(uuid,uuid,integer,text,jsonb)', 'e90fdcec5a75938d5cc971c2a634b374'),
+            ('public.lyann_dispute_settlement_record_refund(uuid,uuid,text,bigint)', '26568647a1e1bf92c7ce4dff47da0d32')
+        ) AS t(signature, expected)
+    LOOP
+        IF to_regprocedure(v_fn.signature) IS NULL THEN
+            RAISE EXCEPTION '110 refusée : % est absente.', v_fn.signature;
+        END IF;
+        v_actual := md5(pg_get_functiondef(v_fn.signature::regprocedure));
+        IF v_actual IS DISTINCT FROM v_fn.expected THEN
+            RAISE EXCEPTION '110 refusée : % n''est pas dans l''état attendu (empreinte %). Rebaser la migration.', v_fn.signature, v_actual;
+        END IF;
+    END LOOP;
+END
+$guard$;
+
 -- 1. Règles versionnées (immuables) -----------------------------------------------------------------------------
 CREATE TABLE IF NOT EXISTS public.fee_policies (
     version text PRIMARY KEY,

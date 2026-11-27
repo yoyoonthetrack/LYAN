@@ -167,6 +167,27 @@ test('migrations 109 et 110 : application, ordre, idempotence, rollbacks, privil
     }
     const quoteVersion = (quoteId) => value(`SELECT fee_policy_version FROM public.quotes WHERE id = '${quoteId}'`);
 
+    await t.test('gardes d’ordre : 109 et 110 refusent de remplacer une fonction qui a dérivé du schéma attendu, sans rien changer', async () => {
+        const reference = definitions();
+        apply('110_fee_policy_versioning_rollback.sql');
+        apply('109_payment_secured_notice_skip_rollback.sql');
+        try {
+            sql('ALTER FUNCTION public.lyann_guard_payment_insert() COST 77');
+            assert.throws(() => apply('110_fee_policy_versioning.sql'), /110 refusée/);
+            assert.equal(value("SELECT to_regclass('public.fee_policies') IS NULL"), 't', '110 refusée : aucune table créée');
+            sql('ALTER FUNCTION public.lyann_guard_payment_insert() COST 100');
+            sql('ALTER FUNCTION public.lyann_notify_on_message() COST 77');
+            assert.throws(() => apply('109_payment_secured_notice_skip.sql'), /109 refusée/);
+            sql('ALTER FUNCTION public.lyann_notify_on_message() COST 100');
+        } finally {
+            sql('ALTER FUNCTION public.lyann_guard_payment_insert() COST 100');
+            sql('ALTER FUNCTION public.lyann_notify_on_message() COST 100');
+        }
+        apply('109_payment_secured_notice_skip.sql');
+        apply('110_fee_policy_versioning.sql');
+        assert.equal(definitions(), reference, 'retour exact à l’état avant essai');
+    });
+
     await t.test('activation puis cycle de vie 5 % + 5 % : notifications, remboursement détecté, annulation, plans de remboursement', async () => {
         const legacy = await fund('Historique avant activation', 180); // payé en v1_3_3
         apply('110_fee_policy_activate_v2_5_5.sql');
