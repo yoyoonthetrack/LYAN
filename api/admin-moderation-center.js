@@ -730,12 +730,19 @@ function createModerationCenter(deps) {
                 if (q) rows = rows.filter((row) => excerpt(row.content || row.content_pending || '', 400).toLowerCase().includes(q));
 
                 let pendingComments = [];
+                let pendingRequests = [];
                 if (tab === 'queue') {
                     const comments = await supabaseAdmin.from('bokantaj_comments').select('*').eq('public_moderation_status', 'pending').order('created_at', { ascending: false }).limit(50);
                     if (!comments.error) pendingComments = comments.data || [];
+                    const requests = await supabaseAdmin.from('requests').select('id, requester_id, title, description, public_moderation_status, created_at, location, city, territory').eq('public_moderation_status', 'pending').order('created_at', { ascending: false }).limit(50);
+                    if (!requests.error) pendingRequests = requests.data || [];
                 }
 
-                const authorIds = [...rows, ...pendingComments].map((row) => row.author_id);
+                const authorIds = [
+                    ...rows.map((row) => row.author_id),
+                    ...pendingComments.map((row) => row.author_id),
+                    ...pendingRequests.map((row) => row.requester_id)
+                ];
                 const profiles = await loadProfiles(authorIds);
                 const jobs = await loadJobsFor(subject, rows.map((row) => row.id));
                 const reports = await loadReportsFor({
@@ -759,7 +766,14 @@ function createModerationCenter(deps) {
                     tab,
                     engine,
                     rows: rows.map((row) => decorate(row, tab === 'comments' ? 'comment' : 'post')),
-                    extra: tab === 'queue' ? pendingComments.map((row) => decorate(row, 'comment')) : []
+                    extra: tab === 'queue' ? [
+                        ...pendingComments.map((row) => decorate(row, 'comment')),
+                        ...pendingRequests.map((row) => {
+                            const item = decorateContent(row, 'request');
+                            item.author_name = profileName(profiles[row.requester_id]);
+                            return item;
+                        })
+                    ] : []
                 });
             } catch (err) {
                 return res.status(503).json({ success: false, error: err.message || 'Console de modération indisponible.' });

@@ -105,6 +105,11 @@ window.fetchWithAdminAuth = async function(url, options = {}) {
         headers.Authorization = `Bearer ${token}`;
         if (window.currentAdminUser) window.currentAdminUser.token = token;
     }
+    // Dans l'application, un fetch vers le backend HTTP est bloqué. Le client
+    // passe déjà par le pont natif : le back-office utilise le même chemin.
+    if (typeof url === 'string' && url.startsWith('/v1/') && typeof window.lyannBackendFetch === 'function') {
+        return window.lyannBackendFetch(url, { ...options, headers });
+    }
     return fetch(url, { ...options, headers });
 };
 
@@ -451,9 +456,7 @@ window.runAdminAuthCheck = async function(reason = 'BOOT') {
 
         let meRes;
         try {
-            meRes = await fetch('/v1/admin/me', {
-                headers: { 'Authorization': `Bearer ${token}` }
-            });
+            meRes = await window.fetchWithAdminAuth('/v1/admin/me');
         } catch (netErr) {
             console.error("[AUTH ENGINE] Network error on /v1/admin/me:", netErr);
             setViewState('ERROR', "⚠️ Impossible de contacter le serveur d'administration. Problème réseau temporaire.");
@@ -492,9 +495,7 @@ window.runAdminAuthCheck = async function(reason = 'BOOT') {
             const { data: refreshData } = await window.LYANN_API_CLIENT.supabase.auth.refreshSession();
             if (refreshData?.session?.access_token) {
                 const newToken = refreshData.session.access_token;
-                const meResRetry = await fetch('/v1/admin/me', {
-                    headers: { 'Authorization': `Bearer ${newToken}` }
-                });
+                const meResRetry = await window.fetchWithAdminAuth('/v1/admin/me');
                 if (meResRetry.ok) {
                     const meDataRetry = await meResRetry.json();
                     if (meDataRetry.success) {
@@ -906,7 +907,8 @@ document.addEventListener('DOMContentLoaded', async () => {
         'sec-protection': ['finance.read'],
         'sec-disputes': ['disputes.read', 'disputes.manage'],
         'sec-cancellations': ['disputes.manage', 'finance.refund'],
-        'sec-audit-logs': ['audit.read']
+        'sec-audit-logs': ['audit.read'],
+        'sec-content': ['moderation.manage']
     };
 
     function adminCanSeeSection(sectionId) {
