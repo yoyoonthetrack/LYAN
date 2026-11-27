@@ -17402,7 +17402,33 @@ body.is-native-app .navbar .nav-auth-btn {
     }
 
     .account-desktop-sidebar {
+        display: flex !important;
+        flex-direction: row !important;
+        align-items: center !important;
+        width: 100% !important;
+        min-width: 0 !important;
+        overflow-x: auto !important;
+        border-right: 0 !important;
+        border-bottom: 1px solid #EAE6DF !important;
+        padding: 8px 12px !important;
+        box-sizing: border-box !important;
+    }
+
+    .account-desktop-sidebar .sidebar-user-profile,
+    .account-desktop-sidebar .sidebar-footer {
         display: none !important;
+    }
+
+    .account-desktop-sidebar .sidebar-nav-menu {
+        display: flex !important;
+        flex-direction: row !important;
+        gap: 8px !important;
+        width: max-content !important;
+    }
+
+    .account-desktop-sidebar .sidebar-nav-btn {
+        white-space: nowrap !important;
+        min-height: 44px !important;
     }
 
     .account-desktop-main {
@@ -17671,7 +17697,33 @@ body.is-native-app .navbar .nav-auth-btn {
     }
 
     .account-desktop-sidebar {
+        display: flex !important;
+        flex-direction: row !important;
+        align-items: center !important;
+        width: 100% !important;
+        min-width: 0 !important;
+        overflow-x: auto !important;
+        border-right: 0 !important;
+        border-bottom: 1px solid #EAE6DF !important;
+        padding: 8px 12px !important;
+        box-sizing: border-box !important;
+    }
+
+    .account-desktop-sidebar .sidebar-user-profile,
+    .account-desktop-sidebar .sidebar-footer {
         display: none !important;
+    }
+
+    .account-desktop-sidebar .sidebar-nav-menu {
+        display: flex !important;
+        flex-direction: row !important;
+        gap: 8px !important;
+        width: max-content !important;
+    }
+
+    .account-desktop-sidebar .sidebar-nav-btn {
+        white-space: nowrap !important;
+        min-height: 44px !important;
     }
 
     .account-desktop-main {

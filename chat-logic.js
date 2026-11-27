@@ -2193,7 +2193,7 @@ window.openPreviousQuoteVersion = function(quoteId) {
     if (existing) existing.remove();
     const overlay = document.createElement('div');
     overlay.id = 'quotePreviousVersion';
-    overlay.style.cssText = 'position:fixed; inset:0; z-index:10040; background:rgba(15,23,42,0.45); display:flex; align-items:flex-end; justify-content:center; padding:12px;';
+    overlay.style.cssText = 'position:fixed; inset:0; z-index:1000010; background:rgba(15,23,42,0.45); display:flex; align-items:flex-end; justify-content:center; padding:12px;';
     const panel = document.createElement('div');
     panel.className = 'chat-timeline-card';
     panel.style.cssText = 'width:min(520px, 100%); background:#fff; border-radius:18px; padding:16px;';
@@ -2494,7 +2494,7 @@ window.openQuoteRevision = function(quoteId, mode) {
     if (!rows.length) rows.push({ title: '', description: '', amount: '' });
     const overlay = document.createElement('div');
     overlay.id = 'quoteRevisionOverlay';
-    overlay.style.cssText = 'position:fixed; inset:0; z-index:10040; background:rgba(15,23,42,0.45); display:flex; align-items:flex-end; justify-content:center; padding:12px;';
+    overlay.style.cssText = 'position:fixed; inset:0; z-index:1000010; background:rgba(15,23,42,0.45); display:flex; align-items:flex-end; justify-content:center; padding:12px;';
     const panel = document.createElement('form');
     panel.style.cssText = 'width:min(560px, 100%); max-height:min(88vh, 760px); overflow:auto; background:#fff; border-radius:18px; padding:16px; display:flex; flex-direction:column; gap:10px;';
     const title = document.createElement('h3');
