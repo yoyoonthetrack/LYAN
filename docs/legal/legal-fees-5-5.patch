@@ -1,0 +1,18 @@
+--- a/legal.html
++++ b/legal.html
+@@ -513,9 +513,12 @@
+   <summary>Frais LYANN</summary>
+   <div class="legal-article-body">
+ 
+-<p>Pour chaque paiement par étape payé, le Demandeur paie des frais de protection de 3&nbsp;% du prix du paiement par étape, avec un minimum de 1,49&nbsp;€. Le Lyanneur verse une commission de 3&nbsp;% du même prix. Les deux montants sont calculés en centimes et arrondis au centime le plus proche, au demi-centime supérieur. Le minimum s’applique à chaque paiement, donc à chaque paiement par étape, et non une seule fois pour tout le devis.</p>
+-<p>Exemple pour 100,00&nbsp;€&nbsp;: les 3&nbsp;% font 3,00&nbsp;€, au-dessus du minimum. Le Demandeur paie 103,00&nbsp;€ et le Lyanneur reçoit 97,00&nbsp;€.</p>
+-<p>Exemple pour 10,00&nbsp;€&nbsp;: les 3&nbsp;% feraient 0,30&nbsp;€, le minimum de 1,49&nbsp;€ s’applique. Le Demandeur paie 11,49&nbsp;€ et le Lyanneur reçoit 9,70&nbsp;€.</p>
++<!-- VALIDATION JURIDIQUE REQUISE AVANT PUBLICATION (docs/legal/CGU_FRAIS_5_5_PROJET.md) -->
++<p>Pour chaque paiement par étape payé, le Demandeur paie des frais de protection de 5&nbsp;% du prix du paiement par étape, avec un minimum de 1,49&nbsp;€. Le Lyanneur verse une commission de 5&nbsp;% du même prix. Les deux montants sont calculés en centimes et arrondis au centime le plus proche, au demi-centime supérieur. Le minimum de 1,49&nbsp;€ s’applique aux frais de protection du Demandeur, à chaque paiement par étape, et non une seule fois pour tout le devis.</p>
++<p>Avant de payer, le Demandeur voit le prix du paiement par étape, les frais de protection et le total à payer. Avant d’accepter un devis, le Lyanneur voit le montant net qu’il recevra pour chaque paiement par étape, commission déduite.</p>
++<p>Exemple pour 100,00&nbsp;€&nbsp;: les 5&nbsp;% font 5,00&nbsp;€, au-dessus du minimum. Le Demandeur paie 105,00&nbsp;€ et le Lyanneur reçoit 95,00&nbsp;€.</p>
++<p>Exemple pour 10,00&nbsp;€&nbsp;: les 5&nbsp;% feraient 0,50&nbsp;€, le minimum de 1,49&nbsp;€ s’applique aux frais du Demandeur. Le Demandeur paie 11,49&nbsp;€ et le Lyanneur reçoit 9,50&nbsp;€.</p>
++<p><strong>Les devis déjà établis avant l’entrée en vigueur de ces taux gardent les conditions affichées lors de leur création</strong> (3&nbsp;% de frais de protection et 3&nbsp;% de commission, minimum de 1,49&nbsp;€). Une modification ou un avenant sur un devis déjà établi ne change pas ses taux. Les nouveaux taux s’appliquent uniquement aux devis créés à partir de leur entrée en vigueur.</p>
+ <p><strong>Aucun autre frais n’est ajouté au moment du paiement.</strong> Les formules d’abonnement payantes ne sont pas ouvertes et ne sont pas facturées.</p>
+ 
+   </div>
