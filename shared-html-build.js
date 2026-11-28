@@ -272,6 +272,10 @@ function assertRecipeNativeBundle(stamp, html) {
     if (stamp.lock !== REBUILD_NATIVE_REF) throw new Error('Un paquet QA Rebuild doit verrouiller Supabase sur ' + REBUILD_NATIVE_REF + '.');
     if (body.includes('tdktfbtqceldlaeqjtow')) throw new Error('Un paquet QA Rebuild ne peut pas viser Staging.');
     if (!body.includes(REBUILD_NATIVE_REF)) throw new Error('Le HTML QA Rebuild ne contient pas le verrou Rebuild.');
+    if (String(process.env.LYANN_CUTOVER_NEW_PRODUCTION || '') === '1') {
+      if (stamp.backend !== 'https://lyann.app') throw new Error('Le paquet iOS définitif vise https://lyann.app.');
+      return;
+    }
     if (stamp.backend && !/^http:\/\/(127\.0\.0\.1|192\.168(\.\d{1,3}){2}|10(\.\d{1,3}){3}|172\.(1[6-9]|2\d|3[01])(\.\d{1,3}){2}):\d{2,5}$/.test(stamp.backend)) {
       throw new Error('Un paquet QA Rebuild ne peut viser qu\'un backend du réseau local.');
     }

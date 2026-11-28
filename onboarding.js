@@ -204,9 +204,12 @@ runOnDomReady(() => {
                             await startNativeAppleSignIn();
                             return;
                         }
+                        // Google web : l'origine exacte, sans barre finale. GoTrue n'accepte
+                        // https://hôte/ que si cette forme, ou /** , figure dans la liste.
+                        // Sinon il remplace le retour par la Site URL.
                         const redirectUrl = provider === 'apple'
                             ? appleWebCallbackUrl()
-                            : (isNative ? CANONICAL_NATIVE_CALLBACK : window.location.origin + '/');
+                            : (isNative ? CANONICAL_NATIVE_CALLBACK : window.location.origin);
                         const options = {
                             redirectTo: redirectUrl,
                             skipBrowserRedirect: provider === 'apple' ? false : isNative

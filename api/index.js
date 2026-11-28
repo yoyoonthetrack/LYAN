@@ -10,7 +10,7 @@
  * deleted in a later cleanup after regression validation.
  */
 const { createClient } = require('@supabase/supabase-js');
-const { inspectStripeEnv, stagingBrowserOriginAllowed } = require('./stripe-policy');
+const { inspectStripeEnv, stagingBrowserOriginAllowed, publicPaymentsClosed, isStripeWebhookPath, isPublicPaymentPath, stripeTestBetaReady, publicPaymentAccess, stripeKeysForRuntime, loadStripeTestBetaAllowlist, stripeTestBetaUserIds } = require('./stripe-policy');
 const { assertHostedIsolation, browserOriginAllowed, runtimeIdentity, hostedKind, rebuildBrowserOriginAllowed, rebuildStripeTestAllowed } = require('./runtime-isolation');
 let expressApp = null;
 function getExpressApp() {
@@ -98,16 +98,35 @@ function isDisabledProductionRoute(path) {
 }
 
 function isStripeWebhook(path) {
-    return path === '/v1/payments/webhook'
-        || path === '/v1/webhooks/stripe'
-        || path === '/payments/webhook'
-        || path === '/webhooks/stripe'
-        || path === '/api/payments/webhook'
-        || path === '/api/webhooks/stripe';
+    return isStripeWebhookPath(path);
 }
 
 function isFinancialRoute(path) {
     return PRODUCTION_FINANCIAL_ROUTES.has(path) || isStripeWebhook(path);
+}
+
+function isMissionLifecycleRoute(path) {
+    return path === '/v1/milestones/start-work'
+        || path === '/v1/milestones/submit-completion'
+        || path === '/v1/milestones/raise-dispute'
+        || path === '/v1/milestones/request-cancel'
+        || path === '/v1/milestones/decide-cancel';
+}
+
+async function bearerUserId(req) {
+    const authHeader = req.headers.authorization || req.headers.Authorization || '';
+    if (!authHeader.startsWith('Bearer ')) return null;
+    const token = authHeader.slice('Bearer '.length).trim();
+    if (!token) return null;
+    const client = getAdminClient();
+    if (!client) return null;
+    try {
+        const { data, error } = await client.auth.getUser(token);
+        if (error || !data?.user?.id) return null;
+        return data.user.id;
+    } catch (_) {
+        return null;
+    }
 }
 
 function isProductionSupabaseConfigured() {
@@ -241,8 +260,24 @@ module.exports = async function lyannApiGateway(req, res) {
         );
     }
 
-    const stripeEnv = inspectStripeEnv(process.env);
-    if (hasFinancialRoute && process.env.STRIPE_LIVE_ENABLED !== 'true' && stripeEnv.liveBlocked) {
+    const stripeEnv = inspectStripeEnv(stripeKeysForRuntime(process.env));
+    if (publicPaymentsClosed(process.env)) {
+        const paymentPaths = paths.filter(isPublicPaymentPath);
+        if (paymentPaths.length) {
+            // Un en-tête qui ajoute un chemin de webhook ne doit pas ouvrir une route de paiement.
+            const webhookOnly = paymentPaths.every(isStripeWebhookPath);
+            let userId = null;
+            let allowlist;
+            if (!webhookOnly && stripeTestBetaReady(process.env).open) {
+                userId = await bearerUserId(req);
+                const stored = await loadStripeTestBetaAllowlist(getAdminClient());
+                allowlist = Array.isArray(stored) ? stored : stripeTestBetaUserIds(process.env);
+            }
+            const access = publicPaymentAccess(process.env, { webhook: webhookOnly, userId, allowlist });
+            if (!access.allow) return jsonError(res, access.status, access.code, access.error);
+        }
+    }
+    if (hasFinancialRoute && !matchesAnyPath(paths, isMissionLifecycleRoute) && process.env.STRIPE_LIVE_ENABLED !== 'true' && stripeEnv.liveBlocked) {
         return jsonError(res, 503, 'STRIPE_LIVE_DISABLED', 'Stripe Live est désactivé.');
     }
     if (hasFinancialRoute && (stripeEnv.secretKind === 'invalid' || stripeEnv.publishableKind === 'invalid')) {

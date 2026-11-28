@@ -2877,7 +2877,7 @@ const LYANN_API_CLIENT = {
         
         if (state === 'AGREED') {
             if (isRequester) {
-                actions.push({ id: 'PAY_MISSION', label: 'Payer et confirmer', type: 'primary' });
+                actions.push({ id: 'PAY_MISSION', label: 'Paiements bientôt disponibles', type: 'primary' });
             } else {
                 actions.push({ id: 'WAITING_PAYMENT', label: 'En attente du paiement', type: 'disabled' });
             }

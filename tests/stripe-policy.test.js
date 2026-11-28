@@ -5,6 +5,7 @@ const assert = require('node:assert/strict');
 const fs = require('fs');
 const {
     inspectStripeEnv,
+    publicPaymentsClosed,
     liveActivationDecision,
     connectAccountSavePlan,
     buildAccountUpdateLinkParams,
@@ -164,6 +165,8 @@ test('live stays blocked until both keys, the webhook secret and the flag agree'
     assert.equal(inspectStripeEnv(liveEnv).liveBlocked, false);
     assert.equal(inspectStripeEnv({ ...liveEnv, STRIPE_WEBHOOK_SECRET: '' }).mode, 'invalid');
     assert.equal(inspectStripeEnv({ ...liveEnv, STRIPE_SECRET_KEY: 'sk_test_unit' }).liveBlocked, true);
+    assert.equal(publicPaymentsClosed({ LYANN_PUBLIC_PAYMENTS: 'closed' }), true);
+    assert.equal(publicPaymentsClosed({}), false);
     assert.equal(inspectStripeEnv({ ...TEST_ENV, STRIPE_LIVE_ENABLED: 'true' }).mode, 'invalid');
     const ready = liveActivationDecision(liveEnv, { connectTableReady: true, webhookLivemode: true });
     assert.equal(ready.ok, true);

@@ -3148,6 +3148,39 @@ function notifyActionUnavailable(err) {
     else alert(msg);
 }
 
+const STRIPE_TEST_NOTICE = 'Mode test — Aucun argent réel';
+
+async function stripeTestCheckoutAllowed() {
+    try {
+        const client = window.LYANN_API_CLIENT;
+        if (!client || typeof client.authorizedBackendJson !== 'function') return false;
+        const outcome = await client.authorizedBackendJson('/v1/payments/config', { method: 'GET' });
+        const data = outcome && outcome.data;
+        if (!outcome || outcome.error || !data) return false;
+        const key = String(data.publishableKey || '');
+        if (data.stripe_mode !== 'test') return false;
+        if (key.startsWith('pk_live_') || !key.startsWith('pk_test_')) return false;
+        if (data.payments_audience !== 'stripe_test_beta') return false;
+        return data.test_notice === STRIPE_TEST_NOTICE;
+    } catch (_) {
+        return false;
+    }
+}
+
+function showStripeTestNotice() {
+    const overlay = document.getElementById('chatCheckoutOverlay');
+    if (!overlay) return;
+    let note = document.getElementById('coStripeTestNotice');
+    if (!note) {
+        note = document.createElement('p');
+        note.id = 'coStripeTestNotice';
+        note.setAttribute('role', 'status');
+        note.style.cssText = 'margin:0 0 12px;padding:10px 12px;border-radius:12px;background:#F4EFE4;color:#1F2A24;font-weight:700;';
+        overlay.insertBefore(note, overlay.firstChild);
+    }
+    note.textContent = STRIPE_TEST_NOTICE;
+}
+
 async function handleChatAction(actionId, missionOrExtra = null, extraDataInput = null) {
     if (!await window.LYANN_ROUTER.requireAuthForInteraction('proposal', { actionId, contactId: currentChatContact?.id, requestId: currentChatContact?.requestId })) return;
     const extraData = (missionOrExtra && missionOrExtra.quoteId) ? missionOrExtra : (extraDataInput || {});
@@ -3281,6 +3314,13 @@ async function handleChatAction(actionId, missionOrExtra = null, extraDataInput 
     }
 
     else if (actionId === 'PAY_MISSION') {
+        const allowed = await stripeTestCheckoutAllowed();
+        if (!allowed) {
+            const paymentsPaused = 'Les paiements sécurisés seront prochainement disponibles. Le devis et la mission restent actifs.';
+            if (typeof chatToast === 'function') chatToast(paymentsPaused);
+            else if (typeof window.lyannAlert === 'function') window.lyannAlert(paymentsPaused);
+            return;
+        }
         const hintedMilestoneId = (extraData && extraData.milestoneId) || (mission && mission.milestoneId) || null;
         const payingQuote = quoteForPayAction({
             milestoneId: hintedMilestoneId,
@@ -3330,6 +3370,7 @@ async function handleChatAction(actionId, missionOrExtra = null, extraDataInput 
                     }
                     if (milestoneId) chatCheckoutOverlay.dataset.milestoneId = milestoneId;
                     else delete chatCheckoutOverlay.dataset.milestoneId;
+                    showStripeTestNotice();
                     openChatChildSurface('chatCheckoutOverlay');
                     const ensureStripeCheckout = () => {
                         if (window.LYANN_STRIPE && typeof window.LYANN_STRIPE.prepareCheckout === 'function') {

@@ -50,6 +50,7 @@ test('un paquet QA Rebuild exige le verrou Rebuild, refuse Production, Staging e
   const ok = { supabase: 'bmbmdnytctdxktwjmmqn', lock: 'bmbmdnytctdxktwjmmqn', backend: 'http://192.168.1.27:8787' };
   const html = '<html>bmbmdnytctdxktwjmmqn</html>';
   const previous = process.env.LYANN_SUPABASE_LOCK;
+  const previousCutover = process.env.LYANN_CUTOVER_NEW_PRODUCTION;
   process.env.LYANN_SUPABASE_LOCK = 'bmbmdnytctdxktwjmmqn';
   try {
     assert.doesNotThrow(() => assertRecipeNativeBundle(ok, html));
@@ -60,8 +61,14 @@ test('un paquet QA Rebuild exige le verrou Rebuild, refuse Production, Staging e
     assert.throws(() => assertRecipeNativeBundle(ok, '<html></html>'), /verrou Rebuild/);
     assert.throws(() => assertRecipeNativeBundle({ ...ok, backend: 'https://lyann.app' }, html), /réseau local/);
     assert.throws(() => assertRecipeNativeBundle({ ...ok, backend: 'http://8.8.8.8:80' }, html), /réseau local/);
+    process.env.LYANN_CUTOVER_NEW_PRODUCTION = '1';
+    assert.doesNotThrow(() => assertRecipeNativeBundle({ ...ok, backend: 'https://lyann.app' }, html));
+    assert.throws(() => assertRecipeNativeBundle({ ...ok, backend: 'https://www.lyann.app' }, html), /lyann\.app/);
+    assert.throws(() => assertRecipeNativeBundle(ok, '<html>bmbmdnytctdxktwjmmqn gzispjfoywklpqatjyop</html>'), /Production/);
   } finally {
     if (previous == null) delete process.env.LYANN_SUPABASE_LOCK;
     else process.env.LYANN_SUPABASE_LOCK = previous;
+    if (previousCutover == null) delete process.env.LYANN_CUTOVER_NEW_PRODUCTION;
+    else process.env.LYANN_CUTOVER_NEW_PRODUCTION = previousCutover;
   }
 });

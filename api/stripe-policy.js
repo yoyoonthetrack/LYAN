@@ -12,6 +12,167 @@ function keyKind(value, testPrefix, livePrefix) {
     return 'invalid';
 }
 
+const PAYMENTS_COMING_SOON_MESSAGE = 'Les paiements sécurisés seront prochainement disponibles.';
+const STRIPE_TEST_NOTICE = 'Mode test — Aucun argent réel';
+const STRIPE_TEST_BETA_USER = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+
+// Clés QA dédiées. Elles ne remplacent jamais STRIPE_SECRET_KEY quand celle-ci est une clé Live.
+function dedicatedStripeTestEnv(env = process.env) {
+    const secret = String(env && env.STRIPE_TEST_SECRET_KEY || '');
+    const publishable = String(env && env.STRIPE_TEST_PUBLISHABLE_KEY || '');
+    const webhook = String(env && env.STRIPE_TEST_WEBHOOK_SECRET || '');
+    if (!secret.startsWith('sk_test_') || !publishable.startsWith('pk_test_') || !webhook || webhook.startsWith('whsec_live')) {
+        return null;
+    }
+    return {
+        ...env,
+        STRIPE_SECRET_KEY: secret,
+        STRIPE_PUBLISHABLE_KEY: publishable,
+        STRIPE_WEBHOOK_SECRET: webhook,
+        STRIPE_LIVE_ENABLED: 'false'
+    };
+}
+
+function stripeKeysForRuntime(env = process.env) {
+    if (!publicPaymentsClosed(env)) return env;
+    return dedicatedStripeTestEnv(env) || env;
+}
+
+function publicPaymentsClosed(env = process.env) {
+    return String(env && env.LYANN_PUBLIC_PAYMENTS || '') === 'closed';
+}
+
+function normalizePaymentPath(value) {
+    const raw = String(value || '').split('?')[0];
+    if (!raw) return '';
+    if (raw.startsWith('/api/v1')) return raw.slice(4);
+    if (raw.startsWith('/api/') && !raw.startsWith('/api/v1')) return '/v1' + raw.slice(4);
+    return raw;
+}
+
+function isStripeWebhookPath(path) {
+    const normalized = normalizePaymentPath(path);
+    return normalized === '/v1/payments/webhook'
+        || normalized === '/v1/webhooks/stripe'
+        || normalized === '/payments/webhook'
+        || normalized === '/webhooks/stripe';
+}
+
+function isPublicPaymentPath(path) {
+    const normalized = normalizePaymentPath(path);
+    return normalized === '/v1/payments/config'
+        || normalized === '/v1/payments/create-intent'
+        || normalized === '/v1/payments/create-milestone-intent'
+        || normalized === '/v1/payments/customer-session'
+        || normalized === '/v1/payments/saved-cards'
+        || normalized === '/v1/payments/refund-untransferred'
+        || normalized === '/v1/payments/validate-and-transfer'
+        || normalized === '/v1/milestones/release-payment'
+        || normalized === '/v1/milestones/claim-transfer'
+        || normalized.startsWith('/v1/payments/connect/')
+        || normalized.startsWith('/v1/payments/post-transfer-refund')
+        || isStripeWebhookPath(normalized);
+}
+
+// Liste fermée : identifiants utilisateur, séparés par des virgules ou des espaces.
+// Un jeton illisible ferme toute la liste. Stripe Live n'est jamais une valeur acceptée.
+function stripeTestBetaUserIds(env = process.env) {
+    const raw = String(env && env.LYANN_STRIPE_TEST_BETA_USER_IDS || '').trim();
+    if (!raw) return [];
+    const tokens = raw.split(/[\s,]+/).filter(Boolean);
+    if (!tokens.length || tokens.length > 64) return [];
+    const ids = [];
+    for (const token of tokens) {
+        const id = token.toLowerCase();
+        if (!STRIPE_TEST_BETA_USER.test(id)) return [];
+        if (!ids.includes(id)) ids.push(id);
+    }
+    return ids;
+}
+
+function stripeLiveMaterialPresent(env = process.env) {
+    const inspected = inspectStripeEnv(env);
+    return String(env && env.STRIPE_LIVE_ENABLED || '') === 'true'
+        || inspected.mode === 'live'
+        || inspected.secretKind === 'live'
+        || inspected.publishableKind === 'live';
+}
+
+// Fenêtre bêta : paiements publics fermés, clés de test complètes, secret de webhook, aucun matériau Live.
+function stripeTestBetaReady(env = process.env) {
+    if (!publicPaymentsClosed(env)) return { open: false, code: 'PUBLIC_PAYMENTS_NOT_CLOSED', allowlist: [] };
+    if (String(env && env.STRIPE_LIVE_ENABLED || '') === 'true') {
+        return { open: false, code: 'STRIPE_LIVE_FORBIDDEN', allowlist: [] };
+    }
+    const keys = stripeKeysForRuntime(env);
+    if (keyKind(keys.STRIPE_SECRET_KEY, 'sk_test_', 'sk_live_') === 'live' || keyKind(keys.STRIPE_PUBLISHABLE_KEY, 'pk_test_', 'pk_live_') === 'live') {
+        return { open: false, code: 'STRIPE_LIVE_FORBIDDEN', allowlist: [] };
+    }
+    const inspected = inspectStripeEnv(keys);
+    if (inspected.mode !== 'test' || inspected.secretKind !== 'test' || inspected.publishableKind !== 'test' || !inspected.webhookPresent) {
+        return { open: false, code: 'STRIPE_TEST_INCOMPLETE', allowlist: [] };
+    }
+    const allowlist = stripeTestBetaUserIds(env);
+    if (!allowlist.length) return { open: false, code: 'STRIPE_TEST_BETA_EMPTY', allowlist: [] };
+    return { open: true, code: 'STRIPE_TEST_BETA', allowlist };
+}
+
+function stripeTestBetaAllowlist(env, allowlist) {
+    if (Array.isArray(allowlist)) {
+        return allowlist.map((id) => String(id || '').trim().toLowerCase()).filter((id) => STRIPE_TEST_BETA_USER.test(id));
+    }
+    return stripeTestBetaUserIds(env);
+}
+
+function userMayUseStripeTestBeta(env, userId, allowlist) {
+    const ready = stripeTestBetaReady(env);
+    if (!ready.open) return false;
+    const id = String(userId || '').trim().toLowerCase();
+    return Boolean(id) && stripeTestBetaAllowlist(env, allowlist).includes(id);
+}
+
+function stripeTestBetaPartiesAllowed(allowlist, requesterId, providerId) {
+    const ids = new Set(stripeTestBetaAllowlist({}, Array.isArray(allowlist) ? allowlist : []));
+    const requester = String(requesterId || '').trim().toLowerCase();
+    const provider = String(providerId || '').trim().toLowerCase();
+    if (!STRIPE_TEST_BETA_USER.test(requester) || !STRIPE_TEST_BETA_USER.test(provider)) return false;
+    if (requester === provider) return false;
+    return ids.has(requester) && ids.has(provider);
+}
+
+async function loadStripeTestBetaAllowlist(client) {
+    if (!client || typeof client.from !== 'function') return null;
+    try {
+        const { data, error } = await client.from('lyann_stripe_test_beta').select('user_id');
+        if (error || !Array.isArray(data)) return null;
+        return data
+            .map((row) => String(row && row.user_id || '').trim().toLowerCase())
+            .filter((id) => STRIPE_TEST_BETA_USER.test(id));
+    } catch (_) {
+        return null;
+    }
+}
+
+function publicPaymentAccess(env = process.env, details = {}) {
+    if (!publicPaymentsClosed(env)) return { allow: true, code: 'PUBLIC_PAYMENTS_OPEN' };
+    const keys = stripeKeysForRuntime(env);
+    const secretKind = keyKind(keys.STRIPE_SECRET_KEY, 'sk_test_', 'sk_live_');
+    const publishableKind = keyKind(keys.STRIPE_PUBLISHABLE_KEY, 'pk_test_', 'pk_live_');
+    if (String(env && env.STRIPE_LIVE_ENABLED || '') === 'true' || secretKind === 'live' || publishableKind === 'live') {
+        return { allow: false, status: 503, code: 'STRIPE_LIVE_DISABLED', error: 'Stripe Live est désactivé.' };
+    }
+    const ready = stripeTestBetaReady(env);
+    if (!ready.open) {
+        return { allow: false, status: 503, code: 'PAYMENTS_COMING_SOON', error: PAYMENTS_COMING_SOON_MESSAGE };
+    }
+    if (details.webhook === true) return { allow: true, code: 'STRIPE_TEST_BETA_WEBHOOK' };
+    const allowlist = Array.isArray(details.allowlist) ? details.allowlist : undefined;
+    if (!userMayUseStripeTestBeta(env, details.userId, allowlist)) {
+        return { allow: false, status: 503, code: 'PAYMENTS_COMING_SOON', error: PAYMENTS_COMING_SOON_MESSAGE };
+    }
+    return { allow: true, code: 'STRIPE_TEST_BETA' };
+}
+
 function inspectStripeEnv(env = process.env) {
     const liveEnabled = env.STRIPE_LIVE_ENABLED === 'true';
     const secretKind = keyKind(env.STRIPE_SECRET_KEY, 'sk_test_', 'sk_live_');
@@ -438,6 +599,9 @@ function admitStripeWebhookEvent(event, env = process.env) {
     const ref = envSupabaseRef(env);
     const liveEvent = Boolean(event && event.livemode);
     if (liveEvent && env.STRIPE_LIVE_ENABLED !== 'true') {
+        return { ok: false, code: 'LIVE_EVENT_BLOCKED' };
+    }
+    if (liveEvent && ref === 'bmbmdnytctdxktwjmmqn') {
         return { ok: false, code: 'LIVE_EVENT_BLOCKED' };
     }
     if (!liveEvent && ref === PRODUCTION_REF) {
@@ -2223,7 +2387,7 @@ function webhookSigningSecrets(env = process.env) {
         && env.STRIPE_LIVE_ENABLED === 'true';
     const names = liveProcess
         ? ['STRIPE_WEBHOOK_SECRET', 'STRIPE_EVENT_DESTINATION_SECRET']
-        : ['STRIPE_WEBHOOK_SECRET', 'STRIPE_EVENT_DESTINATION_SECRET', 'STRIPE_CLI_WEBHOOK_SECRET'];
+        : ['STRIPE_TEST_WEBHOOK_SECRET', 'STRIPE_WEBHOOK_SECRET', 'STRIPE_EVENT_DESTINATION_SECRET', 'STRIPE_CLI_WEBHOOK_SECRET'];
     const secrets = [];
     for (const name of names) {
         const value = env && env[name];
@@ -2276,6 +2440,7 @@ function thinMoneyEvent(event) {
 function newPaymentIntakeDecision(env = process.env) {
     const value = env && typeof env.STRIPE_PAYMENTS_INTAKE === 'string' ? env.STRIPE_PAYMENTS_INTAKE.trim() : '';
     if (value === 'open') return { open: true, webhooksOpen: true, code: 'OPEN' };
+    if (stripeTestBetaReady(env).open) return { open: true, webhooksOpen: true, code: 'STRIPE_TEST_BETA' };
     if (value === 'closed') return { open: false, webhooksOpen: true, code: 'PAYMENTS_INTAKE_CLOSED' };
     const secretKind = keyKind(env && env.STRIPE_SECRET_KEY, 'sk_test_', 'sk_live_');
     const liveProcess = secretKind === 'live' || (env && env.STRIPE_LIVE_ENABLED === 'true');
@@ -2827,6 +2992,19 @@ module.exports = {
     qaConnectReturnOrigin,
     qaConnectReturnUrl,
     QA_CONNECT_RETURN_PATH,
+    PAYMENTS_COMING_SOON_MESSAGE,
+    STRIPE_TEST_NOTICE,
+    publicPaymentsClosed,
+    dedicatedStripeTestEnv,
+    stripeKeysForRuntime,
+    isStripeWebhookPath,
+    isPublicPaymentPath,
+    stripeTestBetaUserIds,
+    stripeTestBetaReady,
+    stripeTestBetaPartiesAllowed,
+    loadStripeTestBetaAllowlist,
+    userMayUseStripeTestBeta,
+    publicPaymentAccess,
     inspectStripeEnv,
     LIVE_WEBHOOK_PLAN,
     liveActivationDecision,

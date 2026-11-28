@@ -8,6 +8,12 @@ const path = require('node:path');
 const root = path.join(__dirname, '..');
 const read = (name) => fs.readFileSync(path.join(root, name), 'utf8');
 
+test('google web returns to the exact page origin, without a trailing slash', () => {
+    const source = read('onboarding.js');
+    assert.match(source, /isNative \? CANONICAL_NATIVE_CALLBACK : window\.location\.origin\)/);
+    assert.doesNotMatch(source, /CANONICAL_NATIVE_CALLBACK : window\.location\.origin \+ '\/'/);
+});
+
 test('welcome screen offers forgot-password without looping on itself', () => {
     const shell = read('app-shell.js');
     const script = read('script.js');
