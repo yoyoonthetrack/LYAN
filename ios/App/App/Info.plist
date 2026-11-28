@@ -56,8 +56,6 @@
 	<string>LYANN a besoin du micro uniquement si vous enregistrez une vidéo à envoyer dans une conversation.</string>
 	<key>NSAppTransportSecurity</key>
 	<dict>
-		<key>NSAllowsLocalNetworking</key>
-		<true/>
 		<key>NSExceptionDomains</key>
 		<dict>
 			<key>js.stripe.com</key>

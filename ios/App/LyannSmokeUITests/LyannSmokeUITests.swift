@@ -203,6 +203,50 @@ final class LyannSmokeUITests: XCTestCase {
         XCTAssertTrue(keyboard, "Le clavier du message ne s’ouvre pas.")
     }
 
+    func testMessageKeyboardTyping() throws {
+        let app = XCUIApplication()
+        let device = XCUIDevice.shared
+        let selector = NSSelectorFromString("setHardwareKeyboardConnected:")
+        if device.responds(to: selector) {
+            device.perform(selector, with: NSNumber(value: false))
+            note("hardware-keyboard-disconnected")
+        } else {
+            note("hardware-keyboard-api-absent")
+        }
+        app.launch()
+        if !app.buttons["Profil"].waitForExistence(timeout: 20) { signIn(app) }
+        XCTAssertTrue(app.buttons["Profil"].waitForExistence(timeout: 20), "Session recette absente.")
+        closeBlockingSheets(app)
+        let messages = app.buttons["Messages"].firstMatch
+        XCTAssertTrue(messages.waitForExistence(timeout: 8) && messages.isHittable, "Onglet Messages couvert.")
+        forceTap(messages)
+        let thread = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Ouvrir la conversation")).firstMatch
+        XCTAssertTrue(thread.waitForExistence(timeout: 15), "Aucune conversation à ouvrir.")
+        forceTap(thread)
+        let composer = app.textViews["Écrivez un message..."].firstMatch
+        XCTAssertTrue(composer.waitForExistence(timeout: 8), "Compositeur de message absent.")
+        forceTap(composer)
+        let keyboard = app.keyboards.firstMatch
+        note("focus-frame=\(keyboard.exists ? String(describing: keyboard.frame) : "none")")
+        composer.typeText("Recette clavier ok")
+        let typed = (composer.value as? String) ?? ""
+        XCTAssertTrue(typed.contains("Recette clavier ok"), "Le texte saisi n’apparaît pas.")
+        let onScreen = waitUntil(app, seconds: 4) {
+            keyboard.exists && keyboard.frame.height > 150 && keyboard.frame.minY < app.frame.maxY - 40
+        }
+        note(onScreen ? "letter-keys-visible" : "letter-keys-absent")
+        save(app, "recette-keyboard-typed")
+        XCTAssertTrue(onScreen, "Les touches du clavier ne sont pas visibles.")
+        note("composerMaxY=\(composer.frame.maxY) keyboardTop=\(keyboard.frame.minY)")
+        XCTAssertLessThanOrEqual(composer.frame.maxY, keyboard.frame.minY + 2, "Le compositeur passe sous le clavier.")
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0, dy: 0))
+            .withOffset(CGVector(dx: composer.frame.maxX + 36, dy: composer.frame.midY))
+            .tap()
+        let sent = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "Recette clavier ok")).firstMatch
+        XCTAssertTrue(sent.waitForExistence(timeout: 10), "Le message envoyé n’apparaît pas.")
+        save(app, "recette-keyboard-sent")
+    }
+
     private func closeBlockingSheets(_ app: XCUIApplication) {
         let closer = NSPredicate(format: "label BEGINSWITH %@", "Fermer")
         for _ in 0..<6 {
