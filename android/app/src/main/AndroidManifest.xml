@@ -30,6 +30,14 @@
                 <data android:scheme="app.lyann.dom" />
             </intent-filter>
 
+            <intent-filter android:autoVerify="true">
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="https" android:host="lyann.app" />
+                <data android:scheme="https" android:host="www.lyann.app" />
+            </intent-filter>
+
         </activity>
 
         <provider

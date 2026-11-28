@@ -1,7 +1,8 @@
 /**
  * Resolves which Supabase project the browser/native shell may use.
- * Production defaults are only for lyann.app and shipped native builds
- * that have no isolation lock. Local and Staging tests must inject config.
+ * The historic project remains the default only for the live web hosts
+ * (lyann.app, www, admin) until the domain cutover. A native build without
+ * an explicit injected lock fails closed and never opens that project.
  */
 (function attachLyannRuntimeConfig(root) {
   var PRODUCTION_REF = 'gzispjfoywklpqatjyop';
@@ -67,13 +68,17 @@
       return { ok: false, code: 'SUPABASE_CONFIG_REQUIRED', url: '', anonKey: '', backendOrigin: '' };
     }
 
-    if (isDeployedLyannWebHost(hostname) || (isNative && !lock)) {
+    if (isNative) {
+      return { ok: false, code: 'SUPABASE_CONFIG_REQUIRED', url: '', anonKey: '', backendOrigin: '' };
+    }
+
+    if (isDeployedLyannWebHost(hostname)) {
       return {
         ok: true,
-        code: isNative ? 'SHIPPED_NATIVE' : 'DEPLOYED_WEB',
+        code: 'DEPLOYED_WEB',
         url: PRODUCTION_URL,
         anonKey: PRODUCTION_ANON_KEY,
-        backendOrigin: hasExplicitBackend ? String(backendOrigin).replace(/\/$/, '') : (isNative ? PRODUCTION_ORIGIN : '')
+        backendOrigin: hasExplicitBackend ? String(backendOrigin).replace(/\/$/, '') : ''
       };
     }
 

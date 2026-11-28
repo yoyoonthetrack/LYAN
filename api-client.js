@@ -206,14 +206,17 @@ function resolveLyannClientBinding() {
     if (lock && lock !== LYANN_PRODUCTION_SUPABASE_REF) {
         return { ok: false, code: 'SUPABASE_CONFIG_REQUIRED', url: '', anonKey: '', backendOrigin: '' };
     }
+    if (input.isNative) {
+        return { ok: false, code: 'SUPABASE_CONFIG_REQUIRED', url: '', anonKey: '', backendOrigin: '' };
+    }
     const deployed = input.hostname === 'lyann.app' || input.hostname === 'www.lyann.app' || input.hostname === 'admin.lyann.app';
-    if (deployed || (input.isNative && !lock)) {
+    if (deployed) {
         return {
             ok: true,
-            code: deployed ? 'DEPLOYED_WEB' : 'SHIPPED_NATIVE',
+            code: 'DEPLOYED_WEB',
             url: LYANN_PRODUCTION_SUPABASE_URL,
             anonKey: LYANN_PRODUCTION_ANON_KEY,
-            backendOrigin: input.isNative ? LYANN_PRODUCTION_ORIGIN : ''
+            backendOrigin: ''
         };
     }
     return { ok: false, code: 'SUPABASE_CONFIG_REQUIRED', url: '', anonKey: '', backendOrigin: '' };

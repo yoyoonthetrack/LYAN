@@ -110,6 +110,7 @@ test('environnement de build: aucun Stripe, jamais Live, jamais lyann.app', () =
         assert.match(problemsFor({ [name]: 'x' }).join('\n'), new RegExp(name), name);
     }
     assert.match(problemsFor({ STRIPE_SECRET_KEY: 'sk_live_abcdefghijklmnop' }).join('\n'), /Live/);
+    assert.match(problemsFor({ LYANN_CUTOVER_NEW_PRODUCTION: '1' }).join('\n'), /bascule du domaine/);
     assert.match(problemsFor({ LYANN_REBUILD_PUBLIC_ORIGIN: 'https://lyann.app' }).join('\n'), /Production/);
     assert.match(problemsFor({ LYANN_REBUILD_PUBLIC_ORIGIN: 'https://admin.lyann.app' }).join('\n'), /Production/);
     assert.match(problemsFor({ LYANN_REBUILD_PUBLIC_ORIGIN: 'https://example.com' }).join('\n'), /origine publique/);
@@ -293,7 +294,7 @@ test('console admin: connexion Google sans aucune lecture de profiles.role côt�
     assert.match(body, /redirectTo: window\.location\.origin \+ window\.location\.pathname/);
     assert.doesNotMatch(body, /profiles|\.role\b|admin_members|from\(/);
     // Le droit d'accès reste décidé par le serveur au retour de Google.
-    assert.match(script, /fetch\('\/v1\/admin\/me'/);
+    assert.match(script, /fetchWithAdminAuth\('\/v1\/admin\/me'\)/);
     assert.match(script, /runAdminAuthCheck\('DOMContentLoaded'\)/);
 });
 

@@ -56,6 +56,7 @@ function rebuildPreviewEnvProblems(env) {
     if (String(env.LYANN_RUNTIME || '').toLowerCase() !== 'rebuild') problems.push('LYANN_RUNTIME doit être rebuild');
     if (env.VERCEL_PROJECT_NAME !== PROJECT_NAME) problems.push('projet Vercel inattendu');
     if (env.LYANN_VERCEL_CLI_DEPLOY !== '1') problems.push('LYANN_VERCEL_CLI_DEPLOY doit valoir 1 (publication par le script uniquement)');
+    if (String(env.LYANN_CUTOVER_NEW_PRODUCTION || '').trim()) problems.push('LYANN_CUTOVER_NEW_PRODUCTION est réservé à la bascule du domaine, pas à la Preview');
     const host = String(env.VERCEL_URL || '').replace(/^https?:\/\//, '').replace(/\/$/, '').toLowerCase();
     if (!PREVIEW_HOST.test(host)) problems.push('VERCEL_URL n\'est pas une URL de la Preview rebuild');
 

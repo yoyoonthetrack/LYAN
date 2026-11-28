@@ -11,7 +11,7 @@ const {
   STAGING_V2_REF,
   PRODUCTION_URL,
 } = require('../lyann-runtime-config.js');
-const { injectIsolatedSupabaseConfig, buildHtml } = require('../shared-html-build');
+const { injectIsolatedSupabaseConfig, buildHtml, stripHistoricNativeFallback } = require('../shared-html-build');
 const { assertStagingIsolation } = require('../scripts/staging-v2-guard');
 
 const STAGING_URL = `https://${STAGING_V2_REF}.supabase.co`;
@@ -55,11 +55,23 @@ test('staging inject is accepted and production is refused while locked', () => 
   assert.ok(blocked.code === 'SUPABASE_PRODUCTION_BLOCKED' || blocked.code === 'SUPABASE_LOCK_MISMATCH');
 });
 
-test('native without lock keeps the shipped production binding', () => {
+test('native without lock fails closed and never opens the historic project', () => {
   const resolved = resolveLyannRuntimeConfig({ isNative: true, hostname: 'localhost' });
-  assert.equal(resolved.ok, true);
-  assert.equal(resolved.code, 'SHIPPED_NATIVE');
-  assert.equal(resolved.url, PRODUCTION_URL);
+  assert.equal(resolved.ok, false);
+  assert.equal(resolved.code, 'SUPABASE_CONFIG_REQUIRED');
+  assert.equal(resolved.url, '');
+  assert.equal(resolved.anonKey, '');
+  const onPublicHost = resolveLyannRuntimeConfig({ isNative: true, hostname: 'lyann.app' });
+  assert.equal(onPublicHost.ok, false);
+  assert.equal(onPublicHost.url, '');
+});
+
+test('a native bundle drops the historic project URL and anon key', () => {
+  const source = fs.readFileSync(path.join(root, 'lyann-runtime-config.js'), 'utf8');
+  const shipped = stripHistoricNativeFallback(source);
+  assert.equal(shipped.includes('https://gzispjfoywklpqatjyop.supabase.co'), false);
+  assert.equal(/PRODUCTION_ANON_KEY = 'eyJ/.test(shipped), false);
+  assert.match(shipped, /NEW_PRODUCTION_REF/);
 });
 
 test('native staging lock without inject cannot fall back to production', () => {
@@ -141,6 +153,39 @@ test('HTML inject refuses production host and Vercel production', () => {
   assert.doesNotMatch(hosted, /gzispjfoywklpqatjyop/);
   process.env.VERCEL_ENV = '';
   delete process.env.LYANN_RUNTIME;
+});
+
+test('domain cutover injects the new project only when explicitly armed', () => {
+  const payload = Buffer.from(JSON.stringify({ role: 'anon', ref: 'bmbmdnytctdxktwjmmqn' })).toString('base64url');
+  const anon = `eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.${payload}.stub`;
+  const keys = ['VERCEL_ENV', 'LYANN_CUTOVER_NEW_PRODUCTION', 'LYANN_SUPABASE_URL', 'LYANN_SUPABASE_ANON_KEY', 'LYANN_SUPABASE_LOCK', 'LYANN_E2E_WRITE_PROJECT_REF', 'LYANN_E2E_BASE_URL', 'LYANN_RUNTIME', 'LYANN_MOBILE_BUILD'];
+  const previous = Object.fromEntries(keys.map((key) => [key, process.env[key]]));
+  try {
+    process.env.VERCEL_ENV = 'production';
+    delete process.env.LYANN_RUNTIME;
+    delete process.env.LYANN_MOBILE_BUILD;
+    delete process.env.LYANN_CUTOVER_NEW_PRODUCTION;
+    process.env.LYANN_SUPABASE_URL = 'https://bmbmdnytctdxktwjmmqn.supabase.co';
+    process.env.LYANN_SUPABASE_ANON_KEY = anon;
+    process.env.LYANN_SUPABASE_LOCK = 'bmbmdnytctdxktwjmmqn';
+    process.env.LYANN_E2E_WRITE_PROJECT_REF = 'bmbmdnytctdxktwjmmqn';
+    const held = injectIsolatedSupabaseConfig('<script src="api-client.js"></script>');
+    assert.doesNotMatch(held, /LYANN_SUPABASE_URL/);
+    process.env.LYANN_CUTOVER_NEW_PRODUCTION = '1';
+    process.env.LYANN_E2E_BASE_URL = 'https://lyann.app';
+    const armed = injectIsolatedSupabaseConfig('<script src="api-client.js"></script>');
+    assert.match(armed, /bmbmdnytctdxktwjmmqn/);
+    assert.match(armed, /https:\/\/lyann\.app/);
+    assert.doesNotMatch(armed, /gzispjfoywklpqatjyop/);
+    process.env.LYANN_SUPABASE_URL = PRODUCTION_URL;
+    const refused = injectIsolatedSupabaseConfig('<script src="api-client.js"></script>');
+    assert.doesNotMatch(refused, /window\.LYANN_SUPABASE_URL/);
+  } finally {
+    for (const [key, value] of Object.entries(previous)) {
+      if (value == null) delete process.env[key];
+      else process.env[key] = value;
+    }
+  }
 });
 
 test('HTML inject throws if a service_role JWT is offered to the browser', () => {

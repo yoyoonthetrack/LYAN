@@ -6,7 +6,7 @@ process.env.LYANN_MOBILE_BUILD = '1';
 process.env.LYANN_NATIVE_BUILD_AT = new Date().toISOString();
 process.env.LYANN_NATIVE_BUILD_ID = process.env.LYANN_NATIVE_BUILD_ID
   || ('ios-' + Date.now().toString(36) + '-' + crypto.randomBytes(3).toString('hex'));
-const { buildHtml, injectMobileAuthGate, injectIsolatedSupabaseConfig, resolveInjectedBackendOrigin, nativeBuildIdentity, assertRecipeNativeBundle } = require('./shared-html-build');
+const { buildHtml, injectMobileAuthGate, injectIsolatedSupabaseConfig, resolveInjectedBackendOrigin, nativeBuildIdentity, assertRecipeNativeBundle, stripHistoricNativeFallback } = require('./shared-html-build');
 try {
   process.env.LYANN_NATIVE_GIT_SHA = execFileSync('git', ['rev-parse', 'HEAD'], { cwd: __dirname, encoding: 'utf8' }).trim();
 } catch (_) {
@@ -53,6 +53,10 @@ function resetDir(dir) {
 }
 
 function copyFileBuilt(sourcePath, destinationPath) {
+  if (path.basename(sourcePath) === 'lyann-runtime-config.js') {
+    fs.writeFileSync(destinationPath, stripHistoricNativeFallback(fs.readFileSync(sourcePath, 'utf8')), 'utf8');
+    return;
+  }
   const ext = path.extname(sourcePath).toLowerCase();
   if (ext === '.html') {
     const html = injectMobileAuthGate(injectIsolatedSupabaseConfig(buildHtml(fs.readFileSync(sourcePath, 'utf8'))));
@@ -136,6 +140,10 @@ const stamp = {
   lock: identity.supabase
 };
 fs.writeFileSync(path.join(sharedDist, 'lyann-native-build.json'), JSON.stringify(stamp) + '\n');
+const unlockedNative = require('./lyann-runtime-config').resolveLyannRuntimeConfig({ isNative: true, hostname: 'lyann.app' });
+if (unlockedNative.ok || unlockedNative.url) {
+  throw new Error("Un build natif sans verrou ne doit pas ouvrir de projet Supabase.");
+}
 assertRecipeNativeBundle(stamp, fs.readFileSync(path.join(sharedDist, 'feed.html'), 'utf8'));
 console.log('LYANN native build stamp', stamp.id, (stamp.sha || '').slice(0, 12), (stamp.bundle || '').slice(0, 12), 'backend=' + (stamp.backend || '(empty)'));
 

@@ -323,6 +323,19 @@ function isLoopbackHttpOrigin(value) {
   return /^https?:\/\/(127\.0\.0\.1|localhost)(:\d+)?$/i.test(String(value || '').replace(/\/$/, ''));
 }
 
+function stripHistoricNativeFallback(source) {
+  const out = String(source || '')
+    .replace("var PRODUCTION_URL = 'https://gzispjfoywklpqatjyop.supabase.co';", "var PRODUCTION_URL = '';")
+    .replace(/var PRODUCTION_ANON_KEY = 'eyJ[^']*';/, "var PRODUCTION_ANON_KEY = '';");
+  if (out.includes('https://gzispjfoywklpqatjyop.supabase.co')) {
+    throw new Error("Le paquet natif contient encore l'URL de l'ancienne Production.");
+  }
+  if (/PRODUCTION_ANON_KEY = 'eyJ/.test(out)) {
+    throw new Error("Le paquet natif contient encore la clé de l'ancienne Production.");
+  }
+  return out;
+}
+
 function nativeBuildStamp() {
   const id = String(process.env.LYANN_NATIVE_BUILD_ID || '').trim();
   const at = String(process.env.LYANN_NATIVE_BUILD_AT || '').trim();
@@ -374,8 +387,9 @@ function jwtRef(token) {
 function injectIsolatedSupabaseConfig(html) {
   const stagingRuntime = String(process.env.LYANN_RUNTIME || '').toLowerCase() === 'staging';
   const previewRuntime = process.env.VERCEL_ENV === 'preview' || process.env.VERCEL_ENV === 'development';
-  if (process.env.VERCEL_ENV === 'production' && !stagingRuntime) return html;
-  if (!stagingRuntime && !previewRuntime && process.env.LYANN_E2E_ALLOW_WRITES !== '1') return html;
+  const cutover = process.env.LYANN_CUTOVER_NEW_PRODUCTION === '1';
+  if (process.env.VERCEL_ENV === 'production' && !stagingRuntime && !cutover) return html;
+  if (!stagingRuntime && !previewRuntime && !cutover && process.env.LYANN_E2E_ALLOW_WRITES !== '1') return html;
   const url = String(process.env.LYANN_SUPABASE_URL || process.env.SUPABASE_URL || '').replace(/\/$/, '');
   const anon = process.env.LYANN_SUPABASE_ANON_KEY || process.env.SUPABASE_ANON_KEY || '';
   const lock = String(process.env.LYANN_E2E_WRITE_PROJECT_REF || process.env.LYANN_SUPABASE_LOCK || '');
@@ -394,7 +408,9 @@ function injectIsolatedSupabaseConfig(html) {
   }
   if (jwtRef(anon) === 'gzispjfoywklpqatjyop') return html;
   const projectRef = host.replace(/\.supabase\.co$/i, '');
+  if (cutover && (projectRef !== REBUILD_NATIVE_REF || (lock || projectRef) !== REBUILD_NATIVE_REF)) return html;
   const backend = resolveInjectedBackendOrigin();
+  if (cutover && backend && backend !== 'https://lyann.app') return html;
   let out = String(html || '');
   if (out.includes('window.LYANN_SUPABASE_URL')) return out;
   if (!out.includes('lyann-runtime-config.js')) {
@@ -458,6 +474,7 @@ module.exports = {
   resolveInjectedBackendOrigin,
   nativeBuildIdentity,
   assertRecipeNativeBundle,
+  stripHistoricNativeFallback,
   nativeBuildStamp,
   buildHtml,
   buildHtmlFile

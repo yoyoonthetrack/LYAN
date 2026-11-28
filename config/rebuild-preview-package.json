@@ -93,6 +93,7 @@
     "^playwright[^/]*\\.config\\.js$",
     "^(netlify\\.toml|audit_proof\\.sh|preview-redeploy[^/]*)$",
     "^config/(App\\.staging\\.entitlements|staging-api\\.env\\.example|vercel-staging-allowlist\\.json|vercel-rebuild-preview\\.json)$",
-    "^api/server_python\\.py$"
+    "^api/server_python\\.py$",
+    "(^|/)scripts/qa/"
   ]
 }
