@@ -63,6 +63,15 @@ function isAuthCallbackPage(html) {
   return String(html || '').includes('data-lyann-auth-callback');
 }
 
+// /auth/callback a deux segments : un src="api-client.js" part alors vers /auth/api-client.js
+// et le SDK ne charge pas. La page affiche alors « La connexion Apple n’est pas disponible ».
+function rootAuthCallbackAssets(html) {
+  if (!isAuthCallbackPage(html)) return String(html || '');
+  return String(html)
+    .replace(/\b(src|href)="(?!\/|https?:|data:)([^"]+)"/gi, '$1="/$2"')
+    .replace(/window\.location\.replace\('discover\.html'\)/g, "window.location.replace('/discover.html')");
+}
+
 function injectRuntimeConfigScript(html) {
   let out = String(html || '');
   if (out.includes('lyann-runtime-config.js') || !out.includes('api-client.js')) return out;
@@ -447,7 +456,7 @@ const BUILT_MARKER = 'window.LYANN_ASSET_VERSION=';
 
 function buildHtml(html) {
   if (String(html || '').includes(BUILT_MARKER)) return String(html);
-  return lazyLoadImages(enforceScriptCacheBusting(injectBootSplash(injectSharedStylesheet(injectProductionHygiene(injectSharedRuntime(injectDataCache(sanitizeStaticHtml(html))))))));
+  return lazyLoadImages(enforceScriptCacheBusting(rootAuthCallbackAssets(injectBootSplash(injectSharedStylesheet(injectProductionHygiene(injectSharedRuntime(injectDataCache(sanitizeStaticHtml(html)))))))));
 }
 
 function buildHtmlFile(sourcePath, destinationPath = sourcePath) {

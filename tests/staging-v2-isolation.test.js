@@ -207,6 +207,19 @@ test('built product HTML loads the runtime config before api-client', () => {
   assert.ok(runtimeAt >= 0 && clientAt > runtimeAt);
 });
 
+test('auth callback assets resolve from the site root', () => {
+  const html = buildHtml(fs.readFileSync(path.join(root, 'auth-callback.html'), 'utf8'));
+  assert.match(html, /src="\/vendor\/supabase\/supabase\.js\?build=/);
+  assert.match(html, /src="\/lyann-runtime-config\.js\?build=/);
+  assert.match(html, /src="\/api-client\.js\?build=/);
+  assert.match(html, /href="\/business\.css\?build=/);
+  assert.match(html, /href="\/logo-app\.png"/);
+  assert.match(html, /href="\/index\.html"/);
+  assert.match(html, /window\.location\.replace\('\/discover\.html'\)/);
+  const discover = buildHtml(fs.readFileSync(path.join(root, 'discover.html'), 'utf8'));
+  assert.match(discover, /src="api-client\.js\?build=/);
+});
+
 test('staging guard blocks production URL and Stripe live', () => {
   assert.throws(() => assertStagingIsolation({
     SUPABASE_URL: PRODUCTION_URL,
