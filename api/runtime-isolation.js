@@ -27,6 +27,10 @@ function jwtPayload(token) {
     }
 }
 
+function cutoverArmed(env) {
+    return String((env && env.LYANN_CUTOVER_NEW_PRODUCTION) || '') === '1';
+}
+
 function hostedKind(env) {
     const runtime = String((env && env.LYANN_RUNTIME) || '').toLowerCase();
     if (runtime === 'rebuild') return 'rebuild';
@@ -103,6 +107,18 @@ function assertHostedIsolation(env) {
 
     if (ref === STAGING_REF) {
         return { ok: false, code: 'PRODUCTION_POINTS_AT_STAGING', message: 'Production refuse le Supabase Staging.' };
+    }
+    if (cutoverArmed(env) && ref === NEW_PRODUCTION_REF) {
+        if (String(env.STRIPE_LIVE_ENABLED || '') === 'true' || stripe.mode === 'live') {
+            return { ok: false, code: 'CUTOVER_STRIPE_LIVE', message: 'La bascule refuse Stripe Live.' };
+        }
+        if (service && (service.ref !== NEW_PRODUCTION_REF || service.role !== 'service_role')) {
+            return { ok: false, code: 'SERVICE_ROLE_REF_MISMATCH', message: 'La clé service ne correspond pas à la nouvelle Production.' };
+        }
+        if (publicOrigin) {
+            return { ok: false, code: 'PRODUCTION_HAS_STAGING_ORIGIN', message: 'Production ne doit pas porter LYANN_STAGING_PUBLIC_ORIGIN.' };
+        }
+        return { ok: true, code: 'CUTOVER_NEW_PRODUCTION' };
     }
     if (ref && ref !== PRODUCTION_REF) {
         return { ok: false, code: 'PRODUCTION_SUPABASE_UNEXPECTED', message: 'Production refuse un projet Supabase inconnu.' };

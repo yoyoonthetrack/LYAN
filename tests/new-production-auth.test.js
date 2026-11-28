@@ -49,6 +49,22 @@ test('les gardes existantes ne s\'ouvrent pas à la nouvelle référence', () =>
     assert.equal(isolation.STAGING_REF, STAGING);
 });
 
+test('la bascule armée accepte uniquement la nouvelle Production, et refuse Stripe Live', () => {
+    const url = `https://${NEW_REF}.supabase.co`;
+    const armed = {
+        VERCEL_ENV: 'production',
+        LYANN_CUTOVER_NEW_PRODUCTION: '1',
+        SUPABASE_URL: url,
+        STRIPE_SECRET_KEY: 'sk_live_example',
+        STRIPE_PUBLISHABLE_KEY: 'pk_live_example',
+        STRIPE_LIVE_ENABLED: 'false'
+    };
+    assert.equal(isolation.assertHostedIsolation(armed).code, 'CUTOVER_NEW_PRODUCTION');
+    assert.equal(isolation.assertHostedIsolation({ ...armed, STRIPE_LIVE_ENABLED: 'true', STRIPE_WEBHOOK_SECRET: 'whsec_example' }).code, 'CUTOVER_STRIPE_LIVE');
+    assert.equal(isolation.assertHostedIsolation({ ...armed, SUPABASE_URL: `https://${OLD_PROD}.supabase.co` }).code, 'PRODUCTION_ISOLATED');
+    assert.equal(isolation.assertHostedIsolation({ ...armed, LYANN_CUTOVER_NEW_PRODUCTION: '0' }).code, 'PRODUCTION_SUPABASE_UNEXPECTED');
+});
+
 test('la Production Vercel de l\'ancienne référence n\'accepte pas LYANN_RUNTIME=rebuild', () => {
     assert.equal(isolation.assertHostedIsolation({ LYANN_RUNTIME: 'rebuild', VERCEL_ENV: 'production', SUPABASE_URL: `https://${OLD_PROD}.supabase.co` }).ok, false);
 });

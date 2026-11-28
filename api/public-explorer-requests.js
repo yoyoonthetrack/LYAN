@@ -120,7 +120,13 @@ function createPublicRequestsHandler(db, configured = true) {
                 }
             }
             if (error || !Array.isArray(data)) throw new Error('request_read_failed');
-            const rows = data.slice(0, PAGE_SIZE).filter(eligible);
+            let hidden = new Set();
+            if (typeof db.rpc === 'function') {
+                const recipe = await db.rpc('lyann_recipe_account_ids');
+                if (recipe.error) throw new Error('recipe_filter_failed');
+                hidden = new Set((recipe.data || []).map((row) => (row && row.id) || row).filter(Boolean));
+            }
+            const rows = data.slice(0, PAGE_SIZE).filter((row) => eligible(row) && !hidden.has(row.requester_id));
             const ids = [...new Set(rows.map(r => r.requester_id).filter(Boolean))];
             const profiles = new Map();
             if (ids.length) {
