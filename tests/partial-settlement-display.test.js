@@ -110,6 +110,23 @@ test('remboursement intégral et transfert normal gardent leurs libellés', () =
     assert.match(provider.detail, /Montant transféré 0,00 €/);
     assert.doesNotMatch(provider.label, /Gain attendu/);
 
+    const untransferred = line('helper', {
+        id: 'cancel',
+        requester_id: 'client',
+        provider_id: 'helper',
+        payment_status: 'REFUNDED',
+        transfer_status: 'PENDING_VALIDATION',
+        customer_total_cents: 2149,
+        amount_refunded_cents: 2149,
+        provider_net_cents: 1900,
+        provider_net_reversed_cents: 0,
+        provider_fee_cents: 100,
+        provider_fee_reversed_cents: 0
+    });
+    assert.equal(untransferred.cents, 0);
+    assert.match(untransferred.detail, /Montant transféré 0,00 €/);
+    assert.match(untransferred.detail, /Commission retenue 0,00 €/);
+
     const transferred = line('helper', {
         id: 'ok',
         requester_id: 'client',

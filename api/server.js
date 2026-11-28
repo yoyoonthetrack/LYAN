@@ -80,6 +80,7 @@ const {
     preparePreTransferRefund,
     preTransferRefundExecutionEnabled,
     customerFeeRefundPolicy,
+    preTransferRefundLedger,
     admitPreTransferRefundDispatch,
     webhookEventWriteRow,
     webhookEventLegacyPayloadRow,
@@ -94,6 +95,20 @@ const { paymentCoveredBySettlement } = require('./dispute-settlement');
 // The customer fee policy is an explicit server setting. Only an explicit "retain" lowers the expected refund.
 function customerFeeRetained() {
     return customerFeeRefundPolicy(process.env).includeCustomerFee === false;
+}
+
+function refundPersistPatch(payment, amountCents, refundId) {
+    const ledger = preTransferRefundLedger(payment, amountCents);
+    const patch = {
+        payment_status: 'REFUNDED',
+        amount_refunded_cents: amountCents,
+        stripe_refund_id: refundId
+    };
+    if (ledger.ok) {
+        patch.customer_fee_refunded_cents = ledger.customer_fee_refunded_cents;
+        patch.service_refunded_cents = ledger.service_refunded_cents;
+    }
+    return patch;
 }
 const {
     isSavedCardId,
@@ -6921,11 +6936,7 @@ app.post('/v1/payments/refund-untransferred', async (req, res) => {
         }
         if (prepared.reconcile === true && prepared.refund_id) {
             const nowIso = new Date().toISOString();
-            await supabaseAdmin.from('payments').update({
-                payment_status: 'REFUNDED',
-                amount_refunded_cents: prepared.amount_cents,
-                stripe_refund_id: prepared.refund_id
-            }).eq('id', payment.id);
+            await supabaseAdmin.from('payments').update(refundPersistPatch(payment, prepared.amount_cents, prepared.refund_id)).eq('id', payment.id);
             await supabaseAdmin.from('milestones').update({ status: 'CANCELLED', updated_at: nowIso }).eq('id', milestone.id);
             await notifyRefundConfirmed({ milestoneId: milestone.id });
             return res.json({ success: true, code: 'RECONCILE_EXISTING_REFUND', refund_id: prepared.refund_id, create: false });
@@ -6954,11 +6965,9 @@ app.post('/v1/payments/refund-untransferred', async (req, res) => {
         }
         if (listedRefunds.length) {
             const nowIso = new Date().toISOString();
-            await supabaseAdmin.from('payments').update({
-                payment_status: 'REFUNDED',
-                amount_refunded_cents: refundAmountFromPayment(payment),
-                stripe_refund_id: listedRefunds[0].id
-            }).eq('id', payment.id);
+            const listedAmount = Number(listedRefunds[0].amount);
+            const reconciledAmount = Number.isInteger(listedAmount) ? listedAmount : refundAmountFromPayment(payment);
+            await supabaseAdmin.from('payments').update(refundPersistPatch(payment, reconciledAmount, listedRefunds[0].id)).eq('id', payment.id);
             await supabaseAdmin.from('milestones').update({ status: 'CANCELLED', updated_at: nowIso }).eq('id', milestone.id);
             await notifyRefundConfirmed({ milestoneId: milestone.id });
             return res.json({ success: true, code: 'RECONCILE_EXISTING_REFUND', refund_id: listedRefunds[0].id, create: false });
@@ -7016,11 +7025,7 @@ app.post('/v1/payments/refund-untransferred', async (req, res) => {
                 amount: amountCents
             }, { idempotencyKey: refundIdempotencyKey(payment.id) });
             const nowIso = new Date().toISOString();
-            await supabaseAdmin.from('payments').update({
-                payment_status: 'REFUNDED',
-                amount_refunded_cents: amountCents,
-                stripe_refund_id: refund.id
-            }).eq('id', payment.id);
+            await supabaseAdmin.from('payments').update(refundPersistPatch(payment, amountCents, refund.id)).eq('id', payment.id);
             await supabaseAdmin.from('milestones').update({ status: 'CANCELLED', updated_at: nowIso }).eq('id', milestone.id);
             await notifyRefundConfirmed({ milestoneId: milestone.id });
             return res.json({ success: true, code: 'REFUNDED', refund_id: refund.id });
@@ -7029,11 +7034,7 @@ app.post('/v1/payments/refund-untransferred', async (req, res) => {
             const failure = stripeRefundFailureAction(recovered && recovered.id ? recovered : null);
             if (failure.action === 'complete') {
                 const nowIso = new Date().toISOString();
-                await supabaseAdmin.from('payments').update({
-                    payment_status: 'REFUNDED',
-                    amount_refunded_cents: amountCents,
-                    stripe_refund_id: failure.refundId
-                }).eq('id', payment.id);
+                await supabaseAdmin.from('payments').update(refundPersistPatch(payment, amountCents, failure.refundId)).eq('id', payment.id);
                 await supabaseAdmin.from('milestones').update({ status: 'CANCELLED', updated_at: nowIso }).eq('id', milestone.id);
             await notifyRefundConfirmed({ milestoneId: milestone.id });
                 return res.json({ success: true, code: 'REFUNDED', refund_id: failure.refundId, recovered: true });
@@ -7407,6 +7408,13 @@ app.post(['/v1/payments/webhook', '/v1/webhooks/stripe', '/payments/webhook', '/
                         stripe_refund_id: synced.stripe_refund_id
                     };
                     if (synced.amount_refunded_cents != null) patch.amount_refunded_cents = synced.amount_refunded_cents;
+                    if (!coveredBySettlement && !refundedPayment.stripe_transfer_id && synced.amount_refunded_cents != null) {
+                        const ledger = preTransferRefundLedger(refundedPayment, synced.amount_refunded_cents);
+                        if (ledger.ok) {
+                            patch.customer_fee_refunded_cents = ledger.customer_fee_refunded_cents;
+                            patch.service_refunded_cents = ledger.service_refunded_cents;
+                        }
+                    }
                     // The database trigger (migration 102) cancels the milestone in the same transaction when, and only
                     // when, the refund is full, confirmed, untransferred and undisputed.
                     let refundWriteQuery = supabaseAdmin

@@ -581,6 +581,25 @@ function optionARefundAmountCents(payment, env = process.env) {
     };
 }
 
+// Split a Stripe refund using only the amounts frozen on that payment.
+// The service is refunded first. Any surplus, up to the frozen customer fee, is the fee Stripe actually returned.
+function preTransferRefundLedger(payment, amountCents) {
+    const service = wholeCents(Number(payment && payment.service_amount_cents));
+    const fee = wholeCents(Number(payment && payment.customer_fee_cents));
+    const total = wholeCents(Number(payment && payment.customer_total_cents));
+    const amount = wholeCents(Number(amountCents));
+    if (service == null || fee == null || total == null || amount == null || total !== service + fee || amount > total) {
+        return { ok: false, code: 'AMOUNT_UNAVAILABLE' };
+    }
+    const customer_fee_refunded_cents = Math.min(fee, Math.max(0, amount - service));
+    return {
+        ok: true,
+        amount_refunded_cents: amount,
+        customer_fee_refunded_cents,
+        service_refunded_cents: amount - customer_fee_refunded_cents
+    };
+}
+
 function planRefundLock(payment, milestone) {
     if (!payment) return { action: 'reject', code: 'PAYMENT_NOT_FOUND', createRefund: false };
     const realRefund = payment.stripe_refund_id && !isRefundReservation(payment.stripe_refund_id);
@@ -2955,6 +2974,7 @@ module.exports = {
     customerFeeRefundPolicy,
     optionARefundBreakdown,
     optionARefundAmountCents,
+    preTransferRefundLedger,
     admitPreTransferRefundDispatch,
     classifyStripeDbGap,
     financialAuditEvent,

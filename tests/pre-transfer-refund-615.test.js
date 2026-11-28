@@ -15,7 +15,8 @@ const path = require('node:path');
     postTransferFinancialExecutionEnabled,
     customerFeeRefundPolicy,
     optionARefundBreakdown,
-    optionARefundAmountCents
+    optionARefundAmountCents,
+    preTransferRefundLedger
 } = require('../api/stripe-policy');
 const {
     PRE_TRANSFER_REFUND_GRANT,
@@ -63,6 +64,20 @@ function prepare(overrides) {
         ...overrides
     });
 }
+
+test('annulation : les frais remboursés suivent le montant Stripe et la grille figée', () => {
+    const payment = { service_amount_cents: 2000, customer_fee_cents: 149, customer_total_cents: 2149 };
+    const full = preTransferRefundLedger(payment, 2149);
+    assert.equal(full.ok, true);
+    assert.equal(full.customer_fee_refunded_cents, 149);
+    assert.equal(full.service_refunded_cents, 2000);
+    const retained = preTransferRefundLedger(payment, 2000);
+    assert.equal(retained.customer_fee_refunded_cents, 0);
+    assert.equal(retained.service_refunded_cents, 2000);
+    const again = preTransferRefundLedger(payment, 2149);
+    assert.equal(again.customer_fee_refunded_cents, 149);
+    assert.equal(preTransferRefundLedger({ ...payment, customer_total_cents: 2000 }, 2149).ok, false);
+});
 
 test('6.15 execution stays disabled and grants stay off', () => {
     assert.equal(preTransferRefundExecutionEnabled(), false);

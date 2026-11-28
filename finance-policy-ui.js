@@ -426,12 +426,13 @@
         const netReversed = finiteStored(pay.provider_net_reversed_cents);
         const fee = finiteStored(pay.provider_fee_cents);
         const feeReversed = finiteStored(pay.provider_fee_reversed_cents);
+        const moved = Boolean(pay.stripe_transfer_id) || String(pay.transfer_status || '') === 'TRANSFERRED';
         return {
             paymentStatus: String(pay.payment_status || '').toUpperCase(),
             total: total,
             refunded: refunded,
-            transferred: storedDifference(net, netReversed),
-            commissionKept: storedDifference(fee, feeReversed),
+            transferred: moved ? storedDifference(net, netReversed) : 0,
+            commissionKept: moved ? storedDifference(fee, feeReversed) : 0,
             unrefunded: storedDifference(total, refunded)
         };
     }
