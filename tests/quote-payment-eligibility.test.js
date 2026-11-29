@@ -169,13 +169,13 @@ test('deal steps collapse into one recap instead of a stack of cards', () => {
     assert.equal(missionCard(released, requester, 'active').closed, true);
     assert.equal(hiddenTimelineTypes([], []).has('quote_created'), false);
     const declined = quoteDeclineCopy({ total_amount: 120, provider_id: 'prov-1' }, 'prov-1');
-    assert.equal(declined.headline, 'Le devis de 120 € a été refusé.');
+    assert.equal(declined.headline, 'La proposition de 120 € a été refusée.');
     assert.equal(declined.next, 'Vous pouvez envoyer une nouvelle proposition.');
     assert.equal(quoteDeclineCopy({ total_amount: 120, provider_id: 'prov-1' }, 'req-1').next, '');
     const funded = quote();
     funded.milestones[0].status = 'FUNDED';
     const lines = dealRecap(funded).lines.map((line) => line.label + ' ' + line.value);
-    assert.equal(lines.includes('Devis Accepté'), true);
+    assert.equal(lines.includes('Proposition Acceptée'), true);
     assert.equal(lines.includes('Paiement Encaissé'), true);
     assert.equal(lines.includes('Versement Libéré'), false);
     funded.milestones[0].status = 'RELEASED';
@@ -221,11 +221,11 @@ test('successive quotes keep one active card and do not mix two missions', () =>
 
 test('one mission card replaces the stack and keeps a single primary action', () => {
     const sent = missionCard(quote({ status: 'SENT', total_amount: 100, description: 'Haie' }), requester, 'active');
-    assert.equal(sent.status, 'Devis reçu');
-    assert.deepEqual(sent.actions.map((action) => action.label), ['Voir le devis']);
+    assert.equal(sent.status, 'Proposition reçue');
+    assert.deepEqual(sent.actions.map((action) => action.label), ['Voir la proposition']);
     assert.equal(sent.actions.some((action) => action.id === 'accept'), false);
     const waiting = missionCard(quote({ status: 'SENT' }), provider, 'none');
-    assert.equal(waiting.status, 'Devis envoyé');
+    assert.equal(waiting.status, 'Proposition envoyée');
     assert.equal(waiting.actions.length, 0);
     assert.match(waiting.context, /En attente de la réponse/);
     const blocked = missionCard(quote({ total_amount: 100 }), requester, 'none');
@@ -293,11 +293,11 @@ test('a received quote is opened before it can be signed', () => {
     });
     const card = missionCard(sent, requester, 'active');
     assert.deepEqual(card.actions.map((action) => action.id), ['view']);
-    assert.equal(card.primaryAction.label, 'Voir le devis');
+    assert.equal(card.primaryAction.label, 'Voir la proposition');
     const review = quoteReview(sent, requester);
     assert.equal(review.acceptsOnOpen, false);
     assert.equal(review.canAccept, true);
-    assert.equal(review.acceptLabel, 'Signer et accepter le devis');
+    assert.equal(review.acceptLabel, 'Accepter la proposition');
     assert.equal(review.prestation, 'Taille de la haie');
     assert.equal(review.amount, '40 €');
     assert.equal(review.milestones[0].title, 'Taille');
@@ -315,13 +315,13 @@ test('a received quote is opened before it can be signed', () => {
     }
     const expired = quoteReview(Object.assign({}, sent, { valid_until: '2000-01-01T00:00:00Z' }), requester);
     assert.equal(expired.canAccept, false);
-    assert.equal(expired.acceptBlock, 'Ce devis a expiré.');
+    assert.equal(expired.acceptBlock, 'Cette proposition a expiré.');
     const closedRequest = quoteReview(Object.assign({}, sent, { request_status: 'CANCELLED' }), requester);
     assert.equal(closedRequest.canAccept, false);
     assert.equal(closedRequest.acceptBlock, 'La demande n’est plus ouverte.');
     const mission = quoteReview(Object.assign({}, sent, { mission_id: 'mission-live', mission_status: 'AGREED' }), requester);
     assert.equal(mission.canAccept, false);
-    assert.equal(mission.acceptBlock, 'Une mission existe déjà pour ce devis.');
+    assert.equal(mission.acceptBlock, 'Une mission existe déjà pour cette proposition.');
     const cancelledMission = quoteReview(Object.assign({}, sent, { mission_id: 'mission-old', mission_status: 'CANCELLED' }), requester);
     assert.equal(cancelledMission.canAccept, true);
     const source = fs.readFileSync(path.join(__dirname, '../chat-logic.js'), 'utf8');
@@ -329,7 +329,7 @@ test('a received quote is opened before it can be signed', () => {
     assert.equal(viewHandler.includes('handleAcceptQuote'), false);
     assert.match(source, /window\.openQuoteReview = async function/);
     assert.match(source, /openQuoteReview\(quote\)/);
-    assert.match(source, /Signer et accepter le devis/);
+    assert.match(source, /Accepter la proposition/);
 });
 
 test('secured funds tell the Lyanneur to meet the requester by name', () => {

@@ -180,7 +180,7 @@
                 customerId: data.customerId || 999,
                 providerName: data.providerName || "Prestataire Non Assigné",
                 providerId: data.providerId || 0,
-                amount: 0.00, // Défini par le devis
+                amount: 0.00, // Défini par la proposition
                 commissionRate: config.commissionRate,
                 commissionAmount: 0.00,
                 protectionFee: config.protectionFee,
@@ -209,7 +209,7 @@
                 window.LYANN_NOTIFICATIONS.sendSMS(
                     '+590690001122', 
                     newTx.providerName, 
-                    `Bonjour ${newTx.providerName}, vous avez reçu une demande de service "${newTx.title}" de la part de ${newTx.customerName}. Connectez-vous pour envoyer votre devis.`
+                    `Bonjour ${newTx.providerName}, vous avez reçu une demande de service "${newTx.title}" de la part de ${newTx.customerName}. Connectez-vous pour envoyer votre proposition.`
                 );
             }
 
@@ -263,7 +263,7 @@
                 window.LYANN_NOTIFICATIONS.sendEmail(
                     'client@lyann-dom.com',
                     tx.customerName,
-                    '📄 Nouveau devis de prestation reçu sur LYANN',
+                    '📄 Nouvelle proposition de prestation reçu sur LYANN',
                     `
                     <p>Le prestataire <strong>${tx.providerName}</strong> a envoyé une proposition de devis de <strong>${tx.amount} €</strong> pour la prestation <strong>"${tx.title}"</strong>.</p>
                     <p>Rendez-vous sur LYANN pour accepter la proposition et sécuriser le paiement auprès de Stripe.</p>
@@ -284,7 +284,7 @@
         })(),
 
         approveQuotationAndPay: async function(txId, hasProtection, paymentDetails) {
-            return this.financialUnavailable('Paiement du devis');
+            return this.financialUnavailable('Paiement de la proposition');
             const txs = this.getTransactions();
             const idx = txs.findIndex(t => t.id === txId);
             if (idx === -1) return null;
@@ -316,7 +316,7 @@
                 window.LYANN_NOTIFICATIONS.sendSMS(
                     '+590690001122',
                     tx.providerName,
-                    `Félicitations! Le client ${tx.customerName} a accepté votre devis. Les fonds (${tx.amount} €) sont sous protection sécurisée LYANN. Vous pouvez démarrer la prestation.`
+                    `Félicitations! Le client ${tx.customerName} a accepté votre proposition. Les fonds (${tx.amount} €) sont sous protection sécurisée LYANN. Vous pouvez démarrer la prestation.`
                 );
             }
 

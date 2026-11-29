@@ -289,13 +289,13 @@
         const quote = relevantQuote(Object.assign({}, dossier, { quotes: scopedQuotes }));
         const amount = quote && quote.total_amount != null ? (Number(quote.total_amount) + ' €') : '';
         const description = String(dossier.description || (dossier.request && dossier.request.description) || '').trim();
-        // Affichage seulement : un devis accepté dont tous les jalons sont annulés (mission annulée, remboursée) n'est plus « accepté ».
+        // Affichage seulement : une proposition acceptée dont tous les jalons sont annulés (mission annulée, remboursée) n'est plus « accepté ».
         const quoteCancelled = !!quote && quote.status === 'ACCEPTED' && Array.isArray(quote.milestones)
             && quote.milestones.filter(Boolean).length > 0
             && quote.milestones.filter(Boolean).every((m) => String(m.status || '').toUpperCase() === 'CANCELLED');
         const quoteLabel = !quote
             ? 'Pas encore de devis'
-            : (quote.status === 'REJECTED' ? 'Devis refusé' : quoteCancelled ? 'Mission annulée' : quote.status === 'ACCEPTED' ? 'Devis accepté' : 'Devis en attente');
+            : (quote.status === 'REJECTED' ? 'Proposition refusée' : quoteCancelled ? 'Mission annulée' : quote.status === 'ACCEPTED' ? 'Proposition acceptée' : 'Proposition en attente');
         const shell = document.createElement('div');
         shell.className = 'chat-dossier-sheet';
         shell.setAttribute('data-dossier-request', dossier.requestId || '');

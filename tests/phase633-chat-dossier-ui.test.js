@@ -75,8 +75,8 @@ test('6.33 chat keeps todo actions visible and offers quote buttons on the threa
     assert.match(chat, /chat-todo-panel/);
     assert.match(chat, /function pendingActionCopy/);
     assert.match(chat, /openMissionDossier\(\{\s*requestId: row\.dossier\.requestId/);
-    assert.match(chat, /Demander un devis/);
-    assert.match(chat, /Proposer un devis/);
+    assert.match(chat, /Demander un prix/);
+    assert.match(chat, /Faire une proposition/);
     assert.match(chat, /Bravo pour ce beau Lyannage ! Vous êtes de vrais Lyanneurs\./);
     assert.doesNotMatch(chat.slice(chat.indexOf('function paintPendingActionBanner'), chat.indexOf('window.paintPendingActionBanner')), /bindMissionAction|checkout|stripe/i);
     assert.doesNotMatch(chat.slice(chat.indexOf('function paintPendingActionBanner'), chat.indexOf('window.paintPendingActionBanner')), /createElement\('details'\)/);

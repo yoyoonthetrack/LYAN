@@ -44,11 +44,11 @@ test('deal notifications use the real transition', () => {
         type: 'MISSION_ACCEPTED',
         title: 'LYANN',
         body: 'Une mission a été acceptée.'
-    }).title, 'Devis accepté');
+    }).title, 'Proposition acceptée');
     assert.equal(payment.presentDealNotification({
         type: 'QUOTE_RECEIVED',
         body: 'Vous avez reçu une proposition.'
-    }).title, 'Nouveau devis');
+    }).title, 'Nouvelle proposition');
     assert.equal(payment.presentDealNotification({
         type: 'QUOTE_RECEIVED',
         body: 'L’avenant a été accepté.'
@@ -68,7 +68,7 @@ test('the thread rebuilds one dossier card and keeps history folded', () => {
     const resumeFn = script.slice(script.indexOf('async function resumeSavedConversation'), script.indexOf('// Subscribe to Supabase Auth Changes'));
     assert.match(resumeFn, /explicitEntry/);
     assert.match(chat, /Historique/);
-    assert.match(chat, /Ce devis est déjà accepté/);
+    assert.match(chat, /Cette proposition est déjà acceptée/);
     const live = chat.slice(chat.indexOf('function appendLiveChatMessage'), chat.indexOf('function placeLiveMessage'));
     assert.match(live, /if \(belongs\) void refreshDealContext\('realtime-timeline'\);\s*if \(messageType === 'quote_declined'\)/);
     assert.match(live, /return false;/);

@@ -80,16 +80,16 @@
             return { code: 'quote_accepted', label: 'Paiement à sécuriser' };
         }
         if (quotes.some((quote) => quote && PENDING_QUOTE.has(str(quote.status)))) {
-            return { code: 'quote_pending', label: 'Devis en attente' };
+            return { code: 'quote_pending', label: 'Proposition en attente' };
         }
         return { code: 'discussing', label: 'En discussion' };
     }
 
     function nextActionLabel(statusCode, roleCode, quote) {
-        if (statusCode === 'quote_pending' && roleCode === 'requester') return 'À vous de répondre au devis';
+        if (statusCode === 'quote_pending' && roleCode === 'requester') return 'À vous de répondre à la proposition';
         if (statusCode === 'quote_pending' && roleCode === 'lyanneur') return 'En attente du demandeur';
-        if (statusCode === 'discussing' && roleCode === 'lyanneur') return 'Proposer un devis';
-        if (statusCode === 'discussing' && roleCode === 'requester') return 'En attente d’un devis';
+        if (statusCode === 'discussing' && roleCode === 'lyanneur') return 'Faire une proposition';
+        if (statusCode === 'discussing' && roleCode === 'requester') return 'En attente d’une proposition';
         if (statusCode === 'dispute') return 'Litige en cours';
         const steps = quote && Array.isArray(quote.milestones) ? quote.milestones : [];
         const stepStatus = (row) => String(row && row.status || '').toUpperCase();
@@ -110,25 +110,25 @@
         if (input && input.checking) return 'Vérification du compte de versement du Lyanneur…';
         if (!quote) {
             return role === 'lyanneur'
-                ? 'Vous pouvez proposer un devis. Le demandeur attend votre proposition.'
-                : 'En attente d’un devis du Lyanneur. Aucun paiement n’est possible pour l’instant.';
+                ? 'Vous pouvez faire une proposition. Le demandeur attend votre proposition.'
+                : 'En attente d’une proposition du Lyanneur. Aucun paiement n’est possible pour l’instant.';
         }
         const status = str(quote.status).toUpperCase();
         if (status === 'SENT' || status === 'VIEWED' || status === 'REVISED') {
             return role === 'requester'
-                ? 'Ouvrez le devis pour lire la prestation, les jalons et les conditions.'
+                ? 'Ouvrez la proposition pour lire la prestation, les jalons et les conditions.'
                 : 'En attente de la réponse du demandeur.';
         }
         if (status === 'REJECTED') {
             return role === 'lyanneur'
-                ? 'Ce devis n’a pas été retenu. Vous pouvez envoyer une nouvelle proposition.'
-                : 'Ce devis n’a pas été retenu. Le Lyanneur peut proposer une nouvelle offre.';
+                ? 'Cette proposition n’a pas été retenu. Vous pouvez envoyer une nouvelle proposition.'
+                : 'Cette proposition n’a pas été retenu. Le Lyanneur peut proposer une nouvelle offre.';
         }
         if (status === 'ACCEPTED') {
             const milestones = Array.isArray(quote.milestones) ? quote.milestones : [];
             const pending = milestones.some((row) => row && str(row.status).toUpperCase() === 'PENDING');
             if (!milestones.length) {
-                return 'Le devis est accepté. Le jalon de paiement n’est pas encore disponible.';
+                return 'La proposition est acceptée. Le jalon de paiement n’est pas encore disponible.';
             }
             if (readiness === 'unknown') {
                 return 'Vérification du compte de versement… L’état du compte n’est pas encore connu.';
@@ -148,14 +148,14 @@
                         : 'En attente du Lyanneur. Le compte de versement doit être finalisé avant la sécurisation du paiement. Vous n’avez aucune action immédiate.');
             }
             if (pending && role === 'requester') {
-                return 'Le devis est accepté. Sécurisez le paiement du paiement par étape lorsque le compte de versement est prêt.';
+                return 'La proposition est acceptée. Sécurisez le paiement du paiement par étape lorsque le compte de versement est prêt.';
             }
             if (pending && role === 'lyanneur') {
-                return 'Le devis est accepté. En attente du paiement du demandeur.';
+                return 'La proposition est acceptée. En attente du paiement du demandeur.';
             }
             return role === 'lyanneur'
-                ? 'Le devis est accepté. Le demandeur n’a plus d’action de paiement ici.'
-                : 'Le devis est accepté. Aucune action de paiement n’est ouverte pour le moment.';
+                ? 'La proposition est acceptée. Le demandeur n’a plus d’action de paiement ici.'
+                : 'La proposition est acceptée. Aucune action de paiement n’est ouverte pour le moment.';
         }
         return 'Le chat reste disponible pour cette mission.';
     }
@@ -256,7 +256,7 @@
 
     function missionActionKind(row) {
         const label = str(row && row.nextAction);
-        if (label === 'À vous de répondre au devis') return 'quote_reply';
+        if (label === 'À vous de répondre à la proposition') return 'quote_reply';
         if (label === 'Sécuriser le paiement') return 'payment_due';
         if (label === 'Valider la prestation') return 'client_validation';
         if (label === 'Déclarer la prestation terminée') return 'declare_done';
@@ -428,11 +428,11 @@
 
     function compactEventLabel(type, title) {
         const labels = {
-            quote_created: 'Nouveau devis',
+            quote_created: 'Nouvelle proposition',
             quote_updated: 'Devis mis à jour',
-            quote_replaced: 'Devis remplacé',
-            quote_accepted: 'Devis accepté',
-            quote_declined: 'Devis refusé',
+            quote_replaced: 'Proposition remplacée',
+            quote_accepted: 'Proposition acceptée',
+            quote_declined: 'Proposition refusée',
             mission_completed: 'Mission terminée',
             mission_cancelled: 'Mission annulée',
             payment_secured: 'Paiement sécurisé',

@@ -77,7 +77,7 @@ test('E6: chime skips only the visible request, not the whole contact', () => {
 test('E6: actor success alerts are identified; error copy is not', () => {
     assert.equal(policy.isActorSuccessAlert('Devis accepté. La mission a été créée.'), true);
     assert.equal(policy.isActorSuccessAlert('👍 Paiement par étape validé avec succès !'), true);
-    assert.equal(policy.isActorSuccessAlert('Le devis n’a pas pu être accepté. Réessayez.'), false);
+    assert.equal(policy.isActorSuccessAlert('La proposition n’a pas pu être acceptée. Réessayez.'), false);
 });
 
 test('E6: chat-logic no longer raises actor success alerts for accept/done/release', () => {
@@ -86,7 +86,7 @@ test('E6: chat-logic no longer raises actor success alerts for accept/done/relea
     assert.doesNotMatch(source, /lyannAlert\('✅ Jalon marqué comme effectué/);
     assert.doesNotMatch(source, /lyannAlert\('🎉 Félicitations ! Tous les jalons/);
     assert.doesNotMatch(source, /lyannAlert\('🚀 Mission démarrée/);
-    assert.match(source, /Le devis n.a pas pu être accepté/);
+    assert.match(source, /La proposition n.a pas pu être acceptée/);
 });
 
 test('E6: hydrate stays silent; live INSERT still chimes except skipped deal noise', () => {

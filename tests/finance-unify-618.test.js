@@ -27,7 +27,7 @@ test('6.18 compact strip does not invent protection fees from a quote', () => {
         milestone: {},
         mission: { status: 'AGREED' }
     });
-    assert.match(html, /Devis accepté/);
+    assert.match(html, /Proposition acceptée/);
     assert.match(html, /Frais de protection : non calculés ici/);
     assert.doesNotMatch(html, /1,49/);
 });

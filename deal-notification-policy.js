@@ -37,8 +37,11 @@
 
     const DEAL_TIMELINE_BODIES = [
         '📄 Devis proposé',
+        '📄 Nouvelle proposition',
         '✅ Devis accepté',
+        '✅ Proposition acceptée',
         'Devis refusé',
+        'Proposition refusée',
         '💳 Paiement demandé',
         '🔒 Fonds sécurisés',
         '❌ Paiement échoué',

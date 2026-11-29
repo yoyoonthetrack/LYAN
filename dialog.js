@@ -56,7 +56,7 @@ window.lyannSanitizeUserMessage = function(message) {
         ? window.LYANN_CONVERSATION_RESUME.readableMessage(text)
         : null;
     if (accepted || /statut actuel:\s*ACCEPTED/i.test(text) || /ce devis est déjà accepté/i.test(text)) {
-        return 'Ce devis est déjà accepté.';
+        return 'Cette proposition est déjà acceptée.';
     }
     if (/n['’]est plus ouvert aux propositions/i.test(text) && !/litige|signalement/i.test(text)) {
         return 'Cette demande n’accepte plus de nouvelles propositions pour le moment.';

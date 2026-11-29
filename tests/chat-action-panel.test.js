@@ -62,7 +62,7 @@ test('E3: actionPanel aliases missionCard and exposes annonce + deal type', () =
         ]
     });
     assert.equal(dealTypeOf(jalons), 'paiements par étape');
-    assert.equal(missionCard(jalons, requester, 'active').dealTypeLabel, 'Devis avec paiement par étape');
+    assert.equal(missionCard(jalons, requester, 'active').dealTypeLabel, 'Proposition avec paiement par étape');
 });
 
 test('E3 matrix: demandeur × état → primary action', () => {
@@ -113,7 +113,7 @@ test('E3 matrix: demandeur × état → primary action', () => {
 
 test('E3 matrix: Lyanneur × état → primary action', () => {
     const sent = missionCard(quote({ status: 'SENT', mission_id: null }), provider, 'active');
-    assert.equal(sent.status, 'Devis envoyé');
+    assert.equal(sent.status, 'Proposition envoyée');
     assert.equal(sent.actorToAct, 'requester');
     assert.equal(sent.primaryAction, null);
     assert.equal(sent.actions.length, 0);

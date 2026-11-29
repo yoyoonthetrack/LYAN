@@ -83,14 +83,14 @@ assert.equal(map.groupByCommune(Object.keys(sandbox.LYANN_COMMUNE_GEO).slice(0, 
 
 // 5. Panel: category, title, commune, price, action; user content is escaped; no author data.
 const format = {
-    categoryLine: (r) => r.category, shortTitle: (t) => t, priceLabel: (r) => (r.budget ? `${r.budget} €` : 'Sur devis')
+    categoryLine: (r) => r.category, shortTitle: (t) => t, priceLabel: (r) => (r.budget ? `${r.budget} €` : 'Les Lyanneurs me proposent leurs prix')
 };
 const panel = map.renderPanel({ label: 'Les Abymes', items: [row('a1', { title: '<img src=x onerror=alert(1)>', requester_id: 'secret-id', profiles: { first_name: 'Marie' } }), row('a2', { budget: null })] }, { format });
 assert.match(panel, /Les Abymes/);
 assert.match(panel, /2 annonces/);
 assert.match(panel, /Entretien Jardin/);
 assert.match(panel, /40 €/);
-assert.match(panel, /Sur devis/);
+assert.match(panel, /Les Lyanneurs me proposent leurs prix/);
 assert.match(panel, /Voir l'annonce →/);
 assert.equal(map.resolveTerritoryKey('Guadeloupe (971)'), 'guadeloupe');
 assert.equal(map.resolveTerritoryKey('Martinique'), 'martinique');

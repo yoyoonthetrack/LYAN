@@ -75,7 +75,7 @@ test('E2: chat-logic keeps revise + deal CTAs only on missionCard / ActionPanel 
     const bind = sliceBetween(source, 'function bindMissionAction', 'function renderMissionHistory');
     assert.match(source, /function renderActionPanelShell/);
     assert.match(renderMission, /action\.id === 'revise'|id: 'revise'/);
-    assert.match(renderMission, /Modifier le devis/);
+    assert.match(renderMission, /Modifier ma proposition/);
     assert.match(bind, /action\.id === 'accept'/);
     assert.match(bind, /action\.id === 'decline'/);
     assert.match(bind, /action\.id === 'revise'/);
@@ -110,7 +110,7 @@ test('E2: timeline quote / funding cards stay informational without deal CTAs', 
     assert.equal(/openQuoteRevision/.test(quoteBranch), false);
     assert.equal(/appendPayableQuoteAction/.test(quoteBranch), false);
     assert.equal(/appendPayoutPrompt/.test(quoteBranch), false);
-    assert.match(quoteBranch, /informational|suivi de mission|Devis en attente/);
+    assert.match(quoteBranch, /informational|suivi de mission|Proposition en attente/);
 
     const funding = sliceBetween(source, 'function appendFundingAction', 'function repaintFundingCards');
     assert.equal(/handleChatAction/.test(funding), false);

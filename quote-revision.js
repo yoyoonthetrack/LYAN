@@ -15,7 +15,7 @@
     const IGNORED_PAYMENT_STATUSES = new Set();
     const MAX_MILESTONES = 12;
     const DEFAULT_CAP_EUR = 1000;
-    const DEFAULT_CAP_MESSAGE = 'Pour le moment, les missions sur LYANN sont limitées à 1 000 €. Ajustez votre devis pour continuer.';
+    const DEFAULT_CAP_MESSAGE = 'Pour le moment, les missions sur LYANN sont limitées à 1 000 €. Ajustez votre proposition pour continuer.';
     let configuredCapEur = DEFAULT_CAP_EUR;
 
     function setMissionCapEur(value) {
@@ -34,7 +34,7 @@
         if (cents == null) return DEFAULT_CAP_MESSAGE;
         if (cents === 100000) return DEFAULT_CAP_MESSAGE;
         const euros = (cents / 100).toLocaleString('fr-FR', { maximumFractionDigits: 2 });
-        return 'Pour le moment, les missions sur LYANN sont limitées à ' + euros + ' €. Ajustez votre devis pour continuer.';
+        return 'Pour le moment, les missions sur LYANN sont limitées à ' + euros + ' €. Ajustez votre proposition pour continuer.';
     }
 
     function withinMissionCap(amountEur, capEur) {
@@ -132,14 +132,14 @@
 
     function assessRevision(quote, callerId) {
         if (!quote || !quote.id) {
-            return { ok: false, code: 'missing', message: 'Devis introuvable.' };
+            return { ok: false, code: 'missing', message: 'Proposition introuvable.' };
         }
         const providerId = quote.provider_id || quote.helper_id;
         if (!callerId || String(providerId) !== String(callerId)) {
-            return { ok: false, code: 'forbidden', message: 'Seul l’auteur du devis peut le modifier.' };
+            return { ok: false, code: 'forbidden', message: 'Seul l’auteur de la proposition peut la modifier.' };
         }
         if (String(quote.status || '') !== 'SENT') {
-            return { ok: false, code: 'immutable', message: 'Un devis accepté ou déjà clos ne peut pas être modifié.' };
+            return { ok: false, code: 'immutable', message: 'Une proposition acceptée ou déjà close ne peut pas être modifiée.' };
         }
         const milestones = Array.isArray(quote.milestones) ? quote.milestones : [];
         if (milestones.some((milestone) => milestone && LOCKED_MILESTONE_STATUSES.has(String(milestone.status || '').toUpperCase()))) {
@@ -147,19 +147,19 @@
         }
         const payments = Array.isArray(quote.payments) ? quote.payments : [];
         if (payments.some((payment) => payment && !IGNORED_PAYMENT_STATUSES.has(paymentStatus(payment)))) {
-            return { ok: false, code: 'payment', message: 'Un paiement est déjà engagé sur ce devis.' };
+            return { ok: false, code: 'payment', message: 'Un paiement est déjà engagé sur cette proposition.' };
         }
         return { ok: true, version: Number(quote.version) || 1 };
     }
 
     function assessAmendment(quote, callerId) {
-        if (!quote || !quote.id) return { ok: false, code: 'missing', message: 'Devis introuvable.' };
+        if (!quote || !quote.id) return { ok: false, code: 'missing', message: 'Proposition introuvable.' };
         const providerId = quote.provider_id || quote.helper_id;
         if (!callerId || String(providerId) !== String(callerId)) {
-            return { ok: false, code: 'forbidden', message: 'Seul l’auteur du devis peut proposer un avenant.' };
+            return { ok: false, code: 'forbidden', message: 'Seul l’auteur de la proposition peut proposer un avenant.' };
         }
         if (String(quote.status || '') !== 'ACCEPTED') {
-            return { ok: false, code: 'immutable', message: 'Un avenant concerne un devis déjà accepté.' };
+            return { ok: false, code: 'immutable', message: 'Un avenant concerne une proposition déjà acceptée.' };
         }
         const mission = String(quote.mission_status || (quote.mission && quote.mission.status) || '').toUpperCase();
         if (STARTED_MISSION.has(mission)) {
@@ -202,7 +202,7 @@
 
     function validateMilestones(rows) {
         if (!Array.isArray(rows) || rows.length < 1) {
-            return { ok: false, code: 'empty', message: 'Indiquez au moins une partie du devis.' };
+            return { ok: false, code: 'empty', message: 'Indiquez au moins une partie de la proposition.' };
         }
         if (rows.length > MAX_MILESTONES) {
             return { ok: false, code: 'too_many', message: 'Douze parties maximum.' };
@@ -234,7 +234,7 @@
             });
         }
         if (totalCents <= 0) {
-            return { ok: false, code: 'amount', message: 'Le montant total du devis doit être supérieur à 0 €.' };
+            return { ok: false, code: 'amount', message: 'Le montant total de la proposition doit être supérieur à 0 €.' };
         }
         const capped = withinMissionCap(totalCents / 100);
         if (!capped.ok) return capped;
@@ -252,7 +252,7 @@
         if (!milestones.ok) return milestones;
         const expected = Number(input && input.expectedVersion);
         if (!Number.isInteger(expected) || expected !== decision.version) {
-            return { ok: false, code: 'conflict', message: 'Ce devis a été modifié entre-temps. Rechargez la conversation avant de réessayer.' };
+            return { ok: false, code: 'conflict', message: 'Cette proposition a été modifié entre-temps. Rechargez la conversation avant de réessayer.' };
         }
         return {
             ok: true,
@@ -274,7 +274,7 @@
         if (!milestones.ok) return milestones;
         const expected = Number(input && input.expectedVersion);
         if (!Number.isInteger(expected) || expected !== decision.version) {
-            return { ok: false, code: 'conflict', message: 'Ce devis a été modifié entre-temps. Rechargez la conversation avant de réessayer.' };
+            return { ok: false, code: 'conflict', message: 'Cette proposition a été modifié entre-temps. Rechargez la conversation avant de réessayer.' };
         }
         return {
             ok: true,
@@ -293,11 +293,11 @@
 
     function planQuoteAcceptance(expectedVersion) {
         if (expectedVersion == null || expectedVersion === '') {
-            return { ok: false, code: 'version_required', message: 'Rechargez le devis avant de l’accepter.', payment: false };
+            return { ok: false, code: 'version_required', message: 'Rechargez la proposition avant de l’accepter.', payment: false };
         }
         const version = Number(expectedVersion);
         if (!Number.isInteger(version) || version < 1) {
-            return { ok: false, code: 'version_required', message: 'Rechargez le devis avant de l’accepter.', payment: false };
+            return { ok: false, code: 'version_required', message: 'Rechargez la proposition avant de l’accepter.', payment: false };
         }
         return { ok: true, version, payment: false };
     }
@@ -600,7 +600,7 @@
         });
         return {
             changed: true,
-            title: 'Devis modifié',
+            title: 'Proposition modifiée',
             previousVersion: Number(previous.version) || 1,
             nextVersion,
             previousAmount: previous.total_amount,

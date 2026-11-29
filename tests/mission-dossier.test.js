@@ -116,8 +116,8 @@ test('6.26 session generation isolates a late response', () => {
 });
 
 test('6.26 compact events keep the request title', () => {
-    assert.equal(dossier.compactEventLabel('quote_created', 'Réparation de terrasse'), 'Nouveau devis — Réparation de terrasse');
-    assert.equal(dossier.compactEventLabel('quote_declined', 'Création de site internet'), 'Devis refusé — Création de site internet');
+    assert.equal(dossier.compactEventLabel('quote_created', 'Réparation de terrasse'), 'Nouvelle proposition — Réparation de terrasse');
+    assert.equal(dossier.compactEventLabel('quote_declined', 'Création de site internet'), 'Proposition refusée — Création de site internet');
     assert.equal(dossier.compactEventLabel('mission_completed', 'Jardin'), 'Mission terminée — Jardin');
 });
 

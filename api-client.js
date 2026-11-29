@@ -53,7 +53,7 @@ window.LYANN_BOKANTAJ_MEDIA = {
 // The annonce title is a one-line summary shown on every card.
 const LYANN_REQUEST_TITLE_MAX = 60;
 const LYANN_FEED_PAGE_SIZE = 60;
-const LEGACY_MISSION_WRITE_DISABLED = 'Cette action passe désormais par le devis sécurisé de la conversation.';
+const LEGACY_MISSION_WRITE_DISABLED = 'Cette action passe désormais par la proposition sécurisée de la conversation.';
 window.LYANN_REQUEST_TITLE_MAX = LYANN_REQUEST_TITLE_MAX;
 
 // PostgREST reports an unknown column as 42703, or as PGRST204 when its schema
@@ -2489,8 +2489,8 @@ const LYANN_API_CLIENT = {
         const planner = window.LYANN_QUOTE_REVISION;
         const plan = planner && typeof planner.planQuoteAcceptance === 'function'
             ? planner.planQuoteAcceptance(expectedVersion)
-            : { ok: Number.isInteger(Number(expectedVersion)) && Number(expectedVersion) >= 1, version: Number(expectedVersion), message: 'Rechargez le devis avant de l’accepter.' };
-        if (!plan.ok) throw new Error(plan.message || 'Rechargez le devis avant de l’accepter.');
+            : { ok: Number.isInteger(Number(expectedVersion)) && Number(expectedVersion) >= 1, version: Number(expectedVersion), message: 'Rechargez la proposition avant de l’accepter.' };
+        if (!plan.ok) throw new Error(plan.message || 'Rechargez la proposition avant de l’accepter.');
         const version = plan.version;
         let { data, error } = await this.supabase.rpc('accept_request_quote', {
             p_quote_id: quoteId,
@@ -2877,7 +2877,7 @@ const LYANN_API_CLIENT = {
         
         if (state === 'AGREED') {
             if (isRequester) {
-                actions.push({ id: 'PAY_MISSION', label: 'Paiements bientôt disponibles', type: 'primary' });
+                actions.push({ id: 'PAY_MISSION', label: 'Payer', type: 'primary' });
             } else {
                 actions.push({ id: 'WAITING_PAYMENT', label: 'En attente du paiement', type: 'disabled' });
             }
@@ -3676,7 +3676,7 @@ window.LyannFavoritesService = {
                     if (req) {
                         const mainTitle = req.description || req.title || 'Besoin LYANN';
                         const statusBadge = (typeof window.getRequestStatusBadge === 'function') ? window.getRequestStatusBadge(req.status) : { label: req.status || 'Ouvert', class: 'badge-open' };
-                        const budgetStr = req.budget ? `${req.budget} €` : 'Sur devis';
+                        const budgetStr = req.budget ? `${req.budget} € maximum` : 'Les Lyanneurs me proposent leurs prix';
                         // Libellé de catégorie : résolveur taxonomie si son drapeau est actif, sinon valeur brute historique.
                         const categoryLabel = (legacy) => (typeof window !== 'undefined' && window.LYANN_TAXONOMY_UX
                             ? window.LYANN_TAXONOMY_UX.displayCategory(req, null, { legacy, features: window.LYANN_FEATURES })

@@ -4657,17 +4657,19 @@ safeDomReady(() => {
                 if (time) time.value = when.toISOString().slice(11, 16);
             }
         }
-        const choice = current.price_mode === 'FIXED' ? 'fixe' : current.price_mode === 'RANGE' ? 'fourchette' : 'devis';
+        const quoted = String(current.price_mode || '').toUpperCase() === 'QUOTE' || (current.budget == null && current.budget_max == null);
+        const choice = quoted ? 'propositions' : 'maximum';
         window.wizardBudgetChoice = choice;
+        window.wizardPreservedRange = String(current.price_mode || '').toUpperCase() === 'RANGE' && current.budget != null && current.budget_max != null
+            ? { budget: Number(current.budget), budget_max: Number(current.budget_max) }
+            : null;
         const radio = document.querySelector(`input[name="wizardBudget"][value="${choice}"]`);
         if (radio) radio.checked = true;
-        if (current.budget != null) {
-            const amount = document.getElementById(choice === 'fourchette' ? 'wizardBudgetMinInput' : 'wizardBudgetInput');
-            if (amount) amount.value = current.budget;
-        }
-        if (current.budget_max != null) {
-            const max = document.getElementById('wizardBudgetMaxInput');
-            if (max) max.value = current.budget_max;
+        const shownAmount = window.wizardPreservedRange ? window.wizardPreservedRange.budget_max : current.budget;
+        if (shownAmount != null) {
+            const amount = document.getElementById('wizardBudgetInput');
+            if (amount) amount.value = shownAmount;
+            window.wizardFixedBudgetValue = String(shownAmount);
         }
         if (typeof window.updateWizardBudgetState === 'function') window.updateWizardBudgetState();
         const citySelect = document.getElementById('wizardCitySelect');
@@ -8247,7 +8249,7 @@ safeDomReady(() => {
                 container.innerHTML = `<div class="empty-state-message">Vous ne proposez aucun service pour le moment.</div>`;
             } else {
                 container.innerHTML = servicesList.map(service => {
-                    const priceText = service.price === "Sur devis" ? "Sur devis" : `${parseFloat(service.price).toFixed(2)} €`;
+                    const priceText = service.price === "Sur devis" ? "Prix à convenir" : `${parseFloat(service.price).toFixed(2)} €`;
                     const billingText = service.price === "Sur devis" ? "" : ` ${service.billing}`;
                     const detailsText = service.details ? ` • ${service.details}` : "";
                     
@@ -8283,7 +8285,7 @@ safeDomReady(() => {
                             <span style="font-weight: 800; font-size: 1.2rem; color: #4A7C59; margin-left: 8px;">Nouveau Service</span>
                         </div>
                         <h3 class="step-title" style="font-size: 1.4rem; margin-top: 10px; margin-bottom: 4px;">Proposez votre talent</h3>
-                        <p class="step-desc" style="margin-bottom: 0;">Seul le nom de la compétence est obligatoire. Sans tarif, elle s’affiche « Sur devis ».</p>
+                        <p class="step-desc" style="margin-bottom: 0;">Seul le nom de la compétence est obligatoire. Sans tarif, elle s’affiche « Prix à convenir ».</p>
                     </div>
 
                     <div class="modal-body">
@@ -8310,7 +8312,7 @@ safeDomReady(() => {
                                         <option value="/ heure">Par heure</option>
                                         <option value="/ unité">Par unité</option>
                                         <option value="/ chantier">Par chantier</option>
-                                        <option value="Sur devis">Sur devis</option>
+                                        <option value="Sur devis">Prix à convenir</option>
                                     </select>
                                 </div>
                             </div>
@@ -10117,7 +10119,7 @@ safeDomReady(() => {
         const timeNow = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
         convs[contactName].push({
             senderRole: 'client',
-            text: '✅ Nouveau devis accepté (v' + msg.devisData.currentVersion + ') — ' + msg.devisData.amount.toFixed(0) + ' €',
+            text: '✅ Proposition acceptée (v' + msg.devisData.currentVersion + ') — ' + msg.devisData.amount.toFixed(0) + ' €',
             type: 'status',
             timestamp: timeNow
         });
@@ -11319,17 +11321,22 @@ safeDomReady(() => {
             const value = parseFloat(raw);
             return raw && Number.isFinite(value) && value > 0 ? value : null;
         };
-        const choice = window.wizardBudgetChoice || 'devis';
-        if (choice === 'fixe') return { price_mode: 'FIXED', budget: amount('wizardBudgetInput'), budget_max: null };
-        if (choice === 'fourchette') {
-            return { price_mode: 'RANGE', budget: amount('wizardBudgetMinInput'), budget_max: amount('wizardBudgetMaxInput') };
+        const choice = window.wizardBudgetChoice || 'propositions';
+        if (choice === 'maximum') {
+            const max = amount('wizardBudgetInput');
+            const preserved = window.wizardPreservedRange;
+            if (preserved && max === preserved.budget_max) {
+                return { price_mode: 'RANGE', budget: preserved.budget, budget_max: preserved.budget_max };
+            }
+            return { price_mode: 'FIXED', budget: max, budget_max: null };
         }
         return { price_mode: 'QUOTE', budget: null, budget_max: null };
     }
 
     // --- STEP 5 PRICE MODE ENGINE & PERSISTENCE ---
-    window.wizardBudgetChoice = 'devis';
+    window.wizardBudgetChoice = 'propositions';
     window.wizardFixedBudgetValue = '';
+    window.wizardPreservedRange = null;
 
     function setPriceFieldsEnabled(container, inputs, enabled) {
         if (container) {
@@ -11351,7 +11358,7 @@ safeDomReady(() => {
         const fixedInput = document.getElementById('wizardBudgetInput');
         if (!fixedInput) return;
 
-        let currentChoice = window.wizardBudgetChoice || 'devis';
+        let currentChoice = window.wizardBudgetChoice || 'propositions';
         for (const radio of document.getElementsByName('wizardBudget')) {
             if (radio.checked) {
                 currentChoice = radio.value;
@@ -11359,12 +11366,14 @@ safeDomReady(() => {
             }
         }
         window.wizardBudgetChoice = currentChoice;
-
-        setPriceFieldsEnabled(document.getElementById('wizardBudgetInputContainer'), [fixedInput], currentChoice === 'fixe');
-        setPriceFieldsEnabled(document.getElementById('wizardRangeInputContainer'),
-            [document.getElementById('wizardBudgetMinInput'), document.getElementById('wizardBudgetMaxInput')],
-            currentChoice === 'fourchette');
-        if (currentChoice === 'fixe' && window.wizardFixedBudgetValue) {
+        const container = document.getElementById('wizardBudgetInputContainer');
+        const enabled = currentChoice === 'maximum';
+        if (container) {
+            container.hidden = !enabled;
+            container.style.display = enabled ? 'flex' : 'none';
+        }
+        setPriceFieldsEnabled(container, [fixedInput], enabled);
+        if (enabled && window.wizardFixedBudgetValue) {
             fixedInput.value = window.wizardFixedBudgetValue;
         }
     };
@@ -11377,6 +11386,7 @@ safeDomReady(() => {
             radio.addEventListener('change', () => {
                 if (radio.checked) {
                     window.wizardBudgetChoice = radio.value;
+                    if (radio.value !== 'maximum') window.wizardPreservedRange = null;
                 }
                 window.updateWizardBudgetState();
             });
@@ -11670,7 +11680,7 @@ safeDomReady(() => {
 
             const price = readWizardPrice();
             if (price.price_mode === 'FIXED' && price.budget === null) {
-                refuse("Saisissez un prix fixe valide, supérieur à 0 €.", 5);
+                refuse("Indiquez le montant maximum que vous souhaitez consacrer à cette prestation.", 5);
                 return;
             }
             if (price.price_mode === 'RANGE' && (price.budget === null || price.budget_max === null)) {
@@ -11796,9 +11806,10 @@ safeDomReady(() => {
                 syncWizardTitleCounter();
                 if (dateTypeSelect) dateTypeSelect.value = 'FLEXIBLE';
                 window.updateWizardDateState();
-                window.wizardBudgetChoice = 'devis';
+                window.wizardBudgetChoice = 'propositions';
+                window.wizardPreservedRange = null;
                 window.wizardFixedBudgetValue = '';
-                const quoteRadio = document.querySelector('input[name="wizardBudget"][value="devis"]');
+                const quoteRadio = document.querySelector('input[name="wizardBudget"][value="propositions"]');
                 if (quoteRadio) quoteRadio.checked = true;
                 window.updateWizardBudgetState();
 
@@ -11940,7 +11951,7 @@ async function showWizardPostPublishStep(createdRequest, insertedCount = 0) {
     if (progressFill) progressFill.style.width = '100%';
 
     const titleStr = createdRequest.title || createdRequest.description || 'Besoin';
-    const budgetStr = createdRequest.budget ? `${createdRequest.budget} €` : 'Sur devis';
+    const budgetStr = createdRequest.budget ? `${createdRequest.budget} € maximum` : 'Les Lyanneurs me proposent leurs prix';
     const locStr = createdRequest.location || 'Guadeloupe';
 
     const countNum = Number(insertedCount) || 0;
@@ -12275,9 +12286,11 @@ window.openLyannDetailModal = async function(requestId, initialData = null) {
         // Explorer card, so the two never disagree about a date or a price.
         const annonceFormat = window.LYANN_ANNONCE_FORMAT;
         const priceText = annonceFormat ? annonceFormat.priceLabel(requestData) : null;
+        const priceMode = String(requestData.price_mode || '').toUpperCase();
+        const priceCaption = priceMode === 'RANGE' ? 'Budget annoncé' : (priceMode === 'QUOTE' || !requestData.budget ? 'Prix' : 'Budget maximum');
         const priceHTML = priceText ? `
                 <div style="background: #F8FAFC; border: 1px solid #E2E8F0; border-radius: 12px; padding: 12px 16px; margin: 14px 0; display: flex; justify-content: space-between; align-items: center; gap: 12px;">
-                    <span style="color: #64748B; font-weight: 600; font-size: 0.9rem;"><i class="ph ph-wallet"></i> ${requestData.price_mode === 'RANGE' ? 'Fourchette annoncée' : 'Prix annoncé'}</span>
+                    <span style="color: #64748B; font-weight: 600; font-size: 0.9rem;"><i class="ph ph-wallet"></i> ${priceCaption}</span>
                     <span style="font-size: 1.15rem; font-weight: 800; color: var(--primary-dark);">${window.escapeHtmlAttr(priceText)}</span>
                 </div>
             ` : '';
@@ -12414,7 +12427,7 @@ window.loadUserRequestsUI = async function() {
         const statusLabels = { OPEN: 'Ouverte', IN_PROGRESS: 'En cours', ASSIGNED: 'Attribuée', COMPLETED: 'Terminée', CLOSED: 'Clôturée', CANCELLED: 'Annulée', EXPIRED: 'Expirée' };
         for (const req of requests) {
             const dateStr = req.created_at ? new Date(req.created_at).toLocaleDateString('fr-FR', { day: 'numeric', month: 'short', year: 'numeric' }) : 'Récemment';
-            const budgetStr = req.budget ? `${esc(req.budget)} €` : 'Sur devis';
+            const budgetStr = req.budget ? `${esc(req.budget)} € maximum` : 'Les Lyanneurs me proposent leurs prix';
             const statusKey = String(req.status || 'OPEN').toUpperCase();
             const statusLabel = statusLabels[statusKey] || 'Ouverte';
 
@@ -12473,7 +12486,7 @@ window.loadUserReceivedInvitationsUI = async function() {
             const requester = inv.requester || {};
             const requesterName = window.formatPublicName(requester, null, 'Un utilisateur');
             const dateStr = inv.created_at ? new Date(inv.created_at).toLocaleDateString('fr-FR', { day: 'numeric', month: 'short' }) : '';
-            const budgetStr = req.budget ? `${req.budget} €` : 'Sur devis';
+            const budgetStr = req.budget ? `${req.budget} € maximum` : 'Les Lyanneurs me proposent leurs prix';
 
             let statusBadgeHtml = '';
             let actionsHtml = '';

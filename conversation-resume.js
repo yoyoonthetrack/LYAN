@@ -49,8 +49,8 @@
 
     function readableMessage(message) {
         const raw = text(message);
-        if (/statut actuel:\s*ACCEPTED/i.test(raw) || /ce devis est déjà accepté/i.test(raw)) {
-            return 'Ce devis est déjà accepté.';
+        if (/statut actuel:\s*ACCEPTED/i.test(raw) || /^(?:ce devis est déjà accepté|cette proposition est déjà acceptée)\.?$/i.test(raw.trim())) {
+            return 'Cette proposition est déjà acceptée.';
         }
         return null;
     }

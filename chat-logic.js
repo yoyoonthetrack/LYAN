@@ -484,7 +484,7 @@ function openMissionTracking(mission) {
     if (!mission || (!mission.id && !(mission.dossier && mission.dossier.requestId) && !(currentChatContact && currentChatContact.requestId))) {
         if (list) {
             list.style.color = '#1B4332';
-            list.textContent = 'Choisissez un dossier pour voir le devis et le suivi.';
+            list.textContent = 'Choisissez un dossier pour voir la proposition et le suivi.';
         }
         return;
     }
@@ -576,7 +576,7 @@ function threadPrimaryAction(requestContext, mission, quotes, myUserId) {
     if (gate.ok) {
         return {
             id: 'btnCtxPropose',
-            label: 'Proposer un devis',
+            label: 'Faire une proposition',
             run: () => handleChatAction('MAKE_PROPOSAL', mission)
         };
     }
@@ -588,27 +588,27 @@ function threadQuoteProposalGate(requestContext, mission, quotes, myUserId) {
     const requesterId = requestContext && (requestContext.requesterId || request?.requester_id);
     const mine = Boolean(request && myUserId && String(requesterId) === String(myUserId));
     if (!request) {
-        return { ok: false, reason: 'Choisissez l’annonce avant de proposer un devis.' };
+        return { ok: false, reason: 'Choisissez l’annonce avant de faire une proposition.' };
     }
     if (mine) {
-        return { ok: false, reason: 'C’est le Lyanneur invité qui envoie le devis pour cette annonce.' };
+        return { ok: false, reason: 'C’est le Lyanneur invité qui envoie la proposition pour cette annonce.' };
     }
     const reqStatus = String(request.status || '').toUpperCase();
     if (['COMPLETED', 'CLOSED', 'CANCELLED', 'CANCELED'].includes(reqStatus)) {
-        return { ok: false, reason: 'Cette demande est close. Impossible de proposer un nouveau devis.' };
+        return { ok: false, reason: 'Cette demande est close. Impossible de proposer un nouvelle proposition.' };
     }
     const missionStatus = mission && String(mission.status || '').toUpperCase();
     if (missionStatus && ['COMPLETED', 'CANCELLED', 'CANCELED'].includes(missionStatus)) {
-        return { ok: false, reason: 'Cette mission est terminée. Impossible de proposer un nouveau devis.' };
+        return { ok: false, reason: 'Cette mission est terminée. Impossible de proposer un nouvelle proposition.' };
     }
     const list = Array.isArray(quotes) ? quotes : [];
     const acceptedOpen = list.some((quote) => quote && quote.status === 'ACCEPTED' && !quoteIsClosedDeal(quote));
     if (acceptedOpen) {
-        return { ok: false, reason: 'Un devis a déjà été accepté pour cette demande.' };
+        return { ok: false, reason: 'Une proposition a déjà été acceptée pour cette demande.' };
     }
     const pending = list.find((quote) => quote && ['SENT', 'VIEWED', 'REVISED'].includes(String(quote.status || '')));
     if (pending) {
-        return { ok: false, reason: 'Un devis est déjà en attente de réponse.', pending: pending };
+        return { ok: false, reason: 'Une proposition est déjà en attente de réponse.', pending: pending };
     }
     return { ok: true, reason: '' };
 }
@@ -817,7 +817,7 @@ function missionRequestIdOf(mission) {
 }
 
 // Une mission n'est rattachée au contexte que si elle concerne la même annonce : un fil qui porte plusieurs dossiers ne doit pas
-// appliquer la mission d'un dossier à un devis ou à un paiement d'un autre.
+// appliquer la mission d'un dossier à une proposition ou à un paiement d'un autre.
 function missionIdForRequest(contact, requestId) {
     const c = contact || {};
     const mission = c.threadMission || null;
@@ -2029,32 +2029,32 @@ window.handleAcceptQuote = async function(quoteId, sourceQuote) {
                     : null;
                 if (reviewGate && !reviewGate.canAccept) {
                     closeQuoteReview();
-                    throw new Error(reviewGate.acceptBlock || 'Ce devis ne peut plus être accepté.');
+                    throw new Error(reviewGate.acceptBlock || 'Cette proposition ne peut plus être acceptée.');
                 }
                 if (knownVersion && String(knownVersion.status || '').toUpperCase() === 'ACCEPTED') {
                     closeQuoteReview();
-                    if (window.lyannToast) window.lyannToast('Ce devis est déjà accepté.', 'success');
-                    else chatToast('Ce devis est déjà accepté.');
+                    if (window.lyannToast) window.lyannToast('Cette proposition est déjà acceptée.', 'success');
+                    else chatToast('Cette proposition est déjà acceptée.');
                     await refreshOpenBusinessCards();
                     return { alreadyAccepted: true };
                 }
                 if (knownVersion && knownVersion.status && String(knownVersion.status).toUpperCase() !== 'SENT') {
                     closeQuoteReview();
-                    throw new Error('Ce devis ne peut plus être accepté.');
+                    throw new Error('Cette proposition ne peut plus être acceptée.');
                 }
                 const version = knownVersion ? knownVersion.version : null;
                 const acceptance = window.LYANN_QUOTE_REVISION && window.LYANN_QUOTE_REVISION.planQuoteAcceptance
                     ? window.LYANN_QUOTE_REVISION.planQuoteAcceptance(version)
                     : { ok: Number.isInteger(Number(version)) && Number(version) >= 1, version: Number(version) };
                 if (!acceptance.ok) {
-                    throw new Error(acceptance.message || 'Rechargez le devis avant de l’accepter.');
+                    throw new Error(acceptance.message || 'Rechargez la proposition avant de l’accepter.');
                 }
                 const forecast = window.LYANN_FINANCE_POLICY_UI && typeof window.LYANN_FINANCE_POLICY_UI.forecastQuoteCharges === 'function'
                     ? window.LYANN_FINANCE_POLICY_UI.forecastQuoteCharges(knownVersion && knownVersion.milestones, knownVersion && knownVersion.fee_policy_version)
                     : null;
                 const eurosLabel = (cents) => (Number(cents) / 100).toFixed(2).replace('.', ',') + ' €';
                 const amount = knownVersion && knownVersion.total_amount != null ? knownVersion.total_amount + ' €' : 'le montant affiché';
-                const lines = ['Vous acceptez ce devis de ' + amount + '.'];
+                const lines = ['Vous acceptez cette proposition de ' + amount + '.'];
                 if (forecast && forecast.lines.length) {
                     lines.push('');
                     lines.push('Prestation : ' + eurosLabel(forecast.serviceCents));
@@ -2065,7 +2065,7 @@ window.handleAcceptQuote = async function(quoteId, sourceQuote) {
                 lines.push('La mission s’ouvre ensuite. Le paiement doit être sécurisé avant le démarrage.');
                 suspendQuoteReview();
                 if (window.lyannConfirm) {
-                    const ok = await window.lyannConfirm(lines.join('\n'), 'info', 'Signer et accepter le devis');
+                    const ok = await window.lyannConfirm(lines.join('\n'), 'info', 'Accepter la proposition');
                     if (!ok) {
                         restoreQuoteReview();
                         const abort = new Error('__deal_mutation_cancelled__');
@@ -2097,6 +2097,8 @@ window.handleAcceptQuote = async function(quoteId, sourceQuote) {
                     contact.activeDossier.quotes.forEach(mark);
                 }
                 applyQuoteStatusToDom(quoteId, 'ACCEPTED');
+                if (window.lyannToast) window.lyannToast('Vous avez trouvé un accord !', 'success');
+                else if (typeof chatToast === 'function') chatToast('Vous avez trouvé un accord !');
                 if (window.LYANN_MISSION_SURFACES && typeof window.LYANN_MISSION_SURFACES.syncOpenDossier === 'function') {
                     window.LYANN_MISSION_SURFACES.syncOpenDossier();
                 }
@@ -2116,21 +2118,21 @@ window.handleAcceptQuote = async function(quoteId, sourceQuote) {
             : null;
         if (failedGate && failedGate.canAccept) restoreQuoteReview();
         else closeQuoteReview();
-        console.error("Erreur lors de l'acceptation du devis:", err);
+        console.error("Erreur lors de l'acceptation de la proposition:", err);
         const message = String(err && err.message || '');
         if (/statut actuel:\s*ACCEPTED|déjà accepté/i.test(message)) {
             closeQuoteReview();
             await refreshOpenBusinessCards();
-            if (window.lyannToast) window.lyannToast('Ce devis est déjà accepté.', 'success');
-            else chatToast('Ce devis est déjà accepté.');
+            if (window.lyannToast) window.lyannToast('Cette proposition est déjà acceptée.', 'success');
+            else chatToast('Cette proposition est déjà acceptée.');
             return;
         }
-        const stale = /changé|version|Rechargez le devis|déjà été créée/i.test(message);
-        const blocked = /ne peut plus être accepté|user_blocked|expiré|plus ouverte|mission existe déjà/i.test(message);
+        const stale = /changé|version|Rechargez la proposition|déjà été créée/i.test(message);
+        const blocked = /ne peut plus être acceptée|user_blocked|expiré|plus ouverte|mission existe déjà/i.test(message);
         const readable = message && message.length < 180 && !/PGRST|schema cache|function/i.test(message);
         const shown = readable && (blocked || stale)
             ? message.replace(/\s*\(date limite:[^)]*\)/i, '.')
-            : (stale ? 'Ce devis a changé. Rechargez-le avant de l’accepter.' : (blocked ? 'Ce devis ne peut plus être accepté.' : 'Le devis n’a pas pu être accepté. Réessayez.'));
+            : (stale ? 'Cette proposition a changé. Rechargez-la avant de l’accepter.' : (blocked ? 'Cette proposition ne peut plus être acceptée.' : 'La proposition n’a pas pu être acceptée. Réessayez.'));
         if (window.lyannToast) window.lyannToast(shown, 'warning');
         else chatToast(shown);
     }
@@ -2148,7 +2150,7 @@ window.handleRejectQuote = async function(quoteId) {
             keepLockedOnSuccess: true,
             execute: async (handle) => {
                 if (window.lyannConfirm) {
-                    const ok = await window.lyannConfirm("Êtes-vous sûr de vouloir refuser ce devis ?");
+                    const ok = await window.lyannConfirm("Êtes-vous sûr de vouloir refuser cette proposition ?");
                     if (!ok) {
                         const abort = new Error('__deal_mutation_cancelled__');
                         abort.dealMutationCancelled = true;
@@ -2163,7 +2165,7 @@ window.handleRejectQuote = async function(quoteId) {
                 return window.LYANN_API_CLIENT.rejectRequestQuote(quoteId);
             },
             apply: async (res) => {
-                console.log("⚡ Devis refusé via RPC Supabase:", res);
+                console.log("⚡ Proposition refusée via RPC Supabase:", res);
                 const known = timelineQuotes.get(String(quoteId)) || { id: quoteId };
                 known.status = 'REJECTED';
                 timelineQuotes.set(String(quoteId), known);
@@ -2177,8 +2179,8 @@ window.handleRejectQuote = async function(quoteId) {
     } catch (err) {
         if (err && (err.dealMutationCancelled || err.message === '__deal_mutation_cancelled__')) return;
         if (err && (err.dealMutationStale || err.message === '__deal_mutation_stale__')) return;
-        console.error("Erreur lors du refus du devis:", err);
-        chatToast('Le devis n’a pas pu être refusé. Réessayez.');
+        console.error("Erreur lors du refus de la proposition:", err);
+        chatToast('La proposition n’a pas pu être refusée. Réessayez.');
     }
 };
 
@@ -2279,14 +2281,14 @@ window.openQuoteReview = async function(quoteOrId) {
     }
     const openedRequest = currentChatContact && currentChatContact.requestId;
     if (review && openedRequest && quote && quote.request_id && String(quote.request_id) !== String(openedRequest)) {
-        if (window.lyannAlert) window.lyannAlert('Ce devis ne correspond pas à la demande ouverte.');
+        if (window.lyannAlert) window.lyannAlert('Cette proposition ne correspond pas à la demande ouverte.');
         return;
     }
     if (!review) {
         const block = quote && payment && typeof payment.quoteAcceptBlock === 'function'
             ? payment.quoteAcceptBlock(quote, viewerId())
             : '';
-        if (window.lyannAlert) window.lyannAlert(block || 'Ce devis ne peut pas être ouvert.');
+        if (window.lyannAlert) window.lyannAlert(block || 'Cette proposition ne peut pas être ouvert.');
         return;
     }
     closeQuoteReview();
@@ -2408,20 +2410,20 @@ function closeQuoteRevision() {
 window.withdrawSentQuote = async function(quoteId) {
     if (!quoteId) return;
     const confirmed = window.lyannConfirm
-        ? await window.lyannConfirm('Retirer ce devis ? Le demandeur ne pourra plus l’accepter. La proposition reste dans l’historique.', 'warning', 'Retirer le devis')
+        ? await window.lyannConfirm('Retirer votre proposition ? Le demandeur ne pourra plus l’accepter. La proposition reste dans l’historique.', 'warning', 'Retirer ma proposition')
         : true;
     if (!confirmed) return;
     if (!window.LYANN_API_CLIENT || typeof window.LYANN_API_CLIENT.withdrawSentQuote !== 'function') {
-        if (window.lyannAlert) window.lyannAlert('Le retrait du devis n’est pas encore activé.');
+        if (window.lyannAlert) window.lyannAlert('Le retrait de la proposition n’est pas encore activé.');
         return;
     }
     try {
         await window.LYANN_API_CLIENT.withdrawSentQuote(quoteId);
-        if (typeof chatToast === 'function') chatToast('Devis retiré.');
+        if (typeof chatToast === 'function') chatToast('Proposition retirée.');
         if (typeof refreshOpenBusinessCards === 'function') await refreshOpenBusinessCards();
     } catch (err) {
         const message = String(err && err.message || '');
-        if (window.lyannAlert) window.lyannAlert(message && message.length < 180 ? message : 'Ce devis ne peut plus être retiré.');
+        if (window.lyannAlert) window.lyannAlert(message && message.length < 180 ? message : 'Cette proposition ne peut plus être retiré.');
     }
 };
 
@@ -2465,7 +2467,7 @@ window.acceptQuoteAmendment = async function(amendmentId) {
         if (typeof refreshOpenBusinessCards === 'function') await refreshOpenBusinessCards();
     } catch (err) {
         const message = String(err && err.message || '');
-        if (window.lyannAlert) window.lyannAlert(message && message.length < 240 ? message : 'L’avenant n’a pas pu être accepté.');
+        if (window.lyannAlert) window.lyannAlert(message && message.length < 240 ? message : 'L’avenant n’a pas pu être acceptée.');
     }
 };
 
@@ -2474,7 +2476,7 @@ window.openQuoteRevision = function(quoteId, mode) {
     const revision = window.LYANN_QUOTE_REVISION;
     const amendment = mode === 'amendment';
     if (!revision) {
-        if (window.lyannAlert) window.lyannAlert('La modification du devis est indisponible.');
+        if (window.lyannAlert) window.lyannAlert('La modification de la proposition est indisponible.');
         return;
     }
     const decision = amendment
@@ -2501,7 +2503,7 @@ window.openQuoteRevision = function(quoteId, mode) {
     title.style.margin = '0';
     title.textContent = amendment
         ? 'Proposer un avenant'
-        : (rows.length > 1 ? 'Modifier le devis avec paiement par étape' : 'Modifier le devis');
+        : (rows.length > 1 ? 'Modifier ma proposition avec paiement par étape' : 'Modifier ma proposition');
     const hint = document.createElement('p');
     hint.style.cssText = 'margin:0; font-size:0.82rem; color:#64748b;';
     hint.textContent = amendment
@@ -2665,7 +2667,7 @@ window.openQuoteRevision = function(quoteId, mode) {
                             throw new Error('L’avenant n’est pas encore activé.');
                         }
                     } else if (!window.LYANN_API_CLIENT || typeof window.LYANN_API_CLIENT.reviseSentQuote !== 'function') {
-                        throw new Error('La modification du devis n’est pas encore activée.');
+                        throw new Error('La modification de la proposition n’est pas encore activée.');
                     }
                     const validUntilValue = validUntil.value ? new Date(validUntil.value + 'T23:59:59').toISOString() : null;
                     if (dealMutationGuard && !dealMutationGuard.shouldApply(handle)) {
@@ -2701,8 +2703,8 @@ window.openQuoteRevision = function(quoteId, mode) {
             if (err && (err.dealMutationStale || err.message === '__deal_mutation_stale__')) return;
             const message = String(err && err.message || '');
             const friendly = /revise_sent_quote|could not find the function|schema cache/i.test(message)
-                ? 'La modification du devis n’est pas encore activée.'
-                : (message || 'Le devis n’a pas pu être modifié.');
+                ? 'La modification de la proposition n’est pas encore activée.'
+                : (message || 'La proposition n’a pas pu être modifié.');
             if (window.lyannAlert) window.lyannAlert(friendly);
             if (save.isConnected) {
                 save.disabled = false;
@@ -2733,7 +2735,7 @@ function notifyQuoteUnavailable(err) {
     const raw = (err && err.message) ? String(err.message) : 'Proposition indisponible.';
     if (isRpcNoiseMessage(raw)) {
         const human = dealAlreadyMoving()
-            ? 'Un devis est déjà accepté pour cette mission. Vous n’avez pas à en envoyer un nouveau.'
+            ? 'Une proposition est déjà acceptée pour cette mission. Vous n’avez pas à en envoyer une nouvelle.'
             : 'Cette demande n’accepte plus de nouvelles propositions pour le moment.';
         if (window.showToast) window.showToast(human, 'info');
         else if (window.lyannAlert) window.lyannAlert(human);
@@ -2775,21 +2777,21 @@ async function createProductionQuoteForContact(contactId, description, amount, m
         }
         const found = await window.LYANN_API_CLIENT.getAcceptedInvitationForRequest(requestId, myId, contactId);
         if (found && found.ambiguous) {
-            throw new Error('Plusieurs échanges existent pour cette annonce. Rechargez la conversation avant de proposer un devis.');
+            throw new Error('Plusieurs échanges existent pour cette annonce. Rechargez la conversation avant de faire une proposition.');
         }
         if (!found || !found.id || String(found.request_id) !== String(requestId) || String(found.recipient_id) !== String(myId)) {
             const requesterId = currentChatContact.requestData?.requester_id || currentChatContact.threadRequest?.requesterId;
             if (requesterId && String(requesterId) === String(myId)) {
-                throw new Error('C’est le Lyanneur invité qui envoie le devis pour cette annonce.');
+                throw new Error('C’est le Lyanneur invité qui envoie la proposition pour cette annonce.');
             }
-            throw new Error('Aucun échange accepté pour vous sur cette annonce. Rouvrez-la avec Lyanner, puis proposez le devis.');
+            throw new Error('Aucun échange accepté pour vous sur cette annonce. Rouvrez-la avec Lyanner, puis proposez la proposition.');
         }
         activeInv = found;
     } else if (currentChatContact?.direct && typeof window.LYANN_API_CLIENT.prepareDirectOffer === 'function') {
         activeInv = await window.LYANN_API_CLIENT.prepareDirectOffer(contactId).then((prepared) => prepared?.invitation_id ? { id: prepared.invitation_id, request_id: prepared.request_id || null } : null);
     }
     if (!activeInv || !activeInv.id) {
-        throw new Error('Choisissez l’annonce avant de proposer un devis.');
+        throw new Error('Choisissez l’annonce avant de faire une proposition.');
     }
     const parsedAmount = Number(amount);
     const milestonePayload = milestones || [{
@@ -2800,7 +2802,7 @@ async function createProductionQuoteForContact(contactId, description, amount, m
     }];
     const created = await window.LYANN_API_CLIENT.createRequestQuote(activeInv.id, description, null, milestonePayload);
     if (!created || created.success !== true || !created.quote_id) {
-        throw new Error('Le devis n’a pas été enregistré. Aucune confirmation du serveur.');
+        throw new Error('La proposition n’a pas été enregistré. Aucune confirmation du serveur.');
     }
     invalidateActiveQuoteContext();
     return created;
@@ -2954,15 +2956,15 @@ function quoteTraceText(kind, amount) {
     const money = Number.isFinite(value) && value > 0
         ? ' · ' + value.toLocaleString('fr-FR') + ' €'
         : '';
-    if (kind === 'accepted') return 'Devis accepté' + money + '.';
-    if (kind === 'updated') return 'Devis modifié' + money + '.';
-    return 'Devis envoyé' + money + '.';
+    if (kind === 'accepted') return 'Proposition acceptée' + money + '.';
+    if (kind === 'updated') return 'Proposition modifiée' + money + '.';
+    return 'Proposition envoyée' + money + '.';
 }
 
 function quoteTracePrefix(kind) {
-    if (kind === 'accepted') return 'Devis accepté';
-    if (kind === 'updated') return 'Devis modifié';
-    return 'Devis envoyé';
+    if (kind === 'accepted') return 'Proposition acceptée';
+    if (kind === 'updated') return 'Proposition modifiée';
+    return 'Proposition envoyée';
 }
 
 function threadAlreadySays(box, needle, exceptId, identity) {
@@ -3316,7 +3318,7 @@ async function handleChatAction(actionId, missionOrExtra = null, extraDataInput 
     else if (actionId === 'PAY_MISSION') {
         const allowed = await stripeTestCheckoutAllowed();
         if (!allowed) {
-            const paymentsPaused = 'Les paiements sécurisés seront prochainement disponibles. Le devis et la mission restent actifs.';
+            const paymentsPaused = 'Les paiements sécurisés seront prochainement disponibles. La proposition et la mission restent actifs.';
             if (typeof chatToast === 'function') chatToast(paymentsPaused);
             else if (typeof window.lyannAlert === 'function') window.lyannAlert(paymentsPaused);
             return;
@@ -3862,7 +3864,7 @@ function applyServerCheckoutAmounts(amounts) {
         confirmButton.textContent = 'Payer & Bloquer ' + dossierEuros(Number(amounts.customer_total_cents));
     }
     const service = Number(amounts.service_amount_cents);
-    // Règle affichée = celle du devis, confirmée par le serveur (fee_policy_version), jamais un taux écrit ici.
+    // Règle affichée = celle de la proposition, confirmée par le serveur (fee_policy_version), jamais un taux écrit ici.
     const feePolicy = window.LYANN_FEE_POLICY || null;
     const described = feePolicy && feePolicy.describe ? feePolicy.describe(amounts.fee_policy_version) : null;
     const rule = document.getElementById('coLyannFeeRule');
@@ -3882,14 +3884,15 @@ function applyServerCheckoutAmounts(amounts) {
     }
     if (note) {
         note.textContent = minimumApplied
-            ? 'Le minimum de ' + dossierEuros(described.customerMinimumCents) + ' s’applique à ce paiement par étape. Il n’est pas calculé une seule fois pour tout le devis.'
+            ? 'Le minimum de ' + dossierEuros(described.customerMinimumCents) + ' s’applique à ce paiement par étape. Il n’est pas calculé une seule fois pour toute la proposition.'
             : 'Ces frais LYANN sont calculés sur ce paiement par étape seulement.';
     }
 }
 window.applyServerCheckoutAmounts = applyServerCheckoutAmounts;
 
 function isQuoteAcceptedNotice(text) {
-    return String(text || '').trim().toLowerCase() === 'devis accepté';
+    const value = String(text || '').trim().toLowerCase();
+    return value === 'devis accepté' || value === 'proposition acceptée';
 }
 
 function appendQuoteAcceptedNotice(container, messageId) {
@@ -3900,9 +3903,9 @@ function appendQuoteAcceptedNotice(container, messageId) {
     notice.style.cssText = 'margin: 12px auto; max-width: 440px; width: 100%;';
     if (messageId) notice.dataset.messageId = String(messageId);
     notice.innerHTML = `
-        <div class="chat-card-header"><i class="ph-fill ph-check-circle" style="color:#15803d"></i> Devis accepté</div>
+        <div class="chat-card-header"><i class="ph-fill ph-check-circle" style="color:#15803d"></i> Proposition acceptée</div>
         <div class="chat-card-body">
-            <div>Le paiement est validé. Le devis est accepté.</div>
+            <div>Le paiement est validé. La proposition est acceptée.</div>
         </div>
     `;
     container.appendChild(notice);
@@ -3913,10 +3916,10 @@ const TIMELINE_LABELS = {
     visit_accepted: '✓ Visite acceptée',
     visit_declined: 'Visite refusée',
     visit_rescheduled: '📅 Visite proposée',
-    quote_created: '📄 Devis proposé',
-    quote_updated: '📄 Devis proposé',
-    quote_accepted: '✅ Devis accepté',
-    quote_declined: 'Devis refusé',
+    quote_created: '📄 Nouvelle proposition',
+    quote_updated: '📄 Nouvelle proposition',
+    quote_accepted: '✅ Proposition acceptée',
+    quote_declined: 'Proposition refusée',
     payment_requested: '💳 Paiement demandé',
     payment_secured: '🔒 Fonds sécurisés',
     payment_failed: '❌ Paiement échoué',
@@ -4016,7 +4019,7 @@ function ensureQuoteDeclinedNotice(quote, row) {
     if (!dealEventBelongsToActiveDossier(quote, row)) return;
     const copy = window.LYANN_QUOTE_PAYMENT && typeof window.LYANN_QUOTE_PAYMENT.quoteDeclineCopy === 'function'
         ? window.LYANN_QUOTE_PAYMENT.quoteDeclineCopy(quote, typeof getMyId === 'function' ? getMyId() : null)
-        : { headline: 'Le devis a été refusé.', next: '' };
+        : { headline: 'La proposition a été refusée.', next: '' };
     const existing = box.querySelector(quoteDeclineNodeSelector(quoteId));
     if (existing) {
         const state = existing.querySelector('.chat-timeline-state');
@@ -4062,7 +4065,7 @@ function applyQuoteStatusToDom(quoteId, status) {
             state.className = 'chat-timeline-state';
             node.appendChild(state);
         }
-        state.textContent = status === 'ACCEPTED' ? '✓ Accepté' : status === 'REJECTED' ? 'Devis refusé' : '';
+        state.textContent = status === 'ACCEPTED' ? '✓ Accepté' : status === 'REJECTED' ? 'Proposition refusée' : '';
     });
     window.dispatchEvent(new CustomEvent('lyann:quote-status', {
         detail: { status, contactId: window.LYANN_ACTIVE_CHAT_CONTACT?.id || null }
@@ -4301,7 +4304,7 @@ function renderMissionCard(quote) {
     // E3: revise is modeled as secondary CTA in the ActionPanel view model when reviseOk.
     // Compat: if an older payment module omitted it, keep the secondary revise home on missionCard only.
     if (reviseOk && !view.actions.some((action) => action.id === 'revise')) {
-        const revise = { id: 'revise', label: 'Modifier le devis', tone: 'secondary' };
+        const revise = { id: 'revise', label: 'Modifier ma proposition', tone: 'secondary' };
         view.actions.push(revise);
         view.secondaryActions = (view.secondaryActions || []).concat([revise]);
     }
@@ -4495,7 +4498,7 @@ function paintDossierActions(host, dossier, quotes) {
         button.type = 'button';
         button.className = hasPrimary ? 'btn btn-outline' : 'btn btn-primary';
         button.dataset.dealAction = 'propose';
-        button.textContent = 'Proposer un devis';
+        button.textContent = 'Faire une proposition';
         button.addEventListener('click', () => handleChatAction('MAKE_PROPOSAL', dossier.mission));
         wrap.appendChild(button);
         hasPrimary = true;
@@ -4831,13 +4834,13 @@ function paintChatPairButtons() {
         const offer = document.createElement('button');
         offer.type = 'button';
         offer.className = 'btn btn-primary btn-chat-propose';
-        offer.textContent = 'Proposer un devis';
+        offer.textContent = 'Faire une proposition';
         offer.addEventListener('click', () => { void beginAnytimeQuote(); });
 
         const ask = document.createElement('button');
         ask.type = 'button';
         ask.className = 'btn btn-outline btn-chat-ask';
-        ask.textContent = 'Demander un devis';
+        ask.textContent = 'Demander un prix';
         ask.addEventListener('click', () => {
             closeAllOverlays();
             handleChatAction('DIRECT_ASK');
@@ -4875,8 +4878,8 @@ function pendingActionCopy(row, userId) {
         return {
             title,
             status: (dossier && dossier.statusLabel) || 'En discussion',
-            context: 'Vous pouvez proposer un devis pour cette mission.',
-            label: 'Proposer un devis',
+            context: 'Vous pouvez faire une proposition pour cette mission.',
+            label: 'Faire une proposition',
             dealAction: 'propose'
         };
     }
@@ -6054,7 +6057,7 @@ function appendReceivedQuoteAction(card, quote) {
     button.type = 'button';
     button.className = 'btn btn-primary';
     button.dataset.dealAction = 'view';
-    button.textContent = 'Voir le devis';
+    button.textContent = 'Voir la proposition';
     button.addEventListener('click', () => {
         if (typeof window.openQuoteReview === 'function') window.openQuoteReview(quote);
     });
@@ -6297,7 +6300,7 @@ function renderTimelineCard(msg) {
         const eventType = replaced ? 'quote_replaced' : type;
         const eventTitle = dossierApi && typeof dossierApi.compactEventLabel === 'function'
             ? dossierApi.compactEventLabel(eventType, '')
-            : (replaced ? 'Devis remplacé' : (TIMELINE_LABELS[type] || 'Devis'));
+            : (replaced ? 'Proposition remplacée' : (TIMELINE_LABELS[type] || 'Proposition'));
         title.textContent = eventTitle;
         wrapper.classList.add('chat-dossier-event', 'chat-notice-compact');
         if (!resolved.ok) wrapper.classList.add('chat-notice-neutral');
@@ -6322,10 +6325,10 @@ function renderTimelineCard(msg) {
             ? window.LYANN_QUOTE_REVISION.describeRevision(quote)
             : { changed: false };
         if (revisionSummary.changed) {
-            title.textContent = 'Devis remplacé';
+            title.textContent = 'Proposition remplacée';
             const change = document.createElement('div');
             change.className = 'chat-timeline-state';
-            change.textContent = 'Devis modifié · version ' + revisionSummary.nextVersion;
+            change.textContent = 'Proposition modifiée · version ' + revisionSummary.nextVersion;
             body.appendChild(change);
             const amounts = document.createElement('div');
             amounts.className = 'chat-timeline-meta';
@@ -6354,14 +6357,14 @@ function renderTimelineCard(msg) {
         if (quote && (quote.status === 'ACCEPTED' || quote.status === 'REJECTED')) {
             const state = document.createElement('div');
             state.className = 'chat-timeline-state';
-            state.textContent = quote.status === 'ACCEPTED' ? '✓ Accepté' : 'Devis refusé';
+            state.textContent = quote.status === 'ACCEPTED' ? '✓ Accepté' : 'Proposition refusée';
             body.appendChild(state);
         } else if (quote && quote.status === 'SENT') {
             const state = document.createElement('div');
             state.className = 'chat-timeline-state';
             state.textContent = quote.requester_id === getMyId()
-                ? (revisionSummary.changed ? 'Nouvelle version à traiter sur le suivi de mission' : 'Devis en attente de votre réponse')
-                : 'Devis envoyé · en attente de réponse';
+                ? (revisionSummary.changed ? 'Nouvelle version à traiter sur le suivi de mission' : 'Proposition en attente de votre réponse')
+                : 'Proposition envoyée · en attente de réponse';
             body.appendChild(state);
         }
         // E2: accept / refuse / modify / pay live only on missionCard — timeline stays informational.
@@ -6383,7 +6386,7 @@ function renderTimelineCard(msg) {
             body.className = 'chat-timeline-body';
             const headline = document.createElement('div');
             headline.className = 'chat-timeline-state';
-            headline.textContent = 'Le devis a été refusé.';
+            headline.textContent = 'La proposition a été refusée.';
             body.appendChild(headline);
             wrapper.appendChild(body);
         }
@@ -7379,8 +7382,8 @@ function lyannMomentKind(text) {
     if (value.indexOf('Le paiement est sécurisé. La mission peut commencer.') !== -1) return 'paid';
     if (value.indexOf('Prestation déclarée terminée') === 0) return 'work-done';
     if (value.indexOf('Fonds libérés') === 0) return 'funds';
-    if (value.indexOf('Devis envoyé') === 0 || value.indexOf('Devis modifié') === 0) return 'quote-sent';
-    if (value.indexOf('Devis accepté') === 0) return 'quote-accepted';
+    if (value.indexOf('Proposition envoyée') === 0 || value.indexOf('Devis envoyé') === 0 || value.indexOf('Proposition modifiée') === 0 || value.indexOf('Devis modifié') === 0) return 'quote-sent';
+    if (value.indexOf('Proposition acceptée') === 0 || value.indexOf('Devis accepté') === 0) return 'quote-accepted';
     return '';
 }
 
@@ -9169,8 +9172,8 @@ document.addEventListener('touchstart', (e) => {
                 window.dispatchEvent(new CustomEvent('lyann_chat_action_taken', { detail: { actionId: 'PROPOSE_PRICE', contactId: currentChatContact.id } }));
             } catch (err) {
                 console.error("Error in milestoneDevisForm submit:", err);
-                if (window.lyannAlert) window.lyannAlert("Erreur lors de l'envoi du devis : " + err.message);
-                else alert("Erreur lors de l'envoi du devis : " + err.message);
+                if (window.lyannAlert) window.lyannAlert("Erreur lors de l'envoi de la proposition : " + err.message);
+                else alert("Erreur lors de l'envoi de la proposition : " + err.message);
             }
         });
     }
@@ -10950,7 +10953,7 @@ window.openMissionDetailsModal = async function(missionId) {
     // Milestones Render
     if (listEl) {
         if (!milestones || milestones.length === 0) {
-            listEl.innerHTML = '<p style="font-size:0.85rem; color:var(--text-muted); text-align:center;">Aucun paiement par étape configuré sur ce devis.</p>';
+            listEl.innerHTML = '<p style="font-size:0.85rem; color:var(--text-muted); text-align:center;">Aucun paiement par étape configuré sur cette proposition.</p>';
             return;
         }
 

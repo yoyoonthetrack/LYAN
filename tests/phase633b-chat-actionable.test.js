@@ -45,10 +45,10 @@ test('6.33B resolveEventDossier matches only the owning dossier', () => {
 });
 
 test('6.33B compact labels stay event-first and include replaced', () => {
-    assert.equal(dossier.compactEventLabel('quote_accepted', ''), 'Devis accepté');
-    assert.equal(dossier.compactEventLabel('quote_declined', ''), 'Devis refusé');
-    assert.equal(dossier.compactEventLabel('quote_replaced', ''), 'Devis remplacé');
-    assert.equal(dossier.compactEventLabel('quote_accepted', haie.title), 'Devis accepté — ' + haie.title);
+    assert.equal(dossier.compactEventLabel('quote_accepted', ''), 'Proposition acceptée');
+    assert.equal(dossier.compactEventLabel('quote_declined', ''), 'Proposition refusée');
+    assert.equal(dossier.compactEventLabel('quote_replaced', ''), 'Proposition remplacée');
+    assert.equal(dossier.compactEventLabel('quote_accepted', haie.title), 'Proposition acceptée — ' + haie.title);
 });
 
 test('6.33B chat only links a dossier when resolveEventDossier is ok', () => {

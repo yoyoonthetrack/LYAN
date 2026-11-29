@@ -76,30 +76,30 @@
         const body = String(input && input.body || '');
         if (type === 'MISSION_ACCEPTED' && /mission a été acceptée/i.test(body)) {
             return {
-                label: 'Devis accepté',
-                title: 'Devis accepté',
-                body: 'Le devis est accepté. Le paiement reste à sécuriser avant le démarrage.'
+                label: 'Proposition acceptée',
+                title: 'Proposition acceptée',
+                body: 'La proposition est acceptée. Le paiement reste à sécuriser avant le démarrage.'
             };
         }
         if (type === 'QUOTE_RECEIVED' && /avenant a été accepté/i.test(body)) {
             return {
                 label: 'Avenant accepté',
                 title: 'Avenant accepté',
-                body: 'L’avenant est accepté. Le montant du devis a changé.'
+                body: 'L’avenant est accepté. Le prix de la prestation a changé.'
             };
         }
         if (type === 'QUOTE_RECEIVED' && /devis a été mis à jour/i.test(body)) {
             return {
-                label: 'Nouveau devis',
-                title: 'Nouveau devis disponible',
-                body: 'Un nouveau devis est disponible. Le devis précédent n’est plus valable.'
+                label: 'Nouvelle proposition',
+                title: 'Nouvelle proposition disponible',
+                body: 'Un nouvelle proposition est disponible. La proposition précédent n’est plus valable.'
             };
         }
         if (type === 'QUOTE_RECEIVED' && /reçu une proposition/i.test(body)) {
             return {
-                label: 'Nouveau devis',
-                title: 'Nouveau devis',
-                body: 'Vous avez reçu un devis.'
+                label: 'Nouvelle proposition',
+                title: 'Nouvelle proposition',
+                body: 'Vous avez reçu une proposition.'
             };
         }
         return null;
@@ -127,7 +127,7 @@
     }
 
     function dealTypeLabel(dealType) {
-        return dealType === 'paiements par étape' ? 'Devis avec paiement par étape' : 'Tarif Direct';
+        return dealType === 'paiements par étape' ? 'Proposition avec paiement par étape' : 'Tarif Direct';
     }
 
     function resolveAnnonceTitle(quote, options) {
@@ -227,7 +227,7 @@
         const amount = Number.isFinite(raw)
             ? (Math.round(raw * 100) / 100).toLocaleString('fr-FR') + ' €'
             : '';
-        const headline = amount ? ('Le devis de ' + amount + ' a été refusé.') : 'Le devis a été refusé.';
+        const headline = amount ? ('La proposition de ' + amount + ' a été refusée.') : 'La proposition a été refusée.';
         const providerId = quote && (quote.provider_id || quote.helper_id);
         const isProvider = !!(userId && providerId && String(providerId) === String(userId));
         return {
@@ -404,34 +404,34 @@
         const ready = readiness === 'active';
         const payoutBlocked = !ready && (readiness === 'none' || readiness === 'incomplete' || readiness === 'pending' || readiness === 'unknown' || readiness === 'error' || !readiness);
         const milestones = activeMilestones(quote);
-        let status = 'Devis accepté';
+        let status = 'Proposition acceptée';
         let context = '';
         let actorToAct = null;
         const actions = [];
         let paymentInFlight = false;
 
         if (quote.status === 'REJECTED') {
-            status = 'Devis refusé';
+            status = 'Proposition refusée';
             context = role === 'provider'
                 ? 'Vous pouvez envoyer une nouvelle proposition.'
-                : 'Ce devis n’a pas été retenu.';
+                : 'Cette proposition n’a pas été retenu.';
             actorToAct = null;
         } else if (phase === 'devis') {
-            status = role === 'requester' ? 'Devis reçu' : 'Devis envoyé';
+            status = role === 'requester' ? 'Proposition reçue' : 'Proposition envoyée';
             if (role === 'requester') {
                 actorToAct = 'requester';
-                actions.push({ id: 'view', label: 'Voir le devis' });
-                context = 'Ouvrez le devis pour lire la prestation, les jalons et les conditions.';
+                actions.push({ id: 'view', label: 'Voir la proposition' });
+                context = 'Ouvrez la proposition pour lire la prestation, les jalons et les conditions.';
             } else {
                 actorToAct = 'requester';
                 context = 'En attente de la réponse du demandeur.';
                 if (opts.reviseOk) {
-                    actions.push({ id: 'revise', label: 'Modifier le devis', tone: 'secondary' });
-                    actions.push({ id: 'withdraw', label: 'Retirer le devis', tone: 'secondary' });
+                    actions.push({ id: 'revise', label: 'Modifier ma proposition', tone: 'secondary' });
+                    actions.push({ id: 'withdraw', label: 'Retirer ma proposition', tone: 'secondary' });
                 }
             }
         } else if (quote.status === 'ACCEPTED' && !milestones.length && allMilestonesCancelled(quote)) {
-            // Mission annulée (remboursement intégral ou annulation) : l'historique du devis reste intact, seul l'affichage change.
+            // Mission annulée (remboursement intégral ou annulation) : l'historique de la proposition reste intact, seul l'affichage change.
             const refunded = hasRefundedPayment(quote);
             status = refunded ? 'Mission annulée et remboursée' : 'Mission annulée';
             actorToAct = null;
@@ -441,7 +441,7 @@
                     : 'La mission a été annulée. Vos fonds ont été remboursés.')
                 : 'La mission a été annulée. Aucun paiement ne peut être lancé.';
         } else if (quote.status === 'ACCEPTED' && !milestones.length) {
-            status = 'Devis accepté';
+            status = 'Proposition acceptée';
             actorToAct = null;
             context = 'Le paiement par étape de paiement n’est plus disponible. Aucun paiement ne peut être lancé.';
         } else if (quote.status === 'ACCEPTED') {
@@ -455,7 +455,7 @@
                 })
                 : null;
             if (payoutWait && role === 'provider') {
-                status = (guidance && guidance.status) || 'Devis accepté';
+                status = (guidance && guidance.status) || 'Proposition acceptée';
                 context = (guidance && guidance.body) || 'Configurez votre compte de versement pour recevoir vos paiements.';
                 actorToAct = 'provider';
                 if (guidance && guidance.action) {
@@ -662,7 +662,7 @@
                 }
             }
         } else if (phase === 'paiement' && payoutBlocked) {
-            status = 'Devis accepté';
+            status = 'Proposition acceptée';
             actorToAct = 'provider';
         } else {
             const closedCopy = closureCopy(quote, role);
@@ -749,15 +749,15 @@
     }
 
     function quoteAcceptBlock(quote, userId) {
-        if (!quote || !userId) return 'Ce devis ne peut pas être ouvert.';
+        if (!quote || !userId) return 'Cette proposition ne peut pas être ouvert.';
         const providerId = quote.provider_id || quote.helper_id;
         if (String(providerId) === String(userId) || String(quote.requester_id) !== String(userId)) {
-            return 'Seul le demandeur peut accepter ce devis.';
+            return 'Seul le demandeur peut accepter cette proposition.';
         }
         const status = String(quote.status || '').toUpperCase();
-        if (status !== 'SENT') return 'Ce devis ne peut plus être accepté.';
+        if (status !== 'SENT') return 'Cette proposition ne peut plus être acceptée.';
         const until = Date.parse(quote.valid_until);
-        if (Number.isFinite(until) && until < Date.now()) return 'Ce devis a expiré.';
+        if (Number.isFinite(until) && until < Date.now()) return 'Cette proposition a expiré.';
         const requestStatus = String(
             quote.request_status
             || (quote.request && quote.request.status)
@@ -771,7 +771,7 @@
             || ''
         ).toUpperCase();
         if (missionId && missionStatus !== 'CANCELLED' && missionStatus !== 'CANCELED') {
-            return 'Une mission existe déjà pour ce devis.';
+            return 'Une mission existe déjà pour cette proposition.';
         }
         return '';
     }
@@ -824,7 +824,7 @@
                 : 'Aucune date de fin n’est indiquée. Version ' + version + '.',
             canAccept,
             acceptBlock,
-            acceptLabel: canAccept ? 'Signer et accepter le devis' : '',
+            acceptLabel: canAccept ? 'Accepter la proposition' : '',
             declineLabel: canAccept ? 'Refuser' : '',
             acceptsOnOpen: false
         };
@@ -848,7 +848,7 @@
             },
             empty: {
                 status: 'Aucune mission active',
-                context: 'Quand un devis ou une mission sera en cours, le suivi apparaîtra ici.'
+                context: 'Quand une proposition ou une mission sera en cours, le suivi apparaîtra ici.'
             }
         };
         const copy = panels[kind] || panels.empty;
@@ -934,7 +934,7 @@
         const done = statuses.some((status) => status === 'COMPLETED' || status === 'VALIDATED' || status === 'RELEASED');
         const funded = statuses.some((status) => status === 'FUNDED' || status === 'IN_PROGRESS' || done);
         const lines = [];
-        if (quote && quote.status === 'ACCEPTED') lines.push({ label: 'Devis', value: 'Accepté' });
+        if (quote && quote.status === 'ACCEPTED') lines.push({ label: 'Proposition', value: 'Acceptée' });
         else if (quote && quote.status) lines.push({ label: 'Devis', value: String(quote.status) });
         if (quote && quote.total_amount != null) lines.push({ label: 'Montant', value: String(quote.total_amount) + ' €' });
         if (funded) lines.push({ label: 'Paiement', value: 'Encaissé' });

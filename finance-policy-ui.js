@@ -145,7 +145,7 @@
         const pay = (row && row.payment) || {};
         const ms = (row && row.milestone) || {};
         const cls = classifyFinanceDisplay(row || {});
-        if (quote.status === 'ACCEPTED') events.push({ at: 'Devis accepté', detail: quote.description || '' });
+        if (quote.status === 'ACCEPTED') events.push({ at: 'Proposition acceptée', detail: quote.description || '' });
         if (pay.payment_status === 'SUCCEEDED' || pay.payment_status === 'REFUNDED' || pay.payment_status === 'DISPUTED') {
             events.push({ at: 'Paiement confirmé', detail: cents(pay.customer_total_cents) });
         }
@@ -176,8 +176,8 @@
         const quote = (row && row.quote) || {};
         const pay = (row && row.payment) || {};
         const ms = (row && row.milestone) || {};
-        if (quote.status === 'REJECTED') return 'Le devis a été refusé. Une nouvelle proposition peut être envoyée.';
-        if (quote.status !== 'ACCEPTED') return 'En attente d’un devis accepté.';
+        if (quote.status === 'REJECTED') return 'La proposition a été refusée. Une nouvelle proposition peut être envoyée.';
+        if (quote.status !== 'ACCEPTED') return 'En attente d’une proposition acceptée.';
         if (!(pay.id && (pay.payment_status === 'SUCCEEDED' || pay.payment_status === 'REFUNDED' || pay.payment_status === 'DISPUTED'))) {
             return 'Prochaine étape : sécuriser le paiement.';
         }
@@ -501,7 +501,7 @@
     }
 
     // Les commissions viennent de la politique versionnée (fee-policy.js), jamais d'un taux écrit ici.
-    // `version` = fee_policy_version du devis ; absent = v1_3_3 (devis antérieur au versionnement) ; inconnue = pas d'estimation.
+    // `version` = fee_policy_version de la proposition ; absent = v1_3_3 (devis antérieur au versionnement) ; inconnue = pas d'estimation.
     const feePolicy = root.LYANN_FEE_POLICY || (typeof require === 'function' ? require('./fee-policy') : null);
 
     function forecastMilestoneCharge(amount, version) {

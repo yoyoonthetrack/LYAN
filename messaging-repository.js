@@ -100,10 +100,10 @@
     visit_accepted: '✓ Visite acceptée',
     visit_declined: 'Visite refusée',
     visit_rescheduled: '📅 Visite proposée',
-    quote_created: '📄 Devis proposé',
-    quote_updated: '📄 Devis proposé',
-    quote_accepted: '✅ Devis accepté',
-    quote_declined: 'Devis refusé',
+    quote_created: '📄 Nouvelle proposition',
+    quote_updated: '📄 Nouvelle proposition',
+    quote_accepted: '✅ Proposition acceptée',
+    quote_declined: 'Proposition refusée',
     payment_requested: '💳 Paiement demandé',
     payment_secured: '🔒 Fonds sécurisés',
     payment_failed: '❌ Paiement échoué',
@@ -131,13 +131,23 @@
     }
     const raw = typeof row.content === 'string' ? row.content.trim() : '';
     if (!raw) return 'Nouveau message';
+    const legacy = {
+        '📄 Devis proposé': '📄 Nouvelle proposition',
+        '✅ Devis accepté': '✅ Proposition acceptée',
+        'Devis refusé': 'Proposition refusée',
+        'Devis envoyé': 'Proposition envoyée',
+        'Devis accepté': 'Proposition acceptée',
+        'Devis reçu': 'Proposition reçue',
+        'Nouveau devis': 'Nouvelle proposition'
+    };
+    if (legacy[raw]) return legacy[raw];
     if (raw.startsWith('📅')) return '📅 Rendez-vous proposé';
     if (!raw.startsWith('{')) return raw.replace(/\s+/g, ' ').slice(0, 140);
     let data = null;
     try { data = JSON.parse(raw); } catch (_) { data = null; }
     if (!data || typeof data !== 'object') return 'Nouveau message';
     const kind = String(data.type || data.cardType || data.event || data.status || '').toLowerCase();
-    if (/devis|quote/.test(kind)) return '📄 Devis proposé';
+    if (/devis|quote/.test(kind)) return '📄 Nouvelle proposition';
     if (/rendez|date|visit|appointment/.test(kind)) return '📅 Rendez-vous proposé';
     if (/pay/.test(kind)) return 'Paiement effectué';
     if (/jalon|milestone/.test(kind)) return 'Paiement par étape mis à jour';
@@ -449,7 +459,7 @@
           ? latestQuote.status
           : (invitation ? (quoteStatusByInvitation.get(invitation.id) || '') : '');
         const linkedMissionStatus = rawQuote && meta?.mission_id ? missionStatus.get(meta.mission_id) : '';
-        // Affichage seulement : une mission annulée n'affiche plus « Devis accepté » (l'historique du devis reste inchangé).
+        // Affichage seulement : une mission annulée n'affiche plus « Proposition acceptée » (l'historique de la proposition reste inchangé).
         const quoteStatus = linkedMissionStatus === 'COMPLETED'
           ? 'COMPLETED'
           : (linkedMissionStatus === 'CANCELLED' && rawQuote === 'ACCEPTED' ? 'CANCELLED' : rawQuote);

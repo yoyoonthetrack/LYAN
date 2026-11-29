@@ -697,7 +697,7 @@
                         <button type="button" class="lyann-inbox-pill is-active" data-inbox-filter="all" aria-pressed="true"><i class="ph ph-chat-circle" aria-hidden="true"></i> Tous</button>
                         <button type="button" class="lyann-inbox-pill" data-inbox-filter="unread" aria-pressed="false"><i class="ph ph-circle" aria-hidden="true"></i> Non lus</button>
                         <button type="button" class="lyann-inbox-pill" data-inbox-filter="annonces" aria-pressed="false"><i class="ph ph-storefront" aria-hidden="true"></i> Annonces</button>
-                        <button type="button" class="lyann-inbox-pill" data-inbox-filter="devis" aria-pressed="false"><i class="ph ph-file-text" aria-hidden="true"></i> Devis</button>
+                        <button type="button" class="lyann-inbox-pill" data-inbox-filter="devis" aria-pressed="false"><i class="ph ph-file-text" aria-hidden="true"></i> Propositions</button>
                         <button type="button" class="lyann-inbox-pill" data-inbox-filter="favoris" aria-pressed="false"><i class="ph ph-star" aria-hidden="true"></i> Favoris</button>
                     </div>
                     <button type="button" class="lyann-inbox-compose" aria-label="Nouvelle conversation"><i class="ph ph-pencil-simple" aria-hidden="true"></i></button>
@@ -824,7 +824,7 @@
                                     <div id="mdMilestoneList" class="md-milestone-list"></div>
                                     <button type="button" id="mdAddMilestoneBtn" class="btn btn-outline md-add-milestone">Ajouter un paiement par étape</button>
                                     <div id="mdAllocationSummary" class="md-allocation-summary">
-                                        <div class="md-allocation-row"><span>Total du devis</span><strong id="mdAllocationQuoteTotal">0,00 €</strong></div>
+                                        <div class="md-allocation-row"><span>Prix de la prestation</span><strong id="mdAllocationQuoteTotal">0,00 €</strong></div>
                                         <div class="md-allocation-row"><span>Total réparti</span><strong id="mdAllocationAmountTotal">0,00 €</strong></div>
                                         <div class="md-allocation-row"><span>Pourcentage réparti</span><strong id="mdAllocationPercentTotal">0 %</strong></div>
                                         <div class="md-allocation-row"><span>Reste à répartir</span><strong id="mdAllocationRemaining">—</strong></div>
@@ -1190,7 +1190,7 @@
                             <input type="checkbox" checked> Notifications SMS pour les nouveaux messages
                         </label>
                         <label style="display: flex; align-items: center; gap: 10px; font-size: 0.88rem;">
-                            <input type="checkbox" checked> Notifications Email pour les devis et paiements
+                            <input type="checkbox" checked> Notifications e-mail pour les propositions et les paiements
                         </label>
                     </div>
 
@@ -1483,35 +1483,28 @@
                 <!-- ETAPE 5 : Tarif -->
                 <div class="wizard-step" data-step="5" style="padding: 24px; display: none;">
                     <h4 style="font-size: 1.1rem; margin-bottom: 16px;">5. Budget</h4>
-                    <p style="font-size: 0.9rem; color: var(--text-muted); margin-bottom: 16px;">Laissez les professionnels vous faire des propositions, ou fixez un budget estimé.</p>
-                    
-                    <div style="background: #F4F6F4; padding: 16px; border-radius: var(--radius-md); margin-bottom: 16px;">
-                        <label style="display: flex; align-items: center; gap: 10px; cursor: pointer;">
-                            <input type="radio" name="wizardBudget" value="devis" checked style="width: 20px; height: 20px;">
-                            <span style="font-weight: 600;">Sur devis : les Lyanneurs me proposent un prix</span>
-                        </label>
-                    </div>
+                    <p style="font-size: 0.9rem; color: var(--text-muted); margin-bottom: 16px;">Dites comment vous souhaitez recevoir les prix.</p>
 
                     <div style="background: #F4F6F4; padding: 16px; border-radius: var(--radius-md); margin-bottom: 16px;">
-                        <label style="display: flex; align-items: center; gap: 10px; cursor: pointer; margin-bottom: 10px;">
-                            <input type="radio" name="wizardBudget" value="fixe" style="width: 20px; height: 20px;">
-                            <span style="font-weight: 600;">Prix fixe</span>
+                        <label style="display: flex; align-items: flex-start; gap: 10px; cursor: pointer;">
+                            <input type="radio" name="wizardBudget" value="propositions" checked style="width: 20px; height: 20px; margin-top: 2px;">
+                            <span>
+                                <span style="font-weight: 600; display: block;">Les Lyanneurs me proposent leurs prix</span>
+                                <span style="display: block; margin-top: 4px; color: var(--text-muted); font-size: 0.9rem;">Recevez des propositions et choisissez celle qui vous convient.</span>
+                            </span>
                         </label>
-                        <div id="wizardBudgetInputContainer" style="display: flex; align-items: center; gap: 10px; padding-left: 30px; opacity: 0.5; transition: opacity 0.2s ease;">
-                            <input type="number" id="wizardBudgetInput" class="modal-input" placeholder="Ex: 50" min="1" step="any" inputmode="decimal" style="width: 120px; margin: 0;" disabled aria-disabled="true" aria-label="Prix fixe en euros"> <span style="font-weight: 700;">€</span>
-                        </div>
                     </div>
 
                     <div style="background: #F4F6F4; padding: 16px; border-radius: var(--radius-md);">
-                        <label style="display: flex; align-items: center; gap: 10px; cursor: pointer; margin-bottom: 10px;">
-                            <input type="radio" name="wizardBudget" value="fourchette" style="width: 20px; height: 20px;">
-                            <span style="font-weight: 600;">Fourchette de prix</span>
+                        <label style="display: flex; align-items: flex-start; gap: 10px; cursor: pointer;">
+                            <input type="radio" name="wizardBudget" value="maximum" style="width: 20px; height: 20px; margin-top: 2px;">
+                            <span>
+                                <span style="font-weight: 600; display: block;">J'ai un budget maximum</span>
+                                <span style="display: block; margin-top: 4px; color: var(--text-muted); font-size: 0.9rem;">Indiquez le montant maximum que vous souhaitez consacrer à cette prestation.</span>
+                            </span>
                         </label>
-                        <div id="wizardRangeInputContainer" style="display: flex; align-items: center; gap: 10px; padding-left: 30px; opacity: 0.5; transition: opacity 0.2s ease; flex-wrap: wrap;">
-                            <input type="number" id="wizardBudgetMinInput" class="modal-input" placeholder="Min" min="1" step="any" inputmode="decimal" style="width: 100px; margin: 0;" disabled aria-disabled="true" aria-label="Prix minimum en euros">
-                            <span style="font-weight: 700;">–</span>
-                            <input type="number" id="wizardBudgetMaxInput" class="modal-input" placeholder="Max" min="1" step="any" inputmode="decimal" style="width: 100px; margin: 0;" disabled aria-disabled="true" aria-label="Prix maximum en euros">
-                            <span style="font-weight: 700;">€</span>
+                        <div id="wizardBudgetInputContainer" hidden style="align-items: center; gap: 10px; padding-left: 30px; margin-top: 12px;">
+                            <input type="number" id="wizardBudgetInput" class="modal-input" placeholder="Ex: 50" min="1" step="any" inputmode="decimal" style="width: 140px; margin: 0;" disabled aria-disabled="true" aria-label="Budget maximum en euros"> <span style="font-weight: 700;">€</span>
                         </div>
                     </div>
                 </div>

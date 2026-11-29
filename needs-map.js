@@ -146,7 +146,7 @@
         const items = group.items.map((row) => {
             const category = categoryText(row, format, leaves, deps.index);
             const title = (format.shortTitle && format.shortTitle(row.title)) || row.title || 'Annonce';
-            const price = (format.priceLabel && format.priceLabel(row)) || 'Sur devis';
+            const price = (format.priceLabel && format.priceLabel(row)) || 'Les Lyanneurs me proposent leurs prix';
             return `<li class="needs-map-item">
                 ${category ? `<p class="needs-map-cat">${escapeHtml(category)}</p>` : ''}
                 <h4 class="needs-map-item-title">${escapeHtml(title)}</h4>

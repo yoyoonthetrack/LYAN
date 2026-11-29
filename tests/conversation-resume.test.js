@@ -257,12 +257,12 @@ test('a mission is restored only when the server attaches it to this dossier', (
 });
 
 test('an already accepted quote stays a confirmation', () => {
-    assert.equal(resume.readableMessage('Le devis ne peut plus être accepté (statut actuel: ACCEPTED)'), 'Ce devis est déjà accepté.');
-    assert.equal(resume.readableMessage('Ce devis est déjà accepté.'), 'Ce devis est déjà accepté.');
+    assert.equal(resume.readableMessage('Le devis ne peut plus être accepté (statut actuel: ACCEPTED)'), 'Cette proposition est déjà acceptée.');
+    assert.equal(resume.readableMessage('Cette proposition est déjà acceptée.'), 'Cette proposition est déjà acceptée.');
     assert.equal(resume.readableMessage('Un devis est déjà accepté pour cette mission.'), null);
     const dialog = fs.readFileSync(path.join(root, 'dialog.js'), 'utf8');
     const sanitize = dialog.slice(dialog.indexOf('window.lyannSanitizeUserMessage'), dialog.indexOf('const LYANN_TOAST_ICONS'));
-    assert.ok(sanitize.indexOf('Ce devis est déjà accepté.') < sanitize.indexOf('Une erreur est survenue'));
+    assert.ok(sanitize.indexOf('Cette proposition est déjà acceptée.') < sanitize.indexOf('Une erreur est survenue'));
     assert.match(sanitize, /statut actuel:/);
 });
 

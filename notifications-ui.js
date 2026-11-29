@@ -120,7 +120,7 @@ function notificationKind(type) {
         QUOTE_PROPOSAL: ['Proposition de devis', 'ph-file-text'],
         QUOTE_REVISED: ['Proposition de devis', 'ph-file-text'],
         QUOTE_RECEIVED: ['Proposition de devis', 'ph-file-text'],
-        QUOTE_ACCEPTED: ['Devis accepté', 'ph-check-circle'],
+        QUOTE_ACCEPTED: ['Proposition acceptée', 'ph-check-circle'],
         MISSION_ACCEPTED: ['Mission acceptée', 'ph-flag-checkered'],
         WORK_TO_VALIDATE: ['Travail à valider', 'ph-flag-checkered'],
         BOKANTAJ: ['Bokantaj', 'ph-broadcast'],

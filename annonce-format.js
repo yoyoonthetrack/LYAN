@@ -118,9 +118,9 @@
             ? declared
             : (low ? 'FIXED' : 'QUOTE');
         if (mode === 'RANGE' && low && high) return `${low} – ${high} €`;
-        if (mode === 'FIXED' && low) return `${low} €`;
-        if (mode === 'QUOTE') return 'Sur devis';
-        return low ? `${low} €` : 'Sur devis';
+        if (mode === 'FIXED' && low) return `${low} € maximum`;
+        if (mode === 'QUOTE') return 'Les Lyanneurs me proposent leurs prix';
+        return low ? `${low} € maximum` : 'Les Lyanneurs me proposent leurs prix';
     }
 
     // Real review aggregate only. average_rating is NULL until a member has been
