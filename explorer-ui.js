@@ -901,7 +901,7 @@
             container.dataset.paintKey = paintKey;
             if (!results.length) {
                 const zoneRemove = filters.commune ? 'commune' : (filters.territory ? 'territory' : (filters.area ? 'area' : ''));
-                container.innerHTML = `<div class="explorer-state"><h2>${mode === 'annonces' ? "Pas encore d'annonce correspondant à votre recherche." : 'Aucun Lyanneur trouvé pour cette recherche.'}</h2><p>Essayez un autre service ou élargissez votre zone.</p><button class="btn btn-outline" data-action="reset">Modifier les filtres</button>${zoneRemove ? `<button class="btn btn-outline" data-remove="${zoneRemove}">Élargir la zone</button>` : ''}${mode === 'annonces' ? '<button class="btn btn-primary explorer-publish"><i class="ph ph-plus" aria-hidden="true"></i> Poster une annonce</button>' : ''}</div>`;
+                container.innerHTML = `<div class="explorer-state"><h2>${mode === 'annonces' ? "Pas encore d'annonce correspondant à votre recherche." : 'Aucun Lyanneur trouvé pour cette recherche.'}</h2><p>Essayez un autre service ou élargissez votre zone.</p><button class="btn btn-outline" data-action="reset">Modifier les filtres</button>${zoneRemove ? `<button class="btn btn-outline" data-remove="${zoneRemove}">Élargir la zone</button>` : ''}${mode === 'annonces' ? '<button class="btn btn-primary explorer-publish"><i class="ph ph-plus" aria-hidden="true"></i> Poster un besoin</button>' : ''}</div>`;
             } else {
                 const cards = results.map(record => (mode === 'annonces' ? requestCard(record) : profileCard(record)));
                 container.innerHTML = cards.join('');

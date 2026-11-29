@@ -97,7 +97,7 @@ test('Each Explorer space keeps its own title and the annonce publish action',as
   await page.goto('/results.html?mode=annonces&area=', { waitUntil: 'domcontentloaded' });
   await expect(page.locator('#explorerTitle')).toHaveText('Annonces');
   await expect(page.locator('.explorer-results-heading .explorer-publish')).toBeVisible();
-  await expect(page.locator('.explorer-results-heading .explorer-publish')).toHaveText(/Poster une annonce/);
+  await expect(page.locator('.explorer-results-heading .explorer-publish')).toHaveText(/Poster un besoin/);
   await expect(page.locator('#explorerResults')).toHaveAttribute('data-state','SUCCESS');
   await page.screenshot({path:'artifacts/explorer/human-qa-mobile.png',fullPage:true});
 });

@@ -210,12 +210,12 @@ test('headers: supplied artwork, full width, exact file ratio 1024:438, no HTML 
 
 // ── 3. Publish button ────────────────────────────────────────────────────────────────────────────────────────────
 
-test('two actions side by side: green « Poster une annonce » (+ circle, arrow) and pastel-yellow « Proposer mes talents »', () => {
+test('two actions side by side: green « Poster un besoin » (+ circle, arrow) and pastel-yellow « Proposer mes talents »', () => {
     const post = discoverCss.slice(discoverCss.indexOf('.discover-v3 .discover-action-post {'), discoverCss.indexOf('.discover-v3 .discover-action-offer {'));
     assert.match(post, /linear-gradient\(135deg, var\(--lyann-green-cta-start\) 0%, var\(--lyann-green-cta-end\) 100%\)/);
     assert.match(post, /color: var\(--lyann-white\)/);
     const discoverHtml = read('discover.html');
-    assert.match(discoverHtml, /discover-action-post[\s\S]*discover-action-icon[\s\S]*ph-plus[\s\S]*<span>Poster<\/span> <span>une annonce<\/span>[\s\S]*ph-arrow-right discover-action-go/);
+    assert.match(discoverHtml, /discover-action-post[\s\S]*discover-action-icon[\s\S]*ph-plus[\s\S]*<span>Poster<\/span> <span>un besoin<\/span>[\s\S]*ph-arrow-right discover-action-go/);
     assert.match(discoverHtml, /discover-action-offer[\s\S]*ph-users-three[\s\S]*<span>Proposer<\/span> <span>mes talents<\/span>[\s\S]*ph-arrow-right discover-action-go/);
     assert.match(discoverCss, /\.discover-action:hover \{ transform: translateY\(-2px\)/);
     assert.match(discoverCss, /prefers-reduced-motion[\s\S]*\.discover-action:hover/);

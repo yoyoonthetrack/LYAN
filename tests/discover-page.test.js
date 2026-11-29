@@ -20,7 +20,7 @@ assert.match(main, /Trouvez le bon talent, <span>près de chez vous<\/span>/);
 assert.match(main, /Des talents et des pros de confiance autour de vous/);
 assert.doesNotMatch(main.match(/<p class="discover-lede">[\s\S]*?<\/p>/)[0], /uniquement|seulement/i, 'the lede does not limit LYANN to two territories');
 assert.match(main, /Quel service recherchez-vous \?/);
-assert.match(main, /<button[^>]*discover-action-post[^>]*data-lyann-publish[\s\S]*<span>Poster<\/span> <span>une annonce<\/span>/, 'the publish button delegates to the publish route');
+assert.match(main, /<button[^>]*discover-action-post[^>]*data-lyann-publish[\s\S]*<span>Poster<\/span> <span>un besoin<\/span>/, 'the publish button delegates to the publish route');
 assert.match(main, /mode=annonces" id="discoverOfferTalents"[\s\S]*<span>Proposer<\/span> <span>mes talents<\/span>/);
 assert.match(main, /À la une près de chez vous/);
 assert.match(main, /id="discoverHighlights"[^>]*hidden/, 'the editorial section stays hidden until real cards exist');

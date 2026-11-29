@@ -171,7 +171,7 @@ final class LyannSmokeUITests: XCTestCase {
         let annonces = app.buttons["Annonces"].firstMatch
         XCTAssertTrue(annonces.waitForExistence(timeout: 8) && annonces.isHittable, "L’onglet Annonces reste couvert. \(visibleLabels(app))")
         forceTap(annonces)
-        let poster = app.buttons["Poster une annonce"].firstMatch
+        let poster = app.buttons["Poster un besoin"].firstMatch
         XCTAssertTrue(poster.waitForExistence(timeout: 15), "Le fil des annonces ne s’affiche pas.")
         let carteText = app.staticTexts["Carte"].firstMatch
         let carteTab = app.tabs["Carte"].firstMatch
