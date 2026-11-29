@@ -1140,7 +1140,6 @@ function flushParkedLiveRows() {
     const ready = [];
     parkedLiveRows.forEach((row, id) => {
         if (openId && row.conversation_id && row.conversation_id !== openId) return;
-        if (row.sender_id && getMyId() && row.sender_id !== getMyId()) return;
         ready.push(row);
         parkedLiveRows.delete(id);
     });
@@ -10713,7 +10712,7 @@ function setupRealtime() {
     }
     const generation = ++chatRealtimeGeneration;
 
-    const channel = supabase.channel('lyann-messages')
+    const channel = supabase.channel('lyann-messages', { config: { private: true } })
         .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'messages' }, payload => {
             applyIncomingChatEvent({ kind: 'message', row: payload && payload.new }, 'postgres');
         })
@@ -10900,7 +10899,13 @@ setInterval(() => {
 }, dealFallbackMs);
 function resumeChatRealtime(reason) {
     catchUpOpenThread(reason);
-    if (reason === 'foreground' && openConversationIsVisible()) void refreshDealContext('foreground');
+    if (reason === 'foreground') {
+        const messaging = window.LYANN_MESSAGING;
+        if (messaging && typeof messaging.renderConversationList === 'function' && document.getElementById('chatContactsList')) {
+            void messaging.renderConversationList();
+        }
+        if (openConversationIsVisible()) void refreshDealContext('foreground');
+    }
     if (!getMyId() || !realtimeDropped) return;
     if (chatRealtimeSlot && chatRealtimeSlot.hasRetry()) return;
     void forceChatRealtimeResubscribe(reason);

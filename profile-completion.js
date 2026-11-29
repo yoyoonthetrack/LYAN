@@ -45,18 +45,9 @@
             "Sud": ["Saint-Pierre", "Le Tampon", "Saint-Joseph", "Saint-Philippe", "Petite-Île", "Entre-Deux", "Cilaos", "Saint-Louis"],
             "Est": ["Saint-Benoît", "Bras-Panon", "Saint-André", "Salazie", "Plaine-des-Palmistes", "Sainte-Rose"]
         },
-        "Mayotte (976)": {
-            "Grande-Terre Nord": ["Mamoudzou", "Koungou", "Bandraboua", "Acoua", "M'Tsangamouji"],
-            "Grande-Terre Sud / Centre": ["Dembeni", "Bandrélé", "Kani-Kéli", "Bouéni", "Chirongui", "Sada", "Ouangani", "Tsingoni"],
-            "Petite-Terre": ["Dzaoudzi", "Pamandzi"]
-        },
-        "France Métropolitaine": {
-            "Île-de-France": ["Paris", "Boulogne-Billancourt", "Saint-Denis", "Argenteuil", "Montreuil", "Nanterre"],
-            "Auvergne-Rhône-Alpes": ["Lyon", "Saint-Étienne", "Grenoble", "Villeurbanne", "Clermont-Ferrand", "Annecy"],
-            "Provence-Alpes-Côte d'Azur": ["Marseille", "Nice", "Toulon", "Aix-en-Provence", "Avignon", "Cannes"],
-            "Nouvelle-Aquitaine": ["Bordeaux", "Limoges", "Poitiers", "Pau", "La Rochelle", "Périgueux"],
-            "Occitanie": ["Toulouse", "Montpellier", "Nîmes", "Perpignan", "Béziers", "Carcassonne"],
-            "Autres Régions": ["Nantes", "Rennes", "Strasbourg", "Lille", "Rouen", "Reims", "Dijon", "Tours"]
+        "Saint-Martin (978)": {
+            "Partie française": ["Marigot", "Grand-Case", "Orient Bay", "Quartier-d'Orléans", "Saint-Jean"],
+            "Partie néerlandaise": ["Philipsburg", "Simpson Bay", "Cole Bay"]
         }
     };
 
@@ -67,11 +58,11 @@
         const coded = text.match(/\b(97\d)\b/);
         const folded = text.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
         const code = coded ? coded[1]
+            : (folded.includes('saint-martin') || folded.includes('saint martin') || folded.includes('sint maarten')) ? '978'
             : folded.includes('guadeloupe') ? '971'
             : folded.includes('martinique') ? '972'
             : folded.includes('guyane') ? '973'
             : folded.includes('reunion') ? '974'
-            : folded.includes('mayotte') ? '976'
             : '';
         if (!code) return '';
         return Object.keys(LYANN_TERRITORY_DATASET).find((key) => key.includes('(' + code + ')')) || '';
@@ -82,7 +73,6 @@
         if (!communeStr) return null;
         const preferred = territoryKeyFromHint(territoryHint);
         const names = Object.keys(LYANN_TERRITORY_DATASET);
-        const ordered = preferred ? [preferred, ...names.filter((name) => name !== preferred)] : names;
 
         const fold = (value) => String(value || '')
             .replace(/\s*\([^)]*\)\s*/g, ' ')
@@ -94,19 +84,21 @@
         const bare = (value) => fold(value).replace(/^(le|la|les|l|du|de|des) /, '');
         const wanted = fold(communeStr);
         const wantedBare = bare(communeStr);
+        const hits = [];
 
-        for (const terrName of ordered) {
+        for (const terrName of names) {
             const islands = LYANN_TERRITORY_DATASET[terrName];
             for (const [islandName, communes] of Object.entries(islands)) {
                 for (const c of communes) {
                     if (fold(c) === wanted || bare(c) === wantedBare) {
-                        return { territory: terrName, island: islandName, commune: c };
+                        hits.push({ territory: terrName, island: islandName, commune: c });
                     }
                 }
             }
-            if (preferred && terrName === preferred) break;
         }
-        return null;
+        if (preferred) return hits.find((hit) => hit.territory === preferred) || null;
+        const territories = new Set(hits.map((hit) => hit.territory));
+        return territories.size === 1 ? hits[0] : null;
     }
     window.findTerritoryAndIslandForCommune = findTerritoryAndIslandForCommune;
 
@@ -171,7 +163,7 @@
         function populateIslands(territoryKey, preselectedIsland) {
             if (!islandSelect) return;
             islandSelect.innerHTML = '';
-            const islands = LYANN_TERRITORY_DATASET[territoryKey] || LYANN_TERRITORY_DATASET["Guadeloupe (971)"];
+            const islands = LYANN_TERRITORY_DATASET[territoryKey] || {};
             const islandKeys = Object.keys(islands);
 
             islandKeys.forEach(isKey => {
@@ -192,7 +184,7 @@
         function populateCities(territoryKey, islandKey, preselectedCity) {
             if (!citySelect) return;
             citySelect.innerHTML = '';
-            const islands = LYANN_TERRITORY_DATASET[territoryKey] || LYANN_TERRITORY_DATASET["Guadeloupe (971)"];
+            const islands = LYANN_TERRITORY_DATASET[territoryKey] || {};
             const communes = islands[islandKey] || (Object.values(islands)[0] || []);
 
             communes.forEach(c => {
@@ -214,12 +206,14 @@
                 citySelect.appendChild(customOpt);
             }
 
-            const chosenCity = citySelect.value || (communes[0] || 'Saint-François');
+            const chosenCity = citySelect.value || (communes[0] || '');
             if (cityInput) cityInput.value = chosenCity;
         }
 
+        let preservedRetiredTerritory = '';
+
         function setupLocationCascading(initialTerritory, initialIsland, initialCity) {
-            const terr = initialTerritory || (terrSelect ? terrSelect.value : 'Guadeloupe (971)');
+            const terr = initialTerritory || (terrSelect ? terrSelect.value : '');
             if (terrSelect) terrSelect.value = terr;
 
             populateIslands(terr, initialIsland);
@@ -238,7 +232,7 @@
 
         if (islandSelect) {
             islandSelect.addEventListener('change', () => {
-                const terr = terrSelect ? terrSelect.value : 'Guadeloupe (971)';
+                const terr = terrSelect ? terrSelect.value : '';
                 const isld = islandSelect.value;
                 populateCities(terr, isld);
             });
@@ -276,8 +270,16 @@
                 const fn = dbProfile?.first_name || localProf?.firstName || localProf?.first_name || userSession?.user_metadata?.first_name || '';
                 const ln = dbProfile?.last_name || localProf?.lastName || localProf?.last_name || userSession?.user_metadata?.last_name || '';
                 const headline = dbProfile?.bio || localProf?.headline || localProf?.bio || '';
-                const territory = dbProfile?.territory || localProf?.territory || 'Guadeloupe (971)';
-                const rawCity = dbProfile?.city || localProf?.city || 'Saint-François';
+                const territory = dbProfile?.territory || localProf?.territory || '';
+                const rawCity = dbProfile?.city || localProf?.city || '';
+                preservedRetiredTerritory = /mayotte|m[eé]tropolitaine/i.test(territory) ? territory : '';
+                if (terrSelect && preservedRetiredTerritory && ![...terrSelect.options].some((option) => option.value === preservedRetiredTerritory)) {
+                    const kept = document.createElement('option');
+                    kept.value = preservedRetiredTerritory;
+                    kept.textContent = preservedRetiredTerritory;
+                    kept.disabled = true;
+                    terrSelect.appendChild(kept);
+                }
                 const phone = dbProfile?.phone || localProf?.phone || '';
                 const bio = dbProfile?.bio || localProf?.bio || '';
                 const rawAvatar = dbProfile?.avatar_url || localProf?.avatar || userSession?.user_metadata?.avatar_url || null;
@@ -715,8 +717,24 @@
                 const fn = cap(document.getElementById('cpFirstName')?.value, 'Membre');
                 const ln = cap(document.getElementById('cpLastName')?.value, '');
                 const headline = document.getElementById('cpHeadline')?.value.trim() || '';
-                const territory = terrSelect?.value || 'Guadeloupe (971)';
-                const city = citySelect?.value || cityInput?.value.trim() || 'Saint-François';
+                const territory = terrSelect?.value || '';
+                const city = citySelect?.value || cityInput?.value.trim() || '';
+                if (!LYANN_TERRITORY_DATASET[territory] && territory !== preservedRetiredTerritory) {
+                    const errText = 'Choisissez Guadeloupe, la Martinique, la Guyane, La Réunion ou Saint-Martin.';
+                    if (window.lyannAlert) window.lyannAlert(errText);
+                    else alert(errText);
+                    nextBtn.disabled = false;
+                    nextBtn.innerHTML = originalBtnHtml;
+                    return;
+                }
+                if (!city) {
+                    const errText = 'Indiquez votre commune.';
+                    if (window.lyannAlert) window.lyannAlert(errText);
+                    else alert(errText);
+                    nextBtn.disabled = false;
+                    nextBtn.innerHTML = originalBtnHtml;
+                    return;
+                }
                 const radius = document.getElementById('cpRadiusSelect')?.value || '5 km';
                 const customSkill = document.getElementById('cpCustomSkill')?.value.trim();
                 const phone = document.getElementById('cpPhone')?.value.trim() || '';

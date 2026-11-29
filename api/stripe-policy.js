@@ -113,8 +113,14 @@ function stripeTestBetaReady(env = process.env) {
         return { open: false, code: 'STRIPE_TEST_INCOMPLETE', allowlist: [] };
     }
     const allowlist = stripeTestBetaUserIds(env);
+    if (stripeTestOpenToAll(env)) return { open: true, code: 'STRIPE_TEST_OPEN', allowlist };
     if (!allowlist.length) return { open: false, code: 'STRIPE_TEST_BETA_EMPTY', allowlist: [] };
     return { open: true, code: 'STRIPE_TEST_BETA', allowlist };
+}
+
+// Ouverture temporaire : tout compte connecté, sans liste. Stripe Live reste interdit.
+function stripeTestOpenToAll(env = process.env) {
+    return String(env && env.LYANN_STRIPE_TEST_OPEN || '') === 'all';
 }
 
 function stripeTestBetaAllowlist(env, allowlist) {
@@ -128,15 +134,37 @@ function userMayUseStripeTestBeta(env, userId, allowlist) {
     const ready = stripeTestBetaReady(env);
     if (!ready.open) return false;
     const id = String(userId || '').trim().toLowerCase();
-    return Boolean(id) && stripeTestBetaAllowlist(env, allowlist).includes(id);
+    if (!STRIPE_TEST_BETA_USER.test(id)) return false;
+    if (stripeTestOpenToAll(env)) return true;
+    return stripeTestBetaAllowlist(env, allowlist).includes(id);
 }
 
-function stripeTestBetaPartiesAllowed(allowlist, requesterId, providerId) {
-    const ids = new Set(stripeTestBetaAllowlist({}, Array.isArray(allowlist) ? allowlist : []));
+const DUTCH_SAINT_MARTIN_PLACES = Object.freeze([
+    'philipsburg', 'simpson bay', 'cole bay', 'sint maarten', 'partie neerlandaise'
+]);
+
+function foldPlaceName(value) {
+    return String(value || '')
+        .normalize('NFD')
+        .replace(/[\u0300-\u036f]/g, '')
+        .toLowerCase()
+        .replace(/[^a-z0-9]+/g, ' ')
+        .trim();
+}
+
+function saintMartinDutchSideBlocked(value) {
+    const text = foldPlaceName(value);
+    if (!text) return false;
+    return DUTCH_SAINT_MARTIN_PLACES.some((name) => text.includes(name));
+}
+
+function stripeTestBetaPartiesAllowed(allowlist, requesterId, providerId, env = process.env) {
     const requester = String(requesterId || '').trim().toLowerCase();
     const provider = String(providerId || '').trim().toLowerCase();
     if (!STRIPE_TEST_BETA_USER.test(requester) || !STRIPE_TEST_BETA_USER.test(provider)) return false;
     if (requester === provider) return false;
+    if (stripeTestOpenToAll(env)) return true;
+    const ids = new Set(stripeTestBetaAllowlist({}, Array.isArray(allowlist) ? allowlist : []));
     return ids.has(requester) && ids.has(provider);
 }
 
@@ -3002,6 +3030,7 @@ module.exports = {
     stripeTestBetaUserIds,
     stripeTestBetaReady,
     stripeTestBetaPartiesAllowed,
+    saintMartinDutchSideBlocked,
     loadStripeTestBetaAllowlist,
     userMayUseStripeTestBeta,
     publicPaymentAccess,

@@ -755,7 +755,8 @@ safeDomReady(() => {
             guadeloupe: 'Guadeloupe (971)',
             martinique: 'Martinique (972)',
             guyane: 'Guyane (973)',
-            reunion: 'La Réunion (974)'
+            reunion: 'La Réunion (974)',
+            'saint-martin': 'Saint-Martin (978)'
         };
         const dataset = window.LYANN_TERRITORY_DATASET || {};
         const key = labels[value];
@@ -6656,7 +6657,7 @@ safeDomReady(() => {
             ? window.findTerritoryAndIslandForCommune(profileCity, territoryKey || profileTerritory)
             : null;
         if (!territoryKey) territoryKey = matched && matched.territory;
-        if (!territoryKey || !dataset[territoryKey]) territoryKey = 'Guadeloupe (971)';
+        if (!territoryKey || !dataset[territoryKey]) territoryKey = '';
         const islands = Object.keys(dataset[territoryKey] || {}).map((island) => ({
             island,
             territory: territoryKey,
@@ -10243,7 +10244,8 @@ safeDomReady(() => {
             "Trois-Bassins", "Sainte-Rose", "Saint-Philippe"
         ],
         "saint-martin": [
-            "Marigot", "Grand-Case", "Quartier-d'Orléans", "Gustavia", "Saint-Jean"
+            "Marigot", "Grand-Case", "Orient Bay", "Quartier-d'Orléans", "Saint-Jean",
+            "Philipsburg", "Simpson Bay", "Cole Bay"
         ]
     };
 
@@ -10252,7 +10254,8 @@ safeDomReady(() => {
             guadeloupe: 'Guadeloupe (971)',
             martinique: 'Martinique (972)',
             guyane: 'Guyane (973)',
-            reunion: 'La Réunion (974)'
+            reunion: 'La Réunion (974)',
+            'saint-martin': 'Saint-Martin (978)'
         };
         const dataset = window.LYANN_TERRITORY_DATASET || {};
         const key = labels[value];
@@ -11403,7 +11406,9 @@ safeDomReady(() => {
         const citySelect = document.getElementById('wizardCitySelect');
         if (!territorySelect || !citySelect) return;
         const previous = citySelect.value;
-        const cities = (window.lyannCommunesForTerritory || (() => []))(territorySelect.value || 'guadeloupe');
+        const cities = territorySelect.value
+            ? (window.lyannCommunesForTerritory || (() => []))(territorySelect.value)
+            : [];
         citySelect.innerHTML = '';
         const placeholder = document.createElement('option');
         placeholder.value = '';
@@ -11678,6 +11683,11 @@ safeDomReady(() => {
             // consistent rather than letting them drift apart.
             const urgencyVal = { ASAP: 'urgent', FLEXIBLE: 'flexible', EXACT: 'date', TO_AGREE: 'date' }[schedule.date_mode] || 'flexible';
             const territoryKey = territorySelect?.value || '';
+            const allowedTerritories = ['guadeloupe', 'martinique', 'guyane', 'reunion', 'saint-martin'];
+            if (!allowedTerritories.includes(territoryKey)) {
+                refuse('Choisissez un territoire : Guadeloupe, Martinique, Guyane, La Réunion ou Saint-Martin.', 4);
+                return;
+            }
             const location = `${cityVal} (${territoryVal})`;
             const classificationFor = (row) => (row ? 'CLASSIFIED' : 'UNCLASSIFIED');
 

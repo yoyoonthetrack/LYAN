@@ -224,9 +224,18 @@
       if (mineError) throw mineError;
       const ids = (mine || []).map((row) => row.conversation_id).filter(Boolean);
       if (!ids.length) return null;
-      const { data: shared, error: sharedError } = await client.supabase.from('conversation_participants').select('conversation_id').eq('user_id', contactId).in('conversation_id', ids).limit(1);
+      const { data: shared, error: sharedError } = await client.supabase.from('conversation_participants').select('conversation_id').eq('user_id', contactId).in('conversation_id', ids);
       if (sharedError) throw sharedError;
-      return shared?.[0]?.conversation_id || null;
+      const sharedIds = [...new Set((shared || []).map((row) => row.conversation_id).filter(Boolean))];
+      if (sharedIds.length <= 1) return sharedIds[0] || null;
+      const { data: latest, error: latestError } = await client.supabase
+        .from('messages')
+        .select('conversation_id')
+        .in('conversation_id', sharedIds)
+        .order('created_at', { ascending: false })
+        .limit(1);
+      if (latestError) throw latestError;
+      return latest?.[0]?.conversation_id || sharedIds[0];
     };
     const id = c ? await c.dedupe('chat-conversation', key, loader, CONVERSATION_TTL_MS) : await loader();
     // A missing conversation must not stay cached, or the first real message
@@ -533,11 +542,10 @@
     const after = options.after || null;
     const limit = messagePageSize(options);
     const cached = peekMessages(userId, contactId);
-    if (Array.isArray(cached) && !options.fresh && !before && !after) return cached;
+    if (Array.isArray(cached) && cached.length && !options.fresh && !before && !after) return cached;
     const hinted = options.conversationId ? String(options.conversationId) : '';
-    const conversationId = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(hinted)
-      ? hinted
-      : await findConversationId(userId, contactId, options);
+    const hintIsId = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(hinted);
+    let conversationId = hintIsId ? hinted : await findConversationId(userId, contactId, options);
     if (!conversationId) return (before || after) ? [] : (cached || []);
     const c = cache();
     if (options.fresh) {
@@ -560,7 +568,26 @@
     const cursorKey = after ? 'after' : before ? 'before' : 'latest';
     const cursor = messageCursorValue(after || before);
     const cacheKey = cursor ? `${conversationId}:${cursorKey}:${cursor.createdAt}:${cursor.id}:${limit}` : conversationId;
-    const rows = c ? await c.dedupe('chat-messages', cacheKey, loader, MESSAGES_TTL_MS) : await loader();
+    let rows = c ? await c.dedupe('chat-messages', cacheKey, loader, MESSAGES_TTL_MS) : await loader();
+    // Un identifiant de conversation conservé peut viser un fil vide, alors que
+    // le message est dans l'autre conversation partagée. On relit celle qui a
+    // le dernier message.
+    if (hintIsId && !before && !after && (!rows || !rows.length)) {
+      const resolved = await findConversationId(userId, contactId, { fresh: true });
+      if (resolved && resolved !== conversationId) {
+        conversationId = resolved;
+        if (c) c.invalidate('chat-messages', resolved);
+        const resolvedLoader = async () => {
+          const { data, error } = await client.supabase.from('messages').select('*').eq('conversation_id', resolved).order('created_at', { ascending: false }).order('id', { ascending: false }).limit(limit);
+          if (error) throw error;
+          const mapped = (data || []).map((row) => mapMessage(row, userId));
+          mapped.reverse();
+          mapped.sort(compareMappedMessages);
+          return mapped;
+        };
+        rows = c ? await c.dedupe('chat-messages', resolved, resolvedLoader, MESSAGES_TTL_MS) : await resolvedLoader();
+      }
+    }
     if (!before && !after && currentMessageEpoch(contactId) === epoch) {
       rememberMessages(userId, contactId, conversationId, rows);
     }

@@ -98,10 +98,9 @@ window.LYANN_DOM_COMMUNES = {
         'Saint-Benoît (97470)', 'Sainte-Marie (97438)', 'Saint-Leu (97416)', 'La Possession (97419)', 
         'Sainte-Suzanne (97441)', 'Petite-Île (97429)', 'Salazie (97433)'
     ],
-    'France Métropolitaine': [
-        'Paris (75000)', 'Marseille (13000)', 'Lyon (69000)', 'Toulouse (31000)', 
-        'Nice (06000)', 'Nantes (44000)', 'Montpellier (34000)', 'Strasbourg (67000)', 
-        'Bordeaux (33000)', 'Lille (59000)', 'Rennes (35000)'
+    'Saint-Martin (978)': [
+        'Marigot', 'Grand-Case', 'Orient Bay', 'Quartier-d\'Orléans', 'Saint-Jean',
+        'Philipsburg', 'Simpson Bay', 'Cole Bay'
     ]
 };
 

@@ -45,6 +45,13 @@ test('une clé Live garée n’empêche pas la fenêtre Test quand les clés QA 
     assert.equal(stripeTestBetaPartiesAllowed([BETA, OTHER], BETA, OTHER), true);
     assert.equal(stripeTestBetaPartiesAllowed([BETA], BETA, OTHER), false);
     assert.equal(stripeTestBetaPartiesAllowed([BETA, OTHER], BETA, BETA), false);
+    const open = { ...parked, LYANN_STRIPE_TEST_OPEN: 'all', LYANN_STRIPE_TEST_BETA_USER_IDS: '' };
+    assert.equal(stripeTestBetaReady(open).open, true);
+    assert.equal(publicPaymentAccess(open, { userId: OTHER }).code, 'STRIPE_TEST_BETA');
+    assert.equal(publicPaymentAccess(open, {}).code, 'PAYMENTS_COMING_SOON');
+    assert.equal(publicPaymentAccess({ ...open, STRIPE_LIVE_ENABLED: 'true' }, { userId: OTHER }).code, 'STRIPE_LIVE_DISABLED');
+    assert.equal(stripeTestBetaPartiesAllowed([], OTHER, BETA, open), true);
+    assert.equal(stripeTestBetaPartiesAllowed([], OTHER, OTHER, open), false);
     assert.equal(newPaymentIntakeDecision({ ...parked, STRIPE_PAYMENTS_INTAKE: 'closed' }).code, 'STRIPE_TEST_BETA');
     assert.equal(newPaymentIntakeDecision({ STRIPE_SECRET_KEY: 'sk_live_placeholder', STRIPE_LIVE_ENABLED: 'true', STRIPE_PAYMENTS_INTAKE: 'closed' }).open, false);
 });
@@ -84,7 +91,7 @@ test('le paiement du chat ne continue que pour un bêta-testeur confirmé en Str
     assert.match(pay, /showStripeTestNotice\(\)/);
     assert.ok(pay.indexOf('showStripeTestNotice()') < pay.indexOf("openChatChildSurface('chatCheckoutOverlay')"));
     assert.match(chat, /Mode test — Aucun argent réel/);
-    assert.match(fs.readFileSync(path.join(__dirname, '..', 'api-client.js'), 'utf8'), /Paiements bientôt disponibles/);
+    assert.match(fs.readFileSync(path.join(__dirname, '..', 'api-client.js'), 'utf8'), /PAY_MISSION', label: 'Payer'/);
 });
 
 test('passerelle : le public reste fermé, le webhook Test s’ouvre, Live et un en-tête forgé non', async (t) => {

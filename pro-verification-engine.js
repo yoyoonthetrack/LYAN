@@ -22,8 +22,7 @@
         MARTINIQUE: { code: 'MARTINIQUE', label: 'Martinique (972)' },
         GUYANE: { code: 'GUYANE', label: 'Guyane (973)' },
         REUNION: { code: 'REUNION', label: 'La Réunion (974)' },
-        MAYOTTE: { code: 'MAYOTTE', label: 'Mayotte (976)' },
-        METROPOLE: { code: 'METROPOLE', label: 'France Métropolitaine' }
+        SAINT_MARTIN: { code: 'SAINT_MARTIN', label: 'Saint-Martin' }
     };
 
     const DOCUMENT_TYPES = {

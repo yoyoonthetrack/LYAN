@@ -23,6 +23,7 @@ const {
     loadStripeTestBetaAllowlist,
     stripeTestBetaUserIds,
     stripeTestBetaPartiesAllowed,
+    saintMartinDutchSideBlocked,
     PAYMENTS_COMING_SOON_MESSAGE,
     STRIPE_TEST_NOTICE,
     connectStatus,
@@ -4984,6 +4985,21 @@ app.post('/v1/payments/create-milestone-intent', async (req, res) => {
 
         if (missErr || !mission || (mission.status !== 'AGREED' && mission.status !== 'IN_PROGRESS')) {
             return res.status(400).json({ error: "La mission associée doit être au statut AGREED ou IN_PROGRESS." });
+        }
+
+        const placeIds = [mission.requester_id, quote.provider_id].filter(Boolean);
+        const { data: placeRows } = placeIds.length
+            ? await supabaseAdmin.from('profiles').select('city,territory').in('id', placeIds)
+            : { data: [] };
+        const placeText = [
+            mission.location, mission.territory, mission.city, quote.location,
+            ...(placeRows || []).flatMap((row) => [row && row.city, row && row.territory])
+        ].filter(Boolean).join(' ');
+        if (saintMartinDutchSideBlocked(placeText)) {
+            return res.status(403).json({
+                code: 'SAINT_MARTIN_DUTCH_PAYMENTS_BLOCKED',
+                error: 'Les paiements ne sont pas encore disponibles pour la partie néerlandaise de Saint-Martin.'
+            });
         }
 
         // 4. Role Check: Only requester (client) can trigger payment

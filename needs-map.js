@@ -53,9 +53,10 @@
     function communeOf(row, geo) {
         const text = String(row?.location || '').trim();
         if (!text || !geo || typeof geo.coordinatesFor !== 'function') return null;
-        const coords = geo.coordinatesFor(text);
+        const hint = row?.territory || row?.territory_label || '';
+        const coords = geo.coordinatesFor(text, hint);
         if (!Array.isArray(coords) || !Number.isFinite(coords[0]) || !Number.isFinite(coords[1])) return null;
-        const parsed = typeof geo.parseLocation === 'function' ? geo.parseLocation(text) : null;
+        const parsed = typeof geo.parseLocation === 'function' ? geo.parseLocation(text, hint) : null;
         const label = text.replace(/\s*\([^)]*\)\s*/g, '').trim();
         if (!label) return null;
         return { key: `${coords[0]},${coords[1]}`, code: parsed?.code || null, label, lat: coords[0], lng: coords[1] };
@@ -113,10 +114,10 @@
 
     function resolveTerritoryKey(area) {
         const text = String(area || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+        if (text.includes('saint-martin') || text.includes('saint martin') || text.includes('sint maarten') || text.includes('(978)')) return 'saint-martin';
         if (text.includes('martinique') || text.includes('(972)')) return 'martinique';
         if (text.includes('guyane') || text.includes('(973)')) return 'guyane';
         if (text.includes('reunion') || text.includes('(974)')) return 'reunion';
-        if (text.includes('saint-martin') || text.includes('(978)')) return 'saint-martin';
         if (text.includes('guadeloupe') || text.includes('(971)')) return 'guadeloupe';
         return '';
     }
@@ -284,6 +285,7 @@
         let paintedSignature = '';
         let framedSignature = '';
         let userMovedMap = false;
+        let framingNow = false;
         let lastTerritoryKey = '';
         const markers = new Map();
 
@@ -409,7 +411,7 @@
             markerLayer = L.layerGroup().addTo(map);
             map.on('click', () => { if (selectedKey) closePanel(false); });
             map.on('dragend', () => { userMovedMap = true; });
-            map.on('zoomend', () => { userMovedMap = true; });
+            map.on('zoomend', () => { if (!framingNow) userMovedMap = true; });
             if (typeof root.ResizeObserver === 'function') {
                 observer = new root.ResizeObserver(() => { if (map && !stage.hidden) map.invalidateSize({ animate: false }); });
                 observer.observe(stage);
@@ -421,7 +423,9 @@
             const boundsDef = territoryKey && TERRITORY_BOUNDS[territoryKey];
             if (boundsDef) {
                 const bounds = L.latLngBounds([[boundsDef.south, boundsDef.west], [boundsDef.north, boundsDef.east]]);
+                framingNow = true;
                 map.fitBounds(bounds, { maxZoom: 11, animate: false, paddingTopLeft: [16, 16], paddingBottomRight: [16, 16] });
+                framingNow = false;
                 return;
             }
             // Cadre le territoire le plus représenté : mélanger l'Hexagone et l'outre-mer
@@ -434,7 +438,9 @@
             // Un quart de niveau de zoom pour le cadrage seulement : les communes remplissent la carte au lieu de flotter au centre.
             const snap = map.options.zoomSnap;
             map.options.zoomSnap = 0.25;
+            framingNow = true;
             map.fitBounds(bounds.pad(0.1), { maxZoom: 12, animate: false, paddingTopLeft: [28, 56], paddingBottomRight: [28, 64] });
+            framingNow = false;
             map.options.zoomSnap = snap;
         }
 
@@ -481,7 +487,13 @@
             }
             const pinStyle = data.mapPinStyle || '';
             if (pinStyle && root.LYANN_MAP_PIN_STYLES) rows = root.LYANN_MAP_PIN_STYLES.filterRows(rows, pinStyle, leaves);
-            const result = groupByCommune(rows, geo);
+            let result = groupByCommune(rows, geo);
+            const selectedTerritory = resolveTerritoryKey(data.territory || data.area || '');
+            if (selectedTerritory) {
+                const groups = result.groups.filter((group) => territoryOfPoint(group.lat, group.lng) === selectedTerritory);
+                const mapped = groups.reduce((sum, group) => sum + group.items.length, 0);
+                result = { ...result, groups, mapped, unmapped: Math.max(0, result.total - mapped) };
+            }
             const categoriesBtn = shell.querySelector('[data-needs-map-categories]');
             const badge = shell.querySelector('.needs-map-categories-badge');
             if (categoriesBtn) {
@@ -520,7 +532,7 @@
                 return;
             }
 
-            const territoryKey = resolveTerritoryKey(data.area || '');
+            const territoryKey = selectedTerritory;
             if (data.reframe === true) {
                 if (territoryKey && territoryKey !== lastTerritoryKey) {
                     userMovedMap = false;

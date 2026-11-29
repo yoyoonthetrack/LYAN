@@ -265,8 +265,7 @@
         }
         const territoryDrawerLabel = value => {
             const match = String(value || '').match(/^(.*?)\s*\((\d+)\)\s*$/);
-            const name = (match ? match[1] : String(value || '')).replace('La Réunion', 'Réunion').trim();
-            return match ? `${name} - ${match[2]}` : name;
+            return (match ? match[1] : String(value || '')).trim();
         };
         function paintDrawer(selectId, keepOpen = true) {
             const select = $(selectId);
@@ -817,8 +816,10 @@
         const cleanTerritory = value => window.LyanAI.normalizeText(String(value || '').replace(/\s*\(\d+\)/g, ''));
         function annonceInTerritory(record) {
             const wanted = cleanTerritory(filters.territory);
-            const geo = inferGeography(record.location);
+            const geo = inferGeography(record.location, record.territory || record.territory_label || filters.territory || '');
             if (geo.territory) return cleanTerritory(geo.territory) === wanted;
+            const stored = cleanTerritory(record.territory || record.territory_label || '');
+            if (stored) return stored === wanted || stored.includes(wanted) || wanted.includes(stored);
             return cleanTerritory(record.location).includes(wanted);
         }
         function render(options = {}) {
@@ -840,7 +841,14 @@
             if (mode === 'annonces' && filters.territory) results = results.filter(annonceInTerritory);
             if (mode === 'annonces' && filters.commune) {
                 const wantedCommune = cleanTerritory(filters.commune);
-                results = results.filter(record => cleanTerritory(record.location).includes(wantedCommune));
+                results = results.filter(record => {
+                    const geo = inferGeography(record.location, filters.territory || record.territory || record.territory_label || '');
+                    if (geo.commune) {
+                        return cleanTerritory(geo.commune) === wantedCommune
+                            && (!filters.territory || !geo.territory || cleanTerritory(geo.territory) === cleanTerritory(filters.territory));
+                    }
+                    return cleanTerritory(record.location).includes(wantedCommune);
+                });
             }
             const stamped = mode === 'annonces' ? results.map(row => {
                 const family = v2Index ? V2().familyOf(row, v2Ctx()) : '';
@@ -874,6 +882,7 @@
                     leaves,
                     index: v2Index,
                     area: filters.area,
+                    territory: filters.territory,
                     reframe: options.reframe === true,
                     mapFamilyFilter: mapFamilyFilter || undefined,
                     mapPinStyle: mapPinStyle || '',

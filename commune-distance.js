@@ -22,11 +22,11 @@
         const coded = text.match(/\b(97\d)\b/);
         if (coded) return coded[1];
         const folded = text.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+        if (folded.includes('saint-martin') || folded.includes('saint martin') || folded.includes('sint maarten')) return '978';
         if (folded.includes('guadeloupe')) return '971';
         if (folded.includes('martinique')) return '972';
         if (folded.includes('guyane')) return '973';
         if (folded.includes('reunion')) return '974';
-        if (folded.includes('mayotte')) return '976';
         return null;
     }
 
@@ -52,11 +52,23 @@
         return { commune, code };
     }
 
+    // Centres de l'île entière. La partie néerlandaise n'est pas dans le jeu communal français.
+    const SAINT_MARTIN_CENTRES = Object.freeze({
+        '978|marigot': [18.0706, -63.0847],
+        '978|grand case': [18.1006, -63.0486],
+        '978|orient bay': [18.0894, -63.0164],
+        '978|quartier d orleans': [18.0614, -63.0361],
+        '978|saint jean': [18.0925, -63.0508],
+        '978|philipsburg': [18.0237, -63.0458],
+        '978|simpson bay': [18.0342, -63.1003],
+        '978|cole bay': [18.0406, -63.0864]
+    });
+
     function coordinatesFor(text, territoryHint) {
         const dataset = window.LYANN_COMMUNE_GEO;
         const parsed = parseLocation(text, territoryHint);
         if (!dataset || !parsed) return null;
-        if (parsed.code) return dataset[`${parsed.code}|${parsed.commune}`] || null;
+        if (parsed.code) return dataset[`${parsed.code}|${parsed.commune}`] || SAINT_MARTIN_CENTRES[`${parsed.code}|${parsed.commune}`] || null;
         // Without a department code, accept the commune name only when it is unique
         // across territories: "Sainte-Anne" and "Saint-Denis" exist in several.
         const suffix = `|${parsed.commune}`;
