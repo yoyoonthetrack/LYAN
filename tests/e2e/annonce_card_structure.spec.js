@@ -177,9 +177,9 @@ test('The publishing wizard asks for a 60-character title, a date mode and a pri
   await expect(page.locator('#wizardTimeInput')).toBeVisible();
 
   await page.locator('#wizardBtnNext').click();
-  await expect(page.locator('.wizard-step[data-step="5"]')).toBeVisible();
-  await expect(page.locator('input[name="wizardBudget"][value="devis"]')).toBeVisible();
-  await expect(page.locator('input[name="wizardBudget"][value="fixe"]')).toBeVisible();
-  await expect(page.locator('input[name="wizardBudget"][value="fourchette"]')).toBeVisible();
+  await expect(page.locator('.wizard-step[data-step="6"]')).toBeVisible();
+  await expect(page.locator('#wizardPriceNote')).toContainText('Et pour le prix ?');
+  await expect(page.locator('#wizardPublishNote')).toBeVisible();
+  await expect(page.locator('.wizard-step[data-step="5"]')).toHaveCount(0);
 });
 

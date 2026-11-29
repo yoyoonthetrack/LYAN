@@ -1111,7 +1111,7 @@
             
             <!-- Barre de progression -->
             <div class="wizard-progress-bar" style="height: 6px; background: #EBF3EE; width: 100%; flex-shrink: 0;">
-                <div class="wizard-progress-fill" style="height: 100%; background: var(--primary); width: 16.66%; transition: width 0.3s ease;"></div>
+                <div class="wizard-progress-fill" style="height: 100%; background: var(--primary); width: 25%; transition: width 0.3s ease;"></div>
             </div>
 
             <div class="modal-body" style="padding: 0; flex: 1; overflow-y: auto; overflow-x: hidden; position: relative;">
@@ -1236,35 +1236,6 @@
                     </div>
                 </div>
 
-                <!-- ETAPE 5 : Tarif -->
-                <div class="wizard-step" data-step="5" style="padding: 24px; display: none;">
-                    <h4 style="font-size: 1.1rem; margin-bottom: 16px;">5. Budget</h4>
-                    <p style="font-size: 0.9rem; color: var(--text-muted); margin-bottom: 16px;">Dites comment vous souhaitez recevoir les prix.</p>
-
-                    <div style="background: #F4F6F4; padding: 16px; border-radius: var(--radius-md); margin-bottom: 16px;">
-                        <label style="display: flex; align-items: flex-start; gap: 10px; cursor: pointer;">
-                            <input type="radio" name="wizardBudget" value="propositions" checked style="width: 20px; height: 20px; margin-top: 2px;">
-                            <span>
-                                <span style="font-weight: 600; display: block;">Les Lyanneurs me proposent leurs prix</span>
-                                <span style="display: block; margin-top: 4px; color: var(--text-muted); font-size: 0.9rem;">Recevez des propositions et choisissez celle qui vous convient.</span>
-                            </span>
-                        </label>
-                    </div>
-
-                    <div style="background: #F4F6F4; padding: 16px; border-radius: var(--radius-md);">
-                        <label style="display: flex; align-items: flex-start; gap: 10px; cursor: pointer;">
-                            <input type="radio" name="wizardBudget" value="maximum" style="width: 20px; height: 20px; margin-top: 2px;">
-                            <span>
-                                <span style="font-weight: 600; display: block;">J'ai un budget maximum</span>
-                                <span style="display: block; margin-top: 4px; color: var(--text-muted); font-size: 0.9rem;">Indiquez le montant maximum que vous souhaitez consacrer à cette prestation.</span>
-                            </span>
-                        </label>
-                        <div id="wizardBudgetInputContainer" hidden style="align-items: center; gap: 10px; padding-left: 30px; margin-top: 12px;">
-                            <input type="number" id="wizardBudgetInput" class="modal-input" placeholder="Ex: 50" min="1" step="any" inputmode="decimal" style="width: 140px; margin: 0;" disabled aria-disabled="true" aria-label="Budget maximum en euros"> <span style="font-weight: 700;">€</span>
-                        </div>
-                    </div>
-                </div>
-
                 <!-- ETAPE 6 : Résumé -->
                 <div class="wizard-step" data-step="6" style="padding: 24px; display: none;">
                     <h4 style="font-size: 1.1rem; margin-bottom: 16px;">6. Résumé de votre demande</h4>
@@ -1286,14 +1257,19 @@
                     <div style="margin-top: 24px; text-align: center; font-size: 0.9rem; color: var(--text-muted);">
                         <i class="ph-fill ph-shield-check" style="color: var(--primary); font-size: 1.2rem; vertical-align: middle;"></i> Votre annonce va être publiée sur LYANN. Vous serez notifié dès qu'un artisan y répondra !
                     </div>
+                    <aside id="wizardPriceNote" style="margin-top: 18px; padding: 14px 16px; border-radius: 14px; background: rgba(74, 124, 89, 0.08); border: 1px solid rgba(74, 124, 89, 0.18);">
+                        <p style="margin: 0 0 4px; font-weight: 800; color: var(--primary-dark);">Et pour le prix ?</p>
+                        <p style="margin: 0; font-size: 0.92rem; line-height: 1.45; color: var(--text);">Les Lyanneurs vous proposeront leurs prix. Vous pourrez en discuter avec eux et choisir la proposition qui vous convient.</p>
+                    </aside>
                 </div>
 
             </div>
             
-            <div class="modal-footer" style="padding: 16px 24px; border-top: 1px solid var(--border); display: flex; justify-content: space-between; flex-shrink: 0; background: #FFFFFF;">
+            <div class="modal-footer" style="padding: 16px 24px; border-top: 1px solid var(--border); display: flex; justify-content: space-between; flex-wrap: wrap; align-items: center; flex-shrink: 0; background: #FFFFFF;">
                 <button class="btn btn-outline" id="wizardBtnPrev" style="visibility: hidden;">Précédent</button>
                 <button class="btn btn-primary" id="wizardBtnNext">Suivant</button>
                 <button class="btn btn-primary" id="wizardBtnSubmit" style="display: none; background: #E5B345; color: #FFF; border-color: #E5B345;">PUBLIER</button>
+                <p id="wizardPublishNote" hidden style="flex: 1 0 100%; margin: 10px 0 0; text-align: right; font-size: 0.82rem; line-height: 1.35; color: var(--text-muted);">Publier une annonce ne vous engage à rien.</p>
             </div>
         </div>
     </div>

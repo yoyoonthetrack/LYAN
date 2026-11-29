@@ -13,19 +13,17 @@ function loadFormat() {
     return context.window.LYANN_ANNONCE_FORMAT;
 }
 
-test('les deux choix de budget remplacent les trois anciennes options', () => {
+test('la publication d’une annonce ne demande plus de budget', () => {
     const html = fs.readFileSync(path.join(__dirname, '..', 'discover.html'), 'utf8');
-    const step = html.slice(html.indexOf('<!-- ETAPE 5 : Tarif -->'), html.indexOf('<!-- ETAPE 6 : Résumé -->'));
-    assert.match(step, /value="propositions" checked/);
-    assert.match(step, /Les Lyanneurs me proposent leurs prix/);
-    assert.match(step, /Recevez des propositions et choisissez celle qui vous convient\./);
-    assert.match(step, /value="maximum"/);
-    assert.match(step, /J'ai un budget maximum/);
-    assert.match(step, /montant maximum que vous souhaitez consacrer/);
-    assert.match(step, /id="wizardBudgetInputContainer" hidden/);
-    assert.doesNotMatch(step, /Prix fixe|Fourchette de prix|value="devis"|value="fixe"|value="fourchette"/);
+    const wizard = html.slice(html.indexOf('id="modal-request-help"'), html.indexOf('id="modalCompleteProfile"'));
+    assert.doesNotMatch(wizard, /data-step="5"|wizardBudget|Prix fixe|Fourchette de prix|budget maximum/i);
+    assert.match(wizard, /Et pour le prix \?/);
+    assert.match(wizard, /Les Lyanneurs vous proposeront leurs prix/);
+    assert.match(wizard, /Publier une annonce ne vous engage à rien\./);
     const script = fs.readFileSync(path.join(__dirname, '..', 'script.js'), 'utf8');
-    assert.match(script, /price_mode: 'QUOTE'/);
+    assert.match(script, /publishedRequestSteps = \[1, 2, 4, 6\]/);
+    assert.match(script, /price_mode: 'QUOTE', budget: null, budget_max: null/);
+    assert.match(script, /wizardPreservedPrice/);
     assert.match(script, /price_mode: 'FIXED'/);
     assert.match(script, /price_mode: 'RANGE'/);
 });

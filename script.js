@@ -4657,21 +4657,14 @@ safeDomReady(() => {
                 if (time) time.value = when.toISOString().slice(11, 16);
             }
         }
-        const quoted = String(current.price_mode || '').toUpperCase() === 'QUOTE' || (current.budget == null && current.budget_max == null);
-        const choice = quoted ? 'propositions' : 'maximum';
-        window.wizardBudgetChoice = choice;
-        window.wizardPreservedRange = String(current.price_mode || '').toUpperCase() === 'RANGE' && current.budget != null && current.budget_max != null
-            ? { budget: Number(current.budget), budget_max: Number(current.budget_max) }
-            : null;
-        const radio = document.querySelector(`input[name="wizardBudget"][value="${choice}"]`);
-        if (radio) radio.checked = true;
-        const shownAmount = window.wizardPreservedRange ? window.wizardPreservedRange.budget_max : current.budget;
-        if (shownAmount != null) {
-            const amount = document.getElementById('wizardBudgetInput');
-            if (amount) amount.value = shownAmount;
-            window.wizardFixedBudgetValue = String(shownAmount);
-        }
-        if (typeof window.updateWizardBudgetState === 'function') window.updateWizardBudgetState();
+        const storedMode = String(current.price_mode || '').toUpperCase();
+        const storedBudget = current.budget == null || current.budget === '' ? null : Number(current.budget);
+        const storedMax = current.budget_max == null || current.budget_max === '' ? null : Number(current.budget_max);
+        window.wizardPreservedPrice = storedMode === 'RANGE' || (!storedMode && storedBudget != null && storedMax != null)
+            ? { price_mode: 'RANGE', budget: storedBudget, budget_max: storedMax }
+            : (storedMode === 'FIXED' || (!storedMode && storedBudget != null)
+                ? { price_mode: 'FIXED', budget: storedBudget, budget_max: null }
+                : { price_mode: 'QUOTE', budget: null, budget_max: null });
         const citySelect = document.getElementById('wizardCitySelect');
         const cityName = String(current.location || '').split('(')[0].trim();
         if (citySelect && cityName) {
@@ -10703,7 +10696,7 @@ safeDomReady(() => {
     let currentStep = 1;
     // Requests currently have no persisted media field/bucket. Do not offer a
     // photo step that can silently discard files while reporting publication success.
-    const publishedRequestSteps = [1, 2, 4, 5, 6];
+    const publishedRequestSteps = [1, 2, 4, 6];
     const totalSteps = 6;
     const btnNext = document.getElementById('wizardBtnNext');
     const btnPrev = document.getElementById('wizardBtnPrev');
@@ -10741,7 +10734,10 @@ safeDomReady(() => {
     }
 
     window.openLyannWizard = async function(prefillQuery = null) {
-        if (!prefillQuery || !prefillQuery.editingRequestId) window._lyannEditingRequestId = null;
+        if (!prefillQuery || !prefillQuery.editingRequestId) {
+            window._lyannEditingRequestId = null;
+            window.wizardPreservedPrice = null;
+        }
         const directAsk = prefillQuery && typeof prefillQuery === 'object' ? prefillQuery : null;
         window._lyannDirectAskContactId = directAsk?.directContactId || null;
         window._lyannDirectAskContactName = directAsk?.directContactName || '';
@@ -10821,6 +10817,7 @@ safeDomReady(() => {
             field.dispatchEvent(new Event('input', { bubbles: true }));
         });
         window._lyannEditingRequestId = null;
+        window.wizardPreservedPrice = null;
     }
     window.lyannWizardHasUnsavedChanges = () => wizardIsOpen() && !wizardShowsPostPublish() && wizardDirty;
     // Ferme le formulaire ; demande une confirmation quand il reste des saisies non publiées.
@@ -10882,6 +10879,8 @@ safeDomReady(() => {
         const curBtnSubmit = modal ? modal.querySelector('#wizardBtnSubmit') : document.getElementById('wizardBtnSubmit');
 
         // STRICT STEP BUTTON VISIBILITY ENGINE (Enforced with !important)
+        const publishNote = document.getElementById('wizardPublishNote');
+        if (publishNote && step !== totalSteps) publishNote.hidden = true;
         if (currentStep === 1) {
             if (curBtnPrev) curBtnPrev.style.setProperty('visibility', 'hidden', 'important');
             if (curBtnNext) curBtnNext.style.setProperty('display', 'inline-flex', 'important');
@@ -10897,6 +10896,8 @@ safeDomReady(() => {
                 curBtnSubmit.style.setProperty('display', 'inline-flex', 'important');
                 curBtnSubmit.innerHTML = window._lyannEditingRequestId ? 'ENREGISTRER' : (window._lyannDirectAskContactId ? 'ENVOYER' : 'PUBLIER');
             }
+            const publishNote = document.getElementById('wizardPublishNote');
+            if (publishNote) publishNote.hidden = false;
             syncDirectAudience();
             
             // Populate step 6 summary
@@ -10919,7 +10920,13 @@ safeDomReady(() => {
             }
             const summaryPrice = document.getElementById('wizardSummaryPrice');
             if (summaryPrice && annonceFormat) {
-                summaryPrice.innerHTML = `<i class="ph ph-currency-eur"></i> ${window.escapeHtmlAttr(annonceFormat.priceLabel(readWizardPrice()))}`;
+                const price = readWizardPrice();
+                if (price.price_mode === 'QUOTE') {
+                    summaryPrice.hidden = true;
+                } else {
+                    summaryPrice.hidden = false;
+                    summaryPrice.innerHTML = `<i class="ph ph-currency-eur"></i> ${window.escapeHtmlAttr(annonceFormat.priceLabel(price))}`;
+                }
             }
 
             const wizardCitySelect = document.getElementById('wizardCitySelect');
@@ -11316,20 +11323,7 @@ safeDomReady(() => {
     }
 
     function readWizardPrice() {
-        const amount = id => {
-            const raw = (document.getElementById(id)?.value || '').trim();
-            const value = parseFloat(raw);
-            return raw && Number.isFinite(value) && value > 0 ? value : null;
-        };
-        const choice = window.wizardBudgetChoice || 'propositions';
-        if (choice === 'maximum') {
-            const max = amount('wizardBudgetInput');
-            const preserved = window.wizardPreservedRange;
-            if (preserved && max === preserved.budget_max) {
-                return { price_mode: 'RANGE', budget: preserved.budget, budget_max: preserved.budget_max };
-            }
-            return { price_mode: 'FIXED', budget: max, budget_max: null };
-        }
+        if (window._lyannEditingRequestId && window.wizardPreservedPrice) return window.wizardPreservedPrice;
         return { price_mode: 'QUOTE', budget: null, budget_max: null };
     }
 
@@ -11679,18 +11673,6 @@ safeDomReady(() => {
             }
 
             const price = readWizardPrice();
-            if (price.price_mode === 'FIXED' && price.budget === null) {
-                refuse("Indiquez le montant maximum que vous souhaitez consacrer à cette prestation.", 5);
-                return;
-            }
-            if (price.price_mode === 'RANGE' && (price.budget === null || price.budget_max === null)) {
-                refuse("Saisissez les deux bornes de votre fourchette de prix.", 5);
-                return;
-            }
-            if (price.price_mode === 'RANGE' && price.budget_max < price.budget) {
-                refuse("Le prix maximum doit être supérieur ou égal au prix minimum.", 5);
-                return;
-            }
 
             // `urgency` predates date_mode and still feeds legacy reads; keep the two
             // consistent rather than letting them drift apart.
@@ -11730,6 +11712,7 @@ safeDomReady(() => {
                         urgency: urgencyVal
                     });
                     window._lyannEditingRequestId = null;
+                    window.wizardPreservedPrice = null;
                     modalRequestHelp.classList.remove('active');
                     document.body.style.overflow = '';
                     releasePublishLock();
@@ -11806,12 +11789,10 @@ safeDomReady(() => {
                 syncWizardTitleCounter();
                 if (dateTypeSelect) dateTypeSelect.value = 'FLEXIBLE';
                 window.updateWizardDateState();
+                window.wizardPreservedPrice = null;
                 window.wizardBudgetChoice = 'propositions';
                 window.wizardPreservedRange = null;
                 window.wizardFixedBudgetValue = '';
-                const quoteRadio = document.querySelector('input[name="wizardBudget"][value="propositions"]');
-                if (quoteRadio) quoteRadio.checked = true;
-                window.updateWizardBudgetState();
 
                 try {
                     if (directId && createdRequest?.id && window.LYANN_API_CLIENT.bindConversationRequest) {
