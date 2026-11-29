@@ -2,7 +2,7 @@
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { payoutAccountState, payoutReturnUrls, payoutLinkPath, readConnectParam, clearConnectParam, renderPayoutAccount } = require('../payout-account.js');
+const { payoutAccountState, payoutReturnUrls, payoutLinkPath, shouldUseEmbeddedOnboarding, nativeConnectRoute, presentNativeConnect, onboardingCollectionOptions, embeddedComponentForIntent, resolveConnectInitializer, connectAppearance, connectClickPlan, readConnectParam, clearConnectParam, renderPayoutAccount } = require('../payout-account.js');
 
 const ready = {
     success: true,
@@ -68,6 +68,31 @@ test('active matches the server payable rule and ignores payouts_enabled', () =>
     assert.equal(renderPayoutAccount('none').actionLabel, 'Configurer mon compte de versement');
     assert.equal(renderPayoutAccount('incomplete').actionLabel, 'Continuer');
     assert.equal(payoutLinkPath('onboarding'), '/v1/payments/connect/onboarding-link');
+    assert.equal(shouldUseEmbeddedOnboarding(false), true);
+    assert.equal(shouldUseEmbeddedOnboarding(true), false);
+    assert.equal(nativeConnectRoute(false, true, 'onboarding'), 'web');
+    assert.equal(nativeConnectRoute(true, true, 'onboarding'), 'native');
+    assert.equal(nativeConnectRoute(true, false, 'onboarding'), 'browser');
+    assert.equal(nativeConnectRoute(true, true, 'update'), 'browser');
+    assert.equal(embeddedComponentForIntent('onboarding'), 'account-onboarding');
+    assert.equal(embeddedComponentForIntent('update'), 'account-management');
+    assert.equal(typeof resolveConnectInitializer({ StripeConnect: { init() { return 'script'; } } }), 'function');
+    assert.equal(resolveConnectInitializer({ StripeConnect: { init() { return 'script'; } } })(), 'script');
+    assert.equal(resolveConnectInitializer({}), null);
+    const collection = onboardingCollectionOptions();
+    assert.equal(collection.fields, 'currently_due');
+    assert.equal(collection.futureRequirements, 'omit');
+    assert.equal(collection.requirements, undefined);
+    assert.equal(connectAppearance().variables.colorPrimary, '#4A7C59');
+    assert.equal(connectAppearance().variables.fontFamily, 'Outfit, sans-serif');
+    const cold = connectClickPlan({});
+    assert.deepEqual(cold.calls, ['connect.js', 'status', 'account-session']);
+    assert.equal(cold.sessions, 1);
+    assert.equal(cold.inits, 1);
+    const warm = connectClickPlan({ scriptReady: true, statusFresh: true, instanceReady: true });
+    assert.deepEqual(warm.calls, ['account-session']);
+    assert.equal(warm.sessions, 1);
+    assert.equal(warm.inits, 0);
 });
 
 test('return and refresh urls stay on the finances page', () => {
@@ -94,4 +119,49 @@ test('an API failure is not presented as an active account', () => {
     assert.equal(payoutAccountState(null), 'error');
     assert.equal(payoutAccountState({ success: false }), 'error');
     assert.equal(renderPayoutAccount('error').actionLabel, 'Réessayer');
+});
+
+test('native onboarding presents once, closes, then refreshes the payout status', async () => {
+    const calls = [];
+    let presented = null;
+    const elements = {};
+    global.document = {
+        getElementById(id) { return elements[id] || null; },
+        createElement() { return { hidden: true, className: '', innerHTML: '', querySelector() { return null; }, insertAdjacentElement() {} }; },
+        addEventListener() {},
+        readyState: 'complete',
+        head: { appendChild() {} }
+    };
+    global.window = {
+        LYANN_API_CLIENT: { supabase: { auth: { getSession: async () => ({ data: { session: { access_token: 'token', user: { id: 'user' } } } }) } } },
+        lyannBackendFetch: async (path) => {
+            calls.push(String(path));
+            const body = path.includes('account-session')
+                ? { client_secret: 'cs_test_once', publishable_key: 'pk_test_native' }
+                : { success: true, account_created: true, onboarding_completed: false, transfers_active: false, ready: false };
+            return { ok: true, status: 200, json: async () => body };
+        },
+        Capacitor: {
+            Plugins: {
+                LyannStripeConnect: {
+                    addListener: async () => ({ remove() {} }),
+                    present: async (payload) => {
+                        presented = payload;
+                        return { closed: true };
+                    },
+                    provideClientSecret: async () => {}
+                }
+            }
+        }
+    };
+    const opened = await presentNativeConnect('onboarding');
+    assert.equal(opened, true);
+    assert.equal(presented.publishableKey, 'pk_test_native');
+    assert.equal(presented.clientSecret, 'cs_test_once');
+    assert.equal(calls.filter((path) => path.includes('account-session')).length, 1);
+    assert.equal(calls.filter((path) => path.endsWith('/status')).length, 2);
+    const plugin = window.Capacitor.Plugins.LyannStripeConnect;
+    plugin.present = async () => { throw new Error('load'); };
+    const failed = await presentNativeConnect('onboarding');
+    assert.equal(failed, false);
 });

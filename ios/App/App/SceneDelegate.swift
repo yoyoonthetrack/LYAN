@@ -100,6 +100,7 @@ public class LyannAppleSignIn: CAPPlugin, CAPBridgedPlugin, ASAuthorizationContr
 class LyannBridgeViewController: CAPBridgeViewController {
     override open func capacitorDidLoad() {
         bridge?.registerPluginInstance(LyannAppleSignIn())
+        bridge?.registerPluginInstance(LyannStripeConnectPlugin())
         let capacitorUnixMs = LyannLaunchClock.now()
         LyannLaunchClock.log("capacitor", capacitorUnixMs)
         let source = """

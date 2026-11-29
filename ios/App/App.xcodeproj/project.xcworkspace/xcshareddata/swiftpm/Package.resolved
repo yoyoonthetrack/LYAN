@@ -1,5 +1,5 @@
 {
-  "originHash" : "ec9f7eb7f03f4471e3e1b3a08d5f361a898e8152bec43dfb05ab20a1441becfb",
+  "originHash" : "986de340cd53f4b68f41a6eee2766cabb844fc1d8e4b78ebed31f699c5608636",
   "pins" : [
     {
       "identity" : "capacitor-swift-pm",
@@ -26,6 +26,15 @@
       "state" : {
         "revision" : "37e808a624268af58bbd5a804c92fee487449de8",
         "version" : "3.0.0"
+      }
+    },
+    {
+      "identity" : "stripe-ios-spm",
+      "kind" : "remoteSourceControl",
+      "location" : "https://github.com/stripe/stripe-ios-spm",
+      "state" : {
+        "revision" : "c04f16dcf52a4853ebf84baee4b17ed2af2fc323",
+        "version" : "26.16.1"
       }
     }
   ],

@@ -7,11 +7,13 @@ import android.view.View;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 import com.getcapacitor.BridgeActivity;
+import com.stripe.android.connect.EmbeddedComponentManager;
 
 public class MainActivity extends BridgeActivity {
 
     @Override
     protected void onCreate(android.os.Bundle savedInstanceState) {
+        registerPlugin(LyannStripeConnectPlugin.class);
         LayoutInflater inflater = getLayoutInflater();
         inflater.setFactory2(new LayoutInflater.Factory2() {
             @Nullable
@@ -30,5 +32,6 @@ public class MainActivity extends BridgeActivity {
             }
         });
         super.onCreate(savedInstanceState);
+        EmbeddedComponentManager.onActivityCreate(this);
     }
 }

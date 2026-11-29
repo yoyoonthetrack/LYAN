@@ -393,6 +393,166 @@ function buildAccountUpdateLinkParams(accountId, returnUrl, refreshUrl) {
     };
 }
 
+const CONNECT_ACCOUNT_ID = /^acct_[A-Za-z0-9]+$/;
+const PROFILE_UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+const PREFILL_EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const PREFILL_PHONE = /^\+[1-9]\d{7,14}$/;
+const PREFILL_NAME = /^[\p{L}][\p{L} '\-]{0,79}$/u;
+
+// La fiche membre ouvre une invitation de connexion. Tant que la page n’est pas
+// lisible sans compte, son URL n’est pas un site public au sens de Stripe.
+function lyanneurProfileIsPubliclyReachable() {
+    return false;
+}
+
+function cleanPrefillName(value) {
+    const text = String(value || '').trim().replace(/\s+/g, ' ');
+    return PREFILL_NAME.test(text) ? text : '';
+}
+
+function lyanneurProfileUrlForStripe(userId, options) {
+    if (!options || options.publiclyReachable !== true) return '';
+    const id = String(userId || '').trim().toLowerCase();
+    if (!PROFILE_UUID.test(id)) return '';
+    const kind = String(options.accountType || '');
+    if (kind === 'seed' || kind === 'system') return '';
+    return 'https://lyann.app/index.html?action=member&id=' + id;
+}
+
+function cleanActivityText(value) {
+    return String(value || '').replace(/\s+/g, ' ').trim();
+}
+
+function activityDescriptionFromServices(services) {
+    const items = [];
+    for (const row of Array.isArray(services) ? services : []) {
+        const title = cleanActivityText(row && row.title);
+        const description = cleanActivityText(row && row.description);
+        if (title.length < 2 || /^\[QA\]/i.test(title)) continue;
+        if (row && row.active === false) continue;
+        items.push({ title, description });
+    }
+    if (!items.length) return '';
+    const detailed = items.some((item) => item.description.length >= 40) || items.length >= 2;
+    if (!detailed) return '';
+    const parts = items.slice(0, 6).map((item) => {
+        if (item.description.length >= 12 && item.description.toLowerCase() !== item.title.toLowerCase()) {
+            return item.title + ' : ' + item.description.replace(/[. ]+$/, '') + '.';
+        }
+        return item.title;
+    });
+    let text = 'Prestations proposées sur LYANN : ' + parts.join(' ');
+    text = text.replace(/\s+/g, ' ').trim();
+    if (text.length > 1000) text = text.slice(0, 997).replace(/\s+\S*$/, '').trim() + '.';
+    if (text.length < 60) return '';
+    if (/pas de site|aucun site|sans site/i.test(text)) return '';
+    return text;
+}
+
+function connectRequirementTexts(account) {
+    const texts = [];
+    const requirements = account && account.requirements;
+    const entries = requirements && Array.isArray(requirements.entries) ? requirements.entries : [];
+    for (const entry of entries) {
+        if (entry && entry.description) texts.push(String(entry.description));
+        else if (typeof entry === 'string') texts.push(entry);
+    }
+    for (const key of ['currently_due', 'past_due', 'eventually_due']) {
+        const list = requirements && requirements[key];
+        if (!Array.isArray(list)) continue;
+        for (const item of list) {
+            if (typeof item === 'string') texts.push(item);
+            else if (item && item.description) texts.push(String(item.description));
+        }
+    }
+    return texts;
+}
+
+function websiteRequirementStillDue(account) {
+    return connectRequirementTexts(account).some((text) => {
+        const value = String(text || '').toLowerCase();
+        return value.includes('business_url')
+            || value.includes('business_profile.url')
+            || value.includes('profile.business_url')
+            || value.includes('business_details.url');
+    });
+}
+
+function connectPrefillPlan(account, profile, options) {
+    const source = account && typeof account === 'object' ? account : {};
+    const facts = profile && typeof profile === 'object' ? profile : {};
+    const update = {};
+    const identity = {};
+    const existingType = String(source.identity && source.identity.entity_type || '');
+    const wantsCompany = String(facts.professional_status || '').trim() === 'COMPANY';
+    let entity = 'unchanged';
+    if (!existingType) {
+        entity = wantsCompany ? 'company' : 'individual';
+        identity.entity_type = entity;
+        if (!(source.identity && source.identity.country)) identity.country = 'fr';
+    } else if (existingType === 'individual' || existingType === 'company') {
+        entity = existingType;
+    }
+    const targetIndividual = existingType === 'individual' || (!existingType && !wantsCompany);
+    if (targetIndividual) {
+        const current = (source.identity && source.identity.individual) || {};
+        const individual = {};
+        const given = cleanPrefillName(facts.first_name);
+        const surname = cleanPrefillName(facts.last_name);
+        if (!current.given_name && !current.surname && given && surname) {
+            individual.given_name = given;
+            individual.surname = surname;
+        }
+        const email = String(facts.email || '').trim().toLowerCase();
+        if (!current.email && PREFILL_EMAIL.test(email)) individual.email = email;
+        const phone = String(facts.phone || '').trim().replace(/[\s.-]/g, '');
+        if (!current.phone && PREFILL_PHONE.test(phone)) individual.phone = phone;
+        if (Object.keys(individual).length) identity.individual = individual;
+    }
+    if (Object.keys(identity).length) update.identity = identity;
+    const contact = String(facts.email || '').trim().toLowerCase();
+    if (!source.contact_email && PREFILL_EMAIL.test(contact)) update.contact_email = contact;
+    const url = lyanneurProfileUrlForStripe(facts.id, {
+        publiclyReachable: options && options.publiclyReachable === true,
+        accountType: facts.account_type
+    });
+    const currentProfile = (source.defaults && source.defaults.profile) || {};
+    const currentUrl = currentProfile.business_url;
+    const profilePatch = {};
+    if (url && !currentUrl) profilePatch.business_url = url;
+    const currentDescription = cleanActivityText(currentProfile.product_description);
+    const description = currentDescription ? '' : activityDescriptionFromServices(options && options.services);
+    if (description) profilePatch.product_description = description;
+    if (Object.keys(profilePatch).length) update.defaults = { profile: profilePatch };
+    if (!Object.keys(update).length) return { update: null, entity, profileUrl: false, activityDescription: false };
+    update.include = ['identity', 'defaults'];
+    return {
+        update,
+        entity,
+        profileUrl: Boolean(profilePatch.business_url),
+        activityDescription: Boolean(profilePatch.product_description)
+    };
+}
+
+function accountSessionForOwner(ownerAccountId, requestedAccountId, intent) {
+    const owner = String(ownerAccountId || '');
+    if (!CONNECT_ACCOUNT_ID.test(owner)) return { ok: false, code: 'CONNECT_REQUIRED' };
+    const requested = requestedAccountId == null || requestedAccountId === '' ? '' : String(requestedAccountId);
+    if (requested && requested !== owner) return { ok: false, code: 'WRONG_CONNECT_ACCOUNT' };
+    const update = intent === 'update';
+    // Un compte Express laisse Stripe collecter les exigences. L'authentification
+    // Stripe reste donc obligatoire : on n'envoie pas disable_stripe_user_authentication.
+    return {
+        ok: true,
+        params: {
+            account: owner,
+            components: update
+                ? { account_management: { enabled: true } }
+                : { account_onboarding: { enabled: true } }
+        }
+    };
+}
+
 const CONNECT_ACCOUNT_EVENT_TYPES = new Set([
     'account.updated',
     'v2.core.account.updated',
@@ -3045,6 +3205,12 @@ module.exports = {
     buildConnectAccountParams,
     buildAccountLinkParams,
     buildAccountUpdateLinkParams,
+    lyanneurProfileIsPubliclyReachable,
+    lyanneurProfileUrlForStripe,
+    activityDescriptionFromServices,
+    websiteRequirementStillDue,
+    connectPrefillPlan,
+    accountSessionForOwner,
     CONNECT_ACCOUNT_EVENT_TYPES,
     connectAccountIdFromEvent,
     payoutDecisionFromEvent,

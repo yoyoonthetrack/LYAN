@@ -203,7 +203,7 @@ test('backend de test local : préalable (Live, Staging, adresse publique, clés
         const protectedRoutes = [
             ['GET', '/v1/payments/finance-snapshot'], ['POST', '/v1/notifications/devices'], ['POST', '/v1/notifications/devices/deactivate'],
             ['GET', '/v1/notifications/push-drain'], ['POST', '/v1/notifications/push-drain'], ['POST', '/v1/notifications/push-test'],
-            ['POST', '/v1/payments/connect/account'], ['POST', '/v1/payments/connect/onboarding-link'], ['POST', '/v1/payments/connect/express-dashboard-link'],
+            ['POST', '/v1/payments/connect/account'], ['POST', '/v1/payments/connect/onboarding-link'], ['POST', '/v1/payments/connect/account-session'], ['POST', '/v1/payments/connect/express-dashboard-link'],
             ['GET', '/v1/payments/connect/status'], ['GET', '/v1/payments/connect/peer-status'], ['GET', '/v1/payments/saved-cards'],
             ['DELETE', '/v1/payments/saved-cards/pm_x'], ['POST', '/v1/payments/customer-session'], ['POST', '/v1/payments/create-milestone-intent'],
             ['POST', '/v1/milestones/start-work'], ['POST', '/v1/milestones/submit-completion'], ['POST', '/v1/milestones/release-payment'],

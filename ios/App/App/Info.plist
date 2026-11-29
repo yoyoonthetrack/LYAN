@@ -43,7 +43,7 @@
 	<key>LSRequiresIPhoneOS</key>
 	<true/>
 	<key>NSCameraUsageDescription</key>
-	<string>LYANN a besoin d'accéder à votre appareil photo pour vous permettre de prendre des photos de vos réalisations et de votre profil.</string>
+	<string>LYANN a besoin de l'appareil photo pour les photos de profil et de réalisations, et pour photographier une pièce d'identité lorsque Stripe le demande pour le compte de versement.</string>
 	<key>NSLocationAlwaysAndWhenInUseUsageDescription</key>
 	<string>LYANN utilise votre position uniquement lorsque l'application est ouverte, pour vous proposer des personnes et des annonces près de chez vous. LYANN ne suit pas votre position en arrière-plan.</string>
 	<key>NSLocationWhenInUseUsageDescription</key>

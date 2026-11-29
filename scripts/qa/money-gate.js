@@ -23,7 +23,7 @@ const MAX_USES = 5;
 
 const FENCED = [
     { id: 'connect-account', re: /^\/v1\/payments\/connect\/account$/ },
-    { id: 'connect-onboarding-link', re: /^\/v1\/payments\/connect\/(onboarding-link|express-dashboard-link)$/ },
+    { id: 'connect-onboarding-link', re: /^\/v1\/payments\/connect\/(onboarding-link|account-session|express-dashboard-link)$/ },
     { id: 'customer-session', re: /^\/v1\/payments\/customer-session$/ },
     // create-intent et validate-and-transfer (historiques) sont déjà fermés (410) par la passerelle ; ils ne sont donc pas listés ici.
     { id: 'payment-intent', re: /^\/v1\/payments\/create-milestone-intent$/ },

@@ -15,7 +15,7 @@ const SHARED_RUNTIME_TAGS = [
   '<script src="safety-repository.js?v=20260916-5"></script>',
   '<script src="legacy-compat.js?v=20260916-5"></script>',
   '<script src="pull-to-refresh.js?v=20261007a"></script>',
-  '<script src="payout-account.js?v=20261015j"></script>',
+  '<script src="payout-account.js?v=20261129a"></script>',
   '<script src="fee-policy.js"></script>',
   '<script src="finance-policy-ui.js"></script>',
   '<script src="dispute-evidence-ui.js"></script>'

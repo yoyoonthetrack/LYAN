@@ -19,6 +19,7 @@ test('routes verrouillées : seules les écritures financières, jamais les lect
     assert.equal(f('POST', '/v1/payments/create-intent'), null, 'historique : déjà fermé (410) par la passerelle');
     assert.equal(f('POST', '/v1/payments/connect/account'), 'connect-account');
     assert.equal(f('POST', '/v1/payments/connect/onboarding-link'), 'connect-onboarding-link');
+    assert.equal(f('POST', '/v1/payments/connect/account-session'), 'connect-onboarding-link');
     assert.equal(f('POST', '/v1/payments/customer-session'), 'customer-session');
     assert.equal(f('POST', '/v1/milestones/release-payment'), 'transfer');
     assert.equal(f('POST', '/v1/milestones/claim-transfer'), 'transfer');

@@ -90,6 +90,59 @@
             : '/v1/payments/connect/onboarding-link';
     }
 
+    function shouldUseEmbeddedOnboarding(native) {
+        return native !== true;
+    }
+
+    function nativeConnectPlugin() {
+        const plugins = typeof window !== 'undefined' && window.Capacitor && window.Capacitor.Plugins;
+        const plugin = plugins && plugins.LyannStripeConnect;
+        return plugin && typeof plugin.present === 'function' ? plugin : null;
+    }
+
+    function nativeConnectRoute(native, pluginAvailable, intent) {
+        if (native !== true) return 'web';
+        if (intent === 'update' || !pluginAvailable) return 'browser';
+        return 'native';
+    }
+
+    function onboardingCollectionOptions() {
+        return { fields: 'currently_due', futureRequirements: 'omit' };
+    }
+
+    function embeddedComponentForIntent(intent) {
+        return intent === 'update' ? 'account-management' : 'account-onboarding';
+    }
+
+    function resolveConnectInitializer(scope) {
+        const host = scope || {};
+        if (host.StripeConnect && typeof host.StripeConnect.init === 'function') return host.StripeConnect.init;
+        if (typeof host.loadConnectAndInitialize === 'function') return host.loadConnectAndInitialize;
+        return null;
+    }
+
+    function connectAppearance() {
+        return {
+            overlays: 'dialog',
+            variables: {
+                fontFamily: 'Outfit, sans-serif',
+                colorPrimary: '#4A7C59',
+                colorBackground: '#FDFCF9',
+                colorText: '#243329',
+                colorSecondaryText: '#5C6E62',
+                colorBorder: '#E0D2C0',
+                buttonPrimaryColorBackground: '#4A7C59',
+                buttonPrimaryColorBorder: '#4A7C59',
+                buttonPrimaryColorText: '#FFFFFF',
+                buttonSecondaryColorBackground: '#FFFFFF',
+                buttonSecondaryColorText: '#2D5A39',
+                formBackgroundColor: '#FFFFFF',
+                borderRadius: '18px',
+                actionPrimaryColorText: '#2D5A39'
+            }
+        };
+    }
+
     function renderPayoutAccount(state) {
         const view = COPY[state] || COPY.error;
         return {
@@ -269,15 +322,349 @@
         return payoutAccountState(body);
     }
 
+    async function beginEmbeddedOrHosted() {
+        const route = nativeConnectRoute(isNative(), Boolean(nativeConnectPlugin()), 'onboarding');
+        if (route === 'native') {
+            const opened = await presentNativeConnect('onboarding');
+            if (opened) return;
+            return startOnboarding();
+        }
+        if (route === 'browser') return startOnboarding();
+        if (typeof window.openAccountModalSubView === 'function') {
+            try { await window.openAccountModalSubView('finances'); } catch (_) {}
+        }
+        if (typeof document === 'undefined' || !document.getElementById('payoutAccountRow')) return startOnboarding();
+        return startEmbedded();
+    }
+
     async function beginPayoutSetup(hint) {
         rememberPayoutReturn(hint);
         try {
-            await startOnboarding();
+            await beginEmbeddedOrHosted();
         } catch (error) {
             if (error && error.code === 401 && typeof window.requireAuthSession === 'function') {
                 window.requireAuthSession('Compte de versement');
             }
             throw error;
+        }
+    }
+
+    function ensureOnboardingPanel() {
+        const row = document.getElementById('payoutAccountRow');
+        if (!row || !row.parentNode) return null;
+        let panel = document.getElementById('payoutOnboardingPanel');
+        if (panel) return panel;
+        panel = document.createElement('div');
+        panel.id = 'payoutOnboardingPanel';
+        panel.className = 'payout-onboarding-panel';
+        panel.hidden = true;
+        panel.innerHTML = [
+            '<p class="payout-onboarding-lead">Stripe demande les informations encore nécessaires. LYANN n’enregistre ni votre pièce d’identité ni vos coordonnées bancaires.</p>',
+            '<p id="payoutOnboardingStatus" class="payout-onboarding-status" role="status"></p>',
+            '<div id="payoutOnboardingSkeleton" class="payout-onboarding-skeleton" hidden aria-hidden="true"><span></span><span></span><span></span></div>',
+            '<div id="payoutOnboardingMount"></div>',
+            '<button type="button" class="btn btn-outline" id="payoutOnboardingFallback" hidden>Continuer sur la page Stripe</button>'
+        ].join('');
+        row.insertAdjacentElement('afterend', panel);
+        const fallback = panel.querySelector('#payoutOnboardingFallback');
+        if (fallback && !fallback.dataset.bound) {
+            fallback.dataset.bound = '1';
+            fallback.addEventListener('click', async () => {
+                fallback.disabled = true;
+                try {
+                    const action = document.getElementById('payoutAccountAction');
+                    if (action && action.dataset.intent === 'update') await startAccountUpdate();
+                    else await startOnboarding();
+                } catch (_) {
+                    paint(renderPayoutAccount('error'));
+                } finally {
+                    fallback.disabled = false;
+                }
+            });
+        }
+        return panel;
+    }
+
+    function setOnboardingSkeleton(visible) {
+        const skeleton = document.getElementById('payoutOnboardingSkeleton');
+        if (!skeleton) return;
+        skeleton.hidden = !visible;
+        skeleton.setAttribute('aria-hidden', visible ? 'false' : 'true');
+    }
+
+    function closeOnboardingPanel() {
+        const mount = document.getElementById('payoutOnboardingMount');
+        if (mount) mount.replaceChildren();
+        setOnboardingSkeleton(false);
+        const panel = document.getElementById('payoutOnboardingPanel');
+        if (panel) panel.hidden = true;
+    }
+
+    function showOnboardingFallback(message) {
+        const panel = ensureOnboardingPanel();
+        if (!panel) return false;
+        panel.hidden = false;
+        const status = document.getElementById('payoutOnboardingStatus');
+        const fallback = document.getElementById('payoutOnboardingFallback');
+        const mount = document.getElementById('payoutOnboardingMount');
+        if (mount) {
+            mount.replaceChildren();
+            mount.hidden = true;
+        }
+        setOnboardingSkeleton(false);
+        if (status) status.textContent = message;
+        if (fallback) fallback.hidden = false;
+        return true;
+    }
+
+    let connectJsPromise = null;
+
+    function loadConnectJs() {
+        const ready = resolveConnectInitializer(typeof window === 'undefined' ? {} : window);
+        if (ready) return Promise.resolve(ready);
+        if (connectJsPromise) return connectJsPromise;
+        if (typeof document === 'undefined') return Promise.reject(new Error('connect-js'));
+        connectJsPromise = new Promise((resolve, reject) => {
+            const prior = document.querySelector('script[data-lyann-connect-js]');
+            const script = prior || document.createElement('script');
+            const finish = () => {
+                const loader = resolveConnectInitializer(window);
+                if (typeof loader === 'function') resolve(loader);
+                else {
+                    connectJsPromise = null;
+                    reject(new Error('connect-js'));
+                }
+            };
+            const fail = () => {
+                connectJsPromise = null;
+                reject(new Error('connect-js'));
+            };
+            if (prior) {
+                if (prior.dataset.ready === '1') finish();
+                else {
+                    prior.addEventListener('load', finish, { once: true });
+                    prior.addEventListener('error', fail, { once: true });
+                }
+                return;
+            }
+            script.src = 'https://connect-js.stripe.com/v1.0/connect.js';
+            script.async = true;
+            script.dataset.lyannConnectJs = '1';
+            script.addEventListener('load', () => {
+                script.dataset.ready = '1';
+                finish();
+            }, { once: true });
+            script.addEventListener('error', fail, { once: true });
+            document.head.appendChild(script);
+        });
+        return connectJsPromise;
+    }
+
+    function warmConnect() {
+        if (typeof document === 'undefined' || !document.head) return;
+        loadConnectJs().catch(() => {});
+    }
+
+    function connectClickPlan(options) {
+        const input = options || {};
+        const calls = [];
+        if (!input.scriptReady) calls.push('connect.js');
+        if (!input.statusFresh) calls.push('status');
+        if (input.needsAccount) calls.push('account');
+        calls.push('account-session');
+        return {
+            calls,
+            sessions: 1,
+            inits: input.instanceReady ? 0 : 1
+        };
+    }
+
+    async function fetchAccountSession(intent) {
+        const body = await connectRequest('/v1/payments/connect/account-session', {
+            method: 'POST',
+            body: JSON.stringify({ intent: intent === 'update' ? 'update' : 'onboarding' })
+        });
+        const publishable = String(body && body.publishable_key || '');
+        const secret = String(body && body.client_secret || '');
+        if (!secret || !publishable.startsWith('pk_test_') || publishable.startsWith('pk_live_')) {
+            const error = new Error('session');
+            error.code = 'CONNECT_SESSION_UNAVAILABLE';
+            throw error;
+        }
+        return { publishable, secret };
+    }
+
+    let connectInstance = null;
+    let connectIntent = 'onboarding';
+    let pendingSecret = '';
+    let statusCache = null;
+    let lastOpenTiming = null;
+    const STATUS_FRESH_MS = 15000;
+
+    function readConnectOpenTiming() {
+        return lastOpenTiming;
+    }
+
+    function rememberStatus(body) {
+        if (body && typeof body.account_created === 'boolean') statusCache = { at: Date.now(), body };
+    }
+
+    function freshStatus() {
+        if (!statusCache || Date.now() - statusCache.at > STATUS_FRESH_MS) return null;
+        return statusCache.body;
+    }
+
+    async function startEmbedded(intent) {
+        const mode = intent === 'update' ? 'update' : 'onboarding';
+        connectIntent = mode;
+        const openedAt = Date.now();
+        const panel = ensureOnboardingPanel();
+        if (!panel) {
+            if (mode === 'update') await startAccountUpdate();
+            else await startOnboarding();
+            return;
+        }
+        panel.hidden = false;
+        const status = document.getElementById('payoutOnboardingStatus');
+        const fallback = document.getElementById('payoutOnboardingFallback');
+        const mount = document.getElementById('payoutOnboardingMount');
+        if (status) status.textContent = '';
+        if (fallback) fallback.hidden = true;
+        setOnboardingSkeleton(true);
+        if (mount) {
+            mount.hidden = true;
+            mount.replaceChildren();
+        }
+        const scriptPromise = loadConnectJs();
+        let session;
+        let statusMs = 0;
+        let sessionMs = 0;
+        let scriptWaitMs = 0;
+        let createdAccount = false;
+        try {
+            let statusBody = freshStatus();
+            if (!statusBody) {
+                const statusStarted = Date.now();
+                statusBody = await connectRequest('/v1/payments/connect/status');
+                statusMs = Date.now() - statusStarted;
+                rememberStatus(statusBody);
+            }
+            if (!statusBody.account_created && mode !== 'update') {
+                createdAccount = true;
+                await connectRequest('/v1/payments/connect/account', { method: 'POST', body: '{}' });
+                statusCache = null;
+            }
+            const sessionStarted = Date.now();
+            const sessionPromise = fetchAccountSession(connectIntent);
+            session = await sessionPromise;
+            sessionMs = Date.now() - sessionStarted;
+            const scriptStarted = Date.now();
+            const initConnect = await scriptPromise;
+            scriptWaitMs = Date.now() - scriptStarted;
+            pendingSecret = session.secret;
+            const reusingInstance = Boolean(connectInstance);
+            if (!connectInstance) {
+                connectInstance = initConnect({
+                    publishableKey: session.publishable,
+                    fetchClientSecret: async () => {
+                        if (pendingSecret) {
+                            const current = pendingSecret;
+                            pendingSecret = '';
+                            return current;
+                        }
+                        const next = await fetchAccountSession(connectIntent);
+                        return next.secret;
+                    },
+                    appearance: connectAppearance(),
+                    locale: 'fr-FR'
+                });
+            }
+            const form = connectInstance.create(embeddedComponentForIntent(mode));
+            if (form && typeof form.setCollectionOptions === 'function') {
+                form.setCollectionOptions(onboardingCollectionOptions());
+            }
+            if (form && typeof form.setOnExit === 'function') {
+                form.setOnExit(() => {
+                    closeOnboardingPanel();
+                    refresh();
+                });
+            }
+            if (form && typeof form.addEventListener === 'function') {
+                form.addEventListener('loaderror', () => {
+                    showOnboardingFallback('Le formulaire intégré n’a pas pu s’afficher. Vous pouvez continuer sur la page Stripe.');
+                });
+            }
+            if (mount && form) {
+                setOnboardingSkeleton(false);
+                mount.hidden = false;
+                mount.appendChild(form);
+                if (status) status.textContent = '';
+            } else {
+                showOnboardingFallback('Le formulaire intégré n’a pas pu s’ouvrir. Vous pouvez continuer sur la page Stripe.');
+            }
+            lastOpenTiming = {
+                totalMs: Date.now() - openedAt,
+                statusMs,
+                sessionMs,
+                scriptWaitMs,
+                createdAccount,
+                sessions: 1,
+                inits: reusingInstance ? 0 : 1
+            };
+            console.info(JSON.stringify({ scope: 'connect_open', ...lastOpenTiming }));
+        } catch (error) {
+            if (error && error.code === 401) {
+                closeOnboardingPanel();
+                throw error;
+            }
+            if (mount) mount.replaceChildren();
+            const shown = showOnboardingFallback('Le formulaire intégré n’a pas pu s’ouvrir. Vous pouvez continuer sur la page Stripe.');
+            if (!shown) throw error;
+        }
+    }
+
+    async function presentNativeConnect(intent) {
+        const plugin = nativeConnectPlugin();
+        if (nativeConnectRoute(true, Boolean(plugin), intent) !== 'native' || !plugin) return false;
+        ensureOnboardingPanel();
+        setOnboardingSkeleton(true);
+        let listener = null;
+        try {
+            if (typeof plugin.addListener === 'function') {
+                listener = await plugin.addListener('secretRequested', async () => {
+                    try {
+                        const next = await fetchAccountSession('onboarding');
+                        await plugin.provideClientSecret({ clientSecret: next.secret });
+                    } catch (_) {
+                        try { await plugin.provideClientSecret({ clientSecret: '' }); } catch (__) {}
+                    }
+                });
+            }
+            let statusBody = freshStatus();
+            if (!statusBody) {
+                statusBody = await connectRequest('/v1/payments/connect/status');
+                rememberStatus(statusBody);
+            }
+            if (!statusBody.account_created) {
+                await connectRequest('/v1/payments/connect/account', { method: 'POST', body: '{}' });
+                statusCache = null;
+            }
+            const session = await fetchAccountSession('onboarding');
+            try { sessionStorage.setItem('lyann_payout_setup', '1'); } catch (_) {}
+            await plugin.present({
+                publishableKey: session.publishable,
+                clientSecret: session.secret
+            });
+            await refresh();
+            return true;
+        } catch (error) {
+            if (error && error.code === 401) throw error;
+            return false;
+        } finally {
+            setOnboardingSkeleton(false);
+            if (listener && typeof listener.remove === 'function') {
+                try { await listener.remove(); } catch (_) {}
+            }
         }
     }
 
@@ -330,6 +717,7 @@
         paint(renderPayoutAccount('loading'));
         try {
             const status = await connectRequest('/v1/payments/connect/status');
+            rememberStatus(status);
             const state = payoutAccountState(status);
             paint(renderPayoutAccount(state));
             if (state === 'active') {
@@ -352,16 +740,30 @@
             action.addEventListener('click', async () => {
                 action.disabled = true;
                 try {
-                    if (action.dataset.intent === 'update') await startAccountUpdate();
-                    else await startOnboarding();
+                    const intent = action.dataset.intent === 'update' ? 'update' : 'onboarding';
+                    const route = nativeConnectRoute(isNative(), Boolean(nativeConnectPlugin()), intent);
+                    if (route === 'native') {
+                        const opened = await presentNativeConnect(intent);
+                        if (!opened) await startOnboarding();
+                    } else if (route === 'web') {
+                        await startEmbedded(intent);
+                    } else if (intent === 'update') {
+                        await startAccountUpdate();
+                    } else {
+                        await startOnboarding();
+                    }
                 } catch (error) {
                     if (error && error.code === 401 && typeof window.requireAuthSession === 'function') {
                         window.requireAuthSession('Compte de versement');
                     }
                     paint(renderPayoutAccount('error'));
+                } finally {
+                    const panel = document.getElementById('payoutOnboardingPanel');
+                    if (!panel || panel.hidden) action.disabled = false;
                 }
             });
         }
+        if (!isNative()) warmConnect();
         return refresh();
     }
 
@@ -455,5 +857,5 @@
         else boot();
     }
 
-    return { payoutAccountState, payoutReturnUrls, payoutReturnUrlsFromLocation, payoutLinkPath, readConnectParam, clearConnectParam, renderPayoutAccount, mount, refresh, fetchReadiness, beginPayoutSetup, resumeSetup, rememberPayoutReturn, readPayoutReturn, clearPayoutReturn, simulateConnect, connectSimulationBody, readConnectSimulation, handleExternalReturn };
+    return { payoutAccountState, payoutReturnUrls, payoutReturnUrlsFromLocation, payoutLinkPath, shouldUseEmbeddedOnboarding, nativeConnectRoute, presentNativeConnect, onboardingCollectionOptions, embeddedComponentForIntent, resolveConnectInitializer, connectAppearance, connectClickPlan, readConnectOpenTiming, readConnectParam, clearConnectParam, renderPayoutAccount, mount, refresh, fetchReadiness, beginPayoutSetup, resumeSetup, rememberPayoutReturn, readPayoutReturn, clearPayoutReturn, simulateConnect, connectSimulationBody, readConnectSimulation, handleExternalReturn };
 });

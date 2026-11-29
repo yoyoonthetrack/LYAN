@@ -34,6 +34,10 @@ const {
     buildConnectAccountParams,
     buildAccountLinkParams,
     buildAccountUpdateLinkParams,
+    lyanneurProfileIsPubliclyReachable,
+    connectPrefillPlan,
+    accountSessionForOwner,
+    websiteRequirementStillDue,
     connectAccountIdFromEvent,
     payoutDecisionFromEvent,
     CONNECT_ACCOUNT_EVENT_TYPES,
@@ -802,6 +806,33 @@ app.post('/v1/notifications/push-test', async (req, res) => {
     return res.json({ success: true });
 });
 
+async function loadConnectServices(userId) {
+    let result = await supabaseAdmin
+        .from('services')
+        .select('title, description, active')
+        .eq('owner_id', userId)
+        .limit(12);
+    if (result.error) {
+        result = await supabaseAdmin
+            .from('services')
+            .select('title, description')
+            .eq('owner_id', userId)
+            .limit(12);
+    }
+    if (result.error || !Array.isArray(result.data)) return [];
+    return result.data;
+}
+
+async function loadConnectPrefillFacts(userId) {
+    const { data, error } = await supabaseAdmin
+        .from('profiles')
+        .select('id, email, first_name, last_name, phone, professional_status, account_type')
+        .eq('id', userId)
+        .maybeSingle();
+    if (error || !data || String(data.id) !== String(userId)) return null;
+    return data;
+}
+
 async function loadOwnConnectAccount(userId) {
     const { data: profile, error } = await supabaseAdmin
         .from('profiles')
@@ -929,6 +960,97 @@ app.post('/v1/payments/connect/onboarding-link', async (req, res) => {
             statusCode: Number.isFinite(statusCode) ? statusCode : null
         }));
         return res.status(500).json({ error: 'Lien d’onboarding indisponible.' });
+    }
+});
+
+app.post('/v1/payments/connect/account-session', async (req, res) => {
+    try {
+        const user = await requireBearerUser(req);
+        if (!user) return res.status(401).json({ error: 'Authentification requise.' });
+        const runtime = stripeRuntime();
+        if (!runtime.stripe || runtime.inspected.mode !== 'test') {
+            return res.status(503).json({
+                code: runtime.inspected && runtime.inspected.liveBlocked ? 'STRIPE_LIVE_DISABLED' : 'STRIPE_CONFIG_MISSING',
+                error: 'Stripe test indisponible.'
+            });
+        }
+        const publishable = String(stripeKeysForRuntime(process.env).STRIPE_PUBLISHABLE_KEY || '');
+        if (!publishable.startsWith('pk_test_') || publishable.startsWith('pk_live_')) {
+            return res.status(503).json({ code: 'STRIPE_LIVE_DISABLED', error: 'Stripe test indisponible.' });
+        }
+        const loaded = await loadConnectProfile(user.id, runtime.inspected.mode);
+        if (loaded.error) return res.status(404).json({ error: loaded.error });
+        const intent = req.body && req.body.intent === 'update' ? 'update' : 'onboarding';
+        const decision = accountSessionForOwner(loaded.profile.stripe_account_id, req.body && req.body.account, intent);
+        if (!decision.ok) {
+            const status = decision.code === 'WRONG_CONNECT_ACCOUNT' ? 403 : 409;
+            const error = decision.code === 'WRONG_CONNECT_ACCOUNT'
+                ? 'Ce compte de versement ne vous appartient pas.'
+                : 'Créez d’abord le compte Connect.';
+            return res.status(status).json({ code: decision.code, error });
+        }
+        const facts = await loadConnectPrefillFacts(user.id);
+        let websiteRequirementDue = null;
+        if (facts) {
+            try {
+                const services = await loadConnectServices(user.id);
+                const account = await runtime.stripe.v2.core.accounts.retrieve(decision.params.account, {
+                    include: ['identity', 'defaults', 'configuration.recipient']
+                });
+                const plan = connectPrefillPlan(account, facts, {
+                    publiclyReachable: lyanneurProfileIsPubliclyReachable(),
+                    services
+                });
+                if (plan.update && !plan.update.dashboard && !plan.update.configuration) {
+                    await runtime.stripe.v2.core.accounts.update(decision.params.account, plan.update);
+                    if (plan.activityDescription) {
+                        try {
+                            const reread = await runtime.stripe.v2.core.accounts.retrieve(decision.params.account, {
+                                include: ['defaults', 'requirements', 'configuration.recipient']
+                            });
+                            websiteRequirementDue = websiteRequirementStillDue(reread);
+                        } catch (requirementError) {
+                            console.error(JSON.stringify({
+                                scope: 'connect_requirements',
+                                code: requirementError && requirementError.code || null,
+                                type: requirementError && requirementError.type || null
+                            }));
+                        }
+                    }
+                }
+            } catch (prefillError) {
+                console.error(JSON.stringify({
+                    scope: 'connect_prefill',
+                    code: prefillError && prefillError.code || null,
+                    type: prefillError && prefillError.type || null
+                }));
+            }
+        }
+        const sessions = runtime.stripe.accountSessions || (runtime.stripe.v1 && runtime.stripe.v1.accountSessions);
+        if (!sessions || typeof sessions.create !== 'function') {
+            return res.status(503).json({ code: 'CONNECT_SESSION_UNAVAILABLE', error: 'Formulaire intégré indisponible.' });
+        }
+        const session = await sessions.create(decision.params);
+        if (!session || !session.client_secret) {
+            return res.status(502).json({ code: 'CONNECT_SESSION_UNAVAILABLE', error: 'Formulaire intégré indisponible.' });
+        }
+        return res.json({
+            success: true,
+            client_secret: session.client_secret,
+            publishable_key: publishable,
+            website_requirement_due: websiteRequirementDue
+        });
+    } catch (e) {
+        const statusCode = Number(e && (e.statusCode || e.status));
+        console.error(JSON.stringify({
+            scope: 'connect_account_session',
+            type: e && e.type || null,
+            code: e && e.code || null,
+            param: e && e.param || null,
+            requestId: (e && (e.requestId || e.request_id)) || null,
+            statusCode: Number.isFinite(statusCode) ? statusCode : null
+        }));
+        return res.status(500).json({ error: 'Formulaire de versement indisponible.' });
     }
 });
 

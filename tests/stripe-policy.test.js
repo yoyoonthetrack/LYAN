@@ -26,6 +26,12 @@ const {
     shouldCreateConnectAccount,
     buildConnectAccountParams,
     buildAccountLinkParams,
+    connectPrefillPlan,
+    activityDescriptionFromServices,
+    websiteRequirementStillDue,
+    accountSessionForOwner,
+    lyanneurProfileUrlForStripe,
+    lyanneurProfileIsPubliclyReachable,
     calculateMilestonePricing,
     paymentAmountSnapshot,
     resumePaymentDecision,
@@ -496,6 +502,128 @@ test('Accounts v2 creation and onboarding link keep the LYANN return urls', () =
         amount_platform_fee_cents: 60,
         amount_provider_net_cents: 970
     });
+});
+
+test('an Account Session stays on the owner Connect account and collects current requirements only', () => {
+    const owner = 'acct_ownertest1';
+    const own = accountSessionForOwner(owner, null);
+    assert.equal(own.ok, true);
+    assert.equal(own.params.account, owner);
+    assert.equal(own.params.components.account_onboarding.enabled, true);
+    assert.equal(own.params.components.account_management, undefined);
+    assert.equal(own.params.components.account_onboarding.features, undefined);
+    const editing = accountSessionForOwner(owner, null, 'update');
+    assert.equal(editing.ok, true);
+    assert.equal(editing.params.account, owner);
+    assert.equal(editing.params.components.account_management.enabled, true);
+    assert.equal(editing.params.components.account_onboarding, undefined);
+    assert.equal(JSON.stringify(own.params).includes('exclude'), false);
+    const foreign = accountSessionForOwner(owner, 'acct_otherperson');
+    assert.equal(foreign.ok, false);
+    assert.equal(foreign.code, 'WRONG_CONNECT_ACCOUNT');
+    assert.equal(accountSessionForOwner('', null).code, 'CONNECT_REQUIRED');
+    assert.equal(accountSessionForOwner(owner, owner).params.account, owner);
+    assert.equal(JSON.stringify(own.params).includes('disable_stripe_user_authentication'), false);
+    assert.equal(JSON.stringify(editing.params).includes('disable_stripe_user_authentication'), false);
+});
+
+test('prefill adapts an empty account to an individual or a company and leaves an existing Express account intact', () => {
+    const person = {
+        id: '7fc0945b-3fda-43cc-8c62-b2490bda7927',
+        email: 'yoann.danier@gmail.com',
+        first_name: 'Yoann',
+        last_name: 'Danier',
+        phone: '+590690000000',
+        professional_status: 'OCCASIONAL',
+        account_type: 'real'
+    };
+    const empty = { id: 'acct_existing1', dashboard: 'express', identity: { country: 'fr' } };
+    const individual = connectPrefillPlan(empty, person, { publiclyReachable: false });
+    assert.equal(individual.entity, 'individual');
+    assert.equal(individual.update.identity.entity_type, 'individual');
+    assert.equal(individual.update.identity.individual.given_name, 'Yoann');
+    assert.equal(individual.update.identity.individual.surname, 'Danier');
+    assert.equal(individual.update.identity.individual.phone, '+590690000000');
+    assert.equal(individual.update.contact_email, 'yoann.danier@gmail.com');
+    assert.equal(individual.profileUrl, false);
+    assert.equal(individual.update.dashboard, undefined);
+    assert.equal(individual.update.configuration, undefined);
+    assert.equal(individual.update.defaults, undefined);
+
+    const company = connectPrefillPlan(empty, { ...person, professional_status: 'COMPANY', phone: '0690123456' }, { publiclyReachable: false });
+    assert.equal(company.entity, 'company');
+    assert.equal(company.update.identity.entity_type, 'company');
+    assert.equal(company.update.identity.individual, undefined);
+    assert.equal(company.update.identity.individual && company.update.identity.individual.phone, undefined);
+
+    const existing = connectPrefillPlan({
+        id: 'acct_existing1',
+        dashboard: 'express',
+        contact_email: 'yoann.danier@gmail.com',
+        identity: {
+            country: 'fr',
+            entity_type: 'individual',
+            individual: { given_name: 'Yoann', surname: 'Danier', email: 'yoann.danier@gmail.com', phone: '+590690000000' }
+        },
+        configuration: { recipient: { capabilities: { stripe_balance: { stripe_transfers: { requested: true } } } } },
+        defaults: { responsibilities: { fees_collector: 'application', losses_collector: 'application' } }
+    }, { ...person, professional_status: 'COMPANY' }, { publiclyReachable: false });
+    assert.equal(existing.update, null);
+    assert.equal(existing.entity, 'individual');
+
+    const url = lyanneurProfileUrlForStripe(person.id, { publiclyReachable: true, accountType: 'real' });
+    assert.equal(url, 'https://lyann.app/index.html?action=member&id=' + person.id);
+    const withUrl = connectPrefillPlan(empty, person, { publiclyReachable: true });
+    assert.equal(withUrl.update.defaults.profile.business_url, url);
+    assert.equal(lyanneurProfileIsPubliclyReachable(), false);
+    assert.equal(lyanneurProfileUrlForStripe(person.id, { publiclyReachable: lyanneurProfileIsPubliclyReachable(), accountType: 'real' }), '');
+});
+
+test('an activity description is built only from real services and never replaces an existing one', () => {
+    const person = {
+        id: '7fc0945b-3fda-43cc-8c62-b2490bda7927',
+        email: 'yoann.danier@gmail.com',
+        first_name: 'Yoann',
+        last_name: 'Danier',
+        professional_status: 'OCCASIONAL',
+        account_type: 'real'
+    };
+    const services = [
+        { title: 'Jardinage', description: 'Tonte, taille de haies et entretien courant des jardins.' },
+        { title: 'Petit bricolage', description: 'Petites réparations à domicile, hors gros œuvre.' }
+    ];
+    const text = activityDescriptionFromServices(services);
+    assert.match(text, /Jardinage/);
+    assert.match(text, /Petit bricolage/);
+    assert.equal(/https?:|www\.|pas de site|aucun site/i.test(text), false);
+    assert.equal(activityDescriptionFromServices([{ title: 'Ménage' }]), '');
+    assert.equal(activityDescriptionFromServices([{ title: '[QA] test', description: 'Description assez longue pour sembler réelle.' }]), '');
+    const empty = {
+        id: 'acct_existing1',
+        dashboard: 'express',
+        contact_email: person.email,
+        identity: {
+            country: 'fr',
+            entity_type: 'individual',
+            individual: { given_name: 'Yoann', surname: 'Danier', email: person.email }
+        }
+    };
+    const filled = connectPrefillPlan(empty, person, { publiclyReachable: false, services });
+    assert.equal(filled.activityDescription, true);
+    assert.equal(filled.update.defaults.profile.product_description, text);
+    assert.equal(filled.update.defaults.profile.business_url, undefined);
+    assert.equal(filled.update.dashboard, undefined);
+    const kept = connectPrefillPlan({
+        ...empty,
+        defaults: { profile: { product_description: 'Description déjà enregistrée chez Stripe.' } }
+    }, person, { publiclyReachable: false, services });
+    assert.equal(kept.update, null);
+    assert.equal(websiteRequirementStillDue({
+        requirements: { entries: [{ description: 'defaults.profile.business_url' }] }
+    }), true);
+    assert.equal(websiteRequirementStillDue({
+        requirements: { currently_due: ['defaults.profile.product_description'] }
+    }), false);
 });
 
 test('a milestone cannot be funded when the Connect account is not ready', () => {
