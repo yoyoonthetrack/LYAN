@@ -51,7 +51,7 @@ test('6.31B Lyanneur sees a real setup CTA only when the account is missing or i
     const active = payment.missionCard(quote, 'B', 'active', { requestTitle: 'Fuite voiture essence' });
     const unknown = payment.missionCard(quote, 'B', 'unknown', { requestTitle: 'Fuite voiture essence' });
     assert.equal(none.primaryAction && none.primaryAction.id, 'setup');
-    assert.equal(none.primaryAction.label, 'Configurer mon compte de versement');
+    assert.equal(none.primaryAction.label, 'Configurer mes gains');
     assert.equal(incomplete.primaryAction && incomplete.primaryAction.id, 'setup');
     assert.equal(pending.primaryAction, null);
     assert.match(pending.context, /vérification/);
@@ -75,7 +75,7 @@ test('6.31B requester never gets Pay while payout is not active, then gets it af
 test('6.31B guidance copy names the dossier and keeps unknown distinct from none', () => {
     const lyanneur = payoutGuidance({ role: 'provider', readiness: 'none', requestTitle: 'Fuite voiture essence' });
     assert.match(lyanneur.body, /Fuite voiture essence/);
-    assert.equal(lyanneur.action.label, 'Configurer mon compte de versement');
+    assert.equal(lyanneur.action.label, 'Configurer mes gains');
     const requester = payoutGuidance({ role: 'requester', readiness: 'none', requestTitle: 'Fuite voiture essence' });
     assert.equal(requester.headline, 'En attente du Lyanneur');
     assert.equal(requester.action, null);

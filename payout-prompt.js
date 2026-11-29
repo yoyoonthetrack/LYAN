@@ -177,9 +177,9 @@
                 return {
                     kind: readiness,
                     status: 'Devis accepté',
-                    headline: readiness === 'incomplete' ? 'Terminez la configuration' : 'Compte de versement à configurer',
-                    body: dossier + 'Le devis est accepté. Configurez votre compte de versement pour que le demandeur puisse sécuriser le paiement.',
-                    action: { id: 'setup', label: 'Configurer mon compte de versement' },
+                    headline: 'Configurer mes gains',
+                    body: dossier + 'Le devis est accepté. Configurez vos gains pour que le demandeur puisse sécuriser le paiement.',
+                    action: { id: 'setup', label: 'Configurer mes gains' },
                     alert: true,
                     blockPay: true
                 };

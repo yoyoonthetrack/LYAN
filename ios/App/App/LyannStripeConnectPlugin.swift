@@ -8,16 +8,21 @@ public class LyannStripeConnectPlugin: CAPPlugin, CAPBridgedPlugin, AccountOnboa
     public let jsName = "LyannStripeConnect"
     public let pluginMethods: [CAPPluginMethod] = [
         CAPPluginMethod(name: "present", returnType: CAPPluginReturnPromise),
-        CAPPluginMethod(name: "provideClientSecret", returnType: CAPPluginReturnPromise)
+        CAPPluginMethod(name: "provideClientSecret", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "finish", returnType: CAPPluginReturnPromise)
     ]
+
+    private struct SecretRequest {
+        let id: UUID
+        let continuation: CheckedContinuation<String?, Never>
+    }
 
     private var manager: EmbeddedComponentManager?
     private var managerKey = ""
     private var controller: AccountOnboardingController?
     private var presentCall: CAPPluginCall?
     private var pendingSecret: String?
-    private var secretContinuation: CheckedContinuation<String?, Never>?
-    private var secretToken = UUID()
+    private var secretRequests: [SecretRequest] = []
     private var settled = false
 
     @objc func present(_ call: CAPPluginCall) {
@@ -35,15 +40,17 @@ public class LyannStripeConnectPlugin: CAPPlugin, CAPBridgedPlugin, AccountOnboa
     @objc func provideClientSecret(_ call: CAPPluginCall) {
         let secret = call.getString("clientSecret") ?? ""
         DispatchQueue.main.async {
-            let value = secret.isEmpty ? nil : secret
-            if let waiter = self.secretContinuation {
-                self.secretContinuation = nil
-                self.secretToken = UUID()
-                waiter.resume(returning: value)
-            } else {
-                self.pendingSecret = value
-            }
+            self.deliverSecret(secret.isEmpty ? nil : secret)
             call.resolve()
+        }
+    }
+
+    @objc func finish(_ call: CAPPluginCall) {
+        DispatchQueue.main.async {
+            self.dismissPresented {
+                self.settle(closed: true, message: nil)
+                call.resolve()
+            }
         }
     }
 
@@ -68,6 +75,7 @@ public class LyannStripeConnectPlugin: CAPPlugin, CAPBridgedPlugin, AccountOnboa
         settled = false
         presentCall = call
         pendingSecret = secret
+        secretRequests = []
         STPAPIClient.shared.publishableKey = key
         if manager == nil || managerKey != key {
             managerKey = key
@@ -91,30 +99,54 @@ public class LyannStripeConnectPlugin: CAPPlugin, CAPBridgedPlugin, AccountOnboa
             return
         }
         next.delegate = self
-        next.title = "Compte de versement"
+        next.title = "Configurer mes gains"
         controller = next
         next.present(from: host)
     }
 
     private func nextSecret() async -> String? {
-        await withCheckedContinuation { continuation in
+        let id = UUID()
+        return await withCheckedContinuation { continuation in
             DispatchQueue.main.async {
-                if let pending = self.pendingSecret {
+                if let pending = self.pendingSecret, self.secretRequests.isEmpty {
                     self.pendingSecret = nil
                     continuation.resume(returning: pending)
                     return
                 }
-                self.secretContinuation = continuation
-                let token = UUID()
-                self.secretToken = token
+                self.secretRequests.append(SecretRequest(id: id, continuation: continuation))
                 self.notifyListeners("secretRequested", data: [:])
                 DispatchQueue.main.asyncAfter(deadline: .now() + 20) {
-                    guard self.secretToken == token, let waiter = self.secretContinuation else { return }
-                    self.secretContinuation = nil
-                    waiter.resume(returning: nil)
+                    self.expireSecret(id)
                 }
             }
         }
+    }
+
+    private func deliverSecret(_ secret: String?) {
+        guard !secretRequests.isEmpty else {
+            if secret != nil { pendingSecret = secret }
+            return
+        }
+        secretRequests.removeFirst().continuation.resume(returning: secret)
+        guard secret == nil, secretRequests.isEmpty else { return }
+        settle(closed: false, message: "CONNECT_NATIVE_TIMEOUT")
+        dismissPresented(completion: nil)
+    }
+
+    private func expireSecret(_ id: UUID) {
+        guard let index = secretRequests.firstIndex(where: { $0.id == id }) else { return }
+        secretRequests.remove(at: index).continuation.resume(returning: nil)
+        guard secretRequests.isEmpty else { return }
+        settle(closed: false, message: "CONNECT_NATIVE_TIMEOUT")
+        dismissPresented(completion: nil)
+    }
+
+    private func dismissPresented(completion: (() -> Void)?) {
+        guard let host = bridge?.viewController, host.presentedViewController != nil else {
+            completion?()
+            return
+        }
+        host.dismiss(animated: true, completion: completion)
     }
 
     private func settle(closed: Bool, message: String?) {

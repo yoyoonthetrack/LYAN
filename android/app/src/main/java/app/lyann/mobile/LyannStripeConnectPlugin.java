@@ -1,6 +1,8 @@
 package app.lyann.mobile;
 
 import android.graphics.Color;
+import android.os.Handler;
+import android.os.Looper;
 import androidx.fragment.app.FragmentActivity;
 import com.getcapacitor.JSObject;
 import com.getcapacitor.Plugin;
@@ -22,13 +24,25 @@ import com.stripe.android.connect.appearance.Form;
 public class LyannStripeConnectPlugin extends Plugin {
     private static final int PRIMARY = Color.parseColor("#4A7C59");
     private static final int LEAF = Color.parseColor("#2D5A39");
+    private static final class SecretWait {
+        final int id;
+        final FetchClientSecretTask.ResultCallback callback;
+
+        SecretWait(int id, FetchClientSecretTask.ResultCallback callback) {
+            this.id = id;
+            this.callback = callback;
+        }
+    }
+
     private final Object secretLock = new Object();
+    private final Handler mainHandler = new Handler(Looper.getMainLooper());
+    private final java.util.ArrayList<SecretWait> waits = new java.util.ArrayList<>();
     private EmbeddedComponentManager manager;
     private String managerKey = "";
     private AccountOnboardingController controller;
     private PluginCall presentCall;
     private String pendingSecret;
-    private FetchClientSecretTask.ResultCallback waiting;
+    private int nextWaitId;
     private boolean settled;
 
     @PluginMethod
@@ -54,6 +68,21 @@ public class LyannStripeConnectPlugin extends Plugin {
         call.resolve();
     }
 
+    @PluginMethod
+    public void finish(PluginCall call) {
+        FragmentActivity activity = activity();
+        if (activity == null) {
+            settle(true, null);
+            call.resolve();
+            return;
+        }
+        activity.runOnUiThread(() -> {
+            if (controller != null) controller.dismiss();
+            else settle(true, null);
+            call.resolve();
+        });
+    }
+
     private void presentOnMain(PluginCall call, FragmentActivity activity, String key, String secret) {
         if (presentCall != null) {
             call.reject("Le formulaire est déjà ouvert.", "CONNECT_ALREADY_OPEN");
@@ -61,10 +90,13 @@ public class LyannStripeConnectPlugin extends Plugin {
         }
         settled = false;
         presentCall = call;
+        java.util.ArrayList<SecretWait> abandoned;
         synchronized (secretLock) {
             pendingSecret = secret;
-            waiting = null;
+            abandoned = new java.util.ArrayList<>(waits);
+            waits.clear();
         }
+        for (SecretWait wait : abandoned) wait.callback.onResult(null);
         if (manager == null || !key.equals(managerKey)) {
             managerKey = key;
             manager = new EmbeddedComponentManager(key, new FetchClientSecretTask() {
@@ -74,7 +106,7 @@ public class LyannStripeConnectPlugin extends Plugin {
                 }
             }, lyannAppearance());
         }
-        AccountOnboardingController next = manager.createAccountOnboardingController(activity, "Compte de versement");
+        AccountOnboardingController next = manager.createAccountOnboardingController(activity, "Configurer mes gains");
         next.setListener(new AccountOnboardingListener() {
             @Override
             public void onLoaderStart() {}
@@ -96,38 +128,53 @@ public class LyannStripeConnectPlugin extends Plugin {
     }
 
     private void supply(FetchClientSecretTask.ResultCallback callback) {
-        String ready;
+        int id;
         synchronized (secretLock) {
-            ready = pendingSecret;
-            pendingSecret = null;
-            if (ready == null) waiting = callback;
-        }
-        if (ready != null) {
-            callback.onResult(ready);
-            return;
+            if (pendingSecret != null && waits.isEmpty()) {
+                String ready = pendingSecret;
+                pendingSecret = null;
+                callback.onResult(ready);
+                return;
+            }
+            id = ++nextWaitId;
+            waits.add(new SecretWait(id, callback));
         }
         notifyListeners("secretRequested", new JSObject());
-        FragmentActivity activity = activity();
-        if (activity != null) {
-            activity.getWindow().getDecorView().postDelayed(() -> {
-                FetchClientSecretTask.ResultCallback late;
-                synchronized (secretLock) {
-                    late = waiting == callback ? waiting : null;
-                    if (late != null) waiting = null;
+        mainHandler.postDelayed(() -> expireSecret(id), 20000);
+    }
+
+    private void expireSecret(int id) {
+        FetchClientSecretTask.ResultCallback callback = null;
+        boolean empty = false;
+        synchronized (secretLock) {
+            for (int index = 0; index < waits.size(); index++) {
+                if (waits.get(index).id == id) {
+                    callback = waits.remove(index).callback;
+                    empty = waits.isEmpty();
+                    break;
                 }
-                if (late != null) late.onResult(null);
-            }, 20000);
+            }
         }
+        if (callback == null) return;
+        callback.onResult(null);
+        if (!empty) return;
+        settle(false, "CONNECT_NATIVE_TIMEOUT");
+        if (controller != null) controller.dismiss();
     }
 
     private void deliver(String secret) {
         FetchClientSecretTask.ResultCallback callback;
         synchronized (secretLock) {
-            callback = waiting;
-            waiting = null;
-            if (callback == null) pendingSecret = secret;
+            if (waits.isEmpty()) {
+                if (secret != null) pendingSecret = secret;
+                return;
+            }
+            callback = waits.remove(0).callback;
         }
         if (callback != null) callback.onResult(secret);
+        if (secret != null || callback == null) return;
+        settle(false, "CONNECT_NATIVE_TIMEOUT");
+        if (controller != null) controller.dismiss();
     }
 
     private void settle(boolean closed, String message) {

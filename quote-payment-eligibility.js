@@ -461,7 +461,7 @@
                 if (guidance && guidance.action) {
                     actions.push({ id: guidance.action.id, label: guidance.action.label });
                 } else if (readiness === 'none' || readiness === 'incomplete') {
-                    actions.push({ id: 'setup', label: 'Configurer mon compte de versement' });
+                    actions.push({ id: 'setup', label: 'Configurer mes gains' });
                 }
             } else if (payoutWait) {
                 status = (guidance && guidance.status) || 'En attente du Lyanneur';

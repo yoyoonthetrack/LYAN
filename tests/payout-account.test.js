@@ -2,7 +2,7 @@
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { payoutAccountState, payoutReturnUrls, payoutLinkPath, shouldUseEmbeddedOnboarding, nativeConnectRoute, presentNativeConnect, onboardingCollectionOptions, embeddedComponentForIntent, resolveConnectInitializer, connectAppearance, connectClickPlan, readConnectParam, clearConnectParam, renderPayoutAccount } = require('../payout-account.js');
+const { payoutAccountState, payoutReturnUrls, payoutLinkPath, shouldUseEmbeddedOnboarding, nativeConnectRoute, connectReturnPlan, payoutReturnNotice, presentNativeConnect, onboardingCollectionOptions, embeddedComponentForIntent, resolveConnectInitializer, connectAppearance, connectClickPlan, readConnectParam, clearConnectParam, renderPayoutAccount } = require('../payout-account.js');
 
 const ready = {
     success: true,
@@ -18,7 +18,7 @@ test('no payout account offers setup', () => {
     assert.equal(payoutAccountState({ success: true, account_created: false, payouts_enabled: false }), 'none');
     const view = renderPayoutAccount('none');
     assert.equal(view.subtitle, 'À configurer');
-    assert.equal(view.actionLabel, 'Configurer mon compte de versement');
+    assert.equal(view.actionLabel, 'Configurer mes gains');
     assert.equal(view.readyVisible, false);
 });
 
@@ -57,15 +57,15 @@ test('active matches the server payable rule and ignores payouts_enabled', () =>
     assert.equal(payoutAccountState({ ...ready, transfers_active: false }), 'pending');
     assert.equal(payoutAccountState({ ...ready, onboarding_completed: false }), 'incomplete');
     const active = renderPayoutAccount('active');
-    assert.equal(active.title, 'Compte de versement actif');
-    assert.equal(active.subtitle, 'Vos informations de versement sont configurées.');
+    assert.equal(active.title, 'Recevoir mes gains');
+    assert.equal(active.subtitle, 'Vos gains peuvent être versés.');
     assert.equal(active.actionLabel, 'Modifier');
     assert.equal(active.actionVisible, true);
     assert.equal(active.readyVisible, true);
     assert.equal(active.intent, 'update');
     assert.equal(payoutLinkPath('update'), '/v1/payments/connect/express-dashboard-link');
-    assert.equal(renderPayoutAccount('none').title, 'Compte de versement');
-    assert.equal(renderPayoutAccount('none').actionLabel, 'Configurer mon compte de versement');
+    assert.equal(renderPayoutAccount('none').title, 'Recevoir mes gains');
+    assert.equal(renderPayoutAccount('none').actionLabel, 'Configurer mes gains');
     assert.equal(renderPayoutAccount('incomplete').actionLabel, 'Continuer');
     assert.equal(payoutLinkPath('onboarding'), '/v1/payments/connect/onboarding-link');
     assert.equal(shouldUseEmbeddedOnboarding(false), true);
@@ -155,7 +155,7 @@ test('native onboarding presents once, closes, then refreshes the payout status'
         }
     };
     const opened = await presentNativeConnect('onboarding');
-    assert.equal(opened, true);
+    assert.equal(opened, 'closed');
     assert.equal(presented.publishableKey, 'pk_test_native');
     assert.equal(presented.clientSecret, 'cs_test_once');
     assert.equal(calls.filter((path) => path.includes('account-session')).length, 1);
@@ -163,5 +163,87 @@ test('native onboarding presents once, closes, then refreshes the payout status'
     const plugin = window.Capacitor.Plugins.LyannStripeConnect;
     plugin.present = async () => { throw new Error('load'); };
     const failed = await presentNativeConnect('onboarding');
-    assert.equal(failed, false);
+    assert.equal(failed, 'failed');
+});
+
+test('a finished Connect account closes the native screen and the success line is only for an active account', async () => {
+    assert.deepEqual(connectReturnPlan('incomplete', 'incomplete'), { close: false, notice: '' });
+    assert.deepEqual(connectReturnPlan('incomplete', 'pending'), { close: true, notice: 'pending' });
+    assert.deepEqual(connectReturnPlan('incomplete', 'active'), { close: true, notice: 'active' });
+    assert.deepEqual(connectReturnPlan('pending', 'pending'), { close: false, notice: '' });
+    assert.equal(payoutReturnNotice('active'), 'Vous pouvez recevoir vos gains !');
+    assert.equal(payoutReturnNotice('pending'), '');
+    assert.equal(payoutReturnNotice('incomplete'), '');
+    const elements = {
+        payoutAccountState: { textContent: '' },
+        payoutAccountTitle: { textContent: '' },
+        payoutAccountAction: { hidden: false, textContent: '', disabled: false, dataset: {}, classList: { toggle() {} } },
+        payoutAccountReady: { hidden: true }
+    };
+    const store = new Map();
+    global.sessionStorage = {
+        getItem(key) { return store.has(key) ? store.get(key) : null; },
+        setItem(key, value) { store.set(key, value); },
+        removeItem(key) { store.delete(key); }
+    };
+    global.document = {
+        getElementById(id) { return elements[id] || null; },
+        createElement() { return { hidden: true, className: '', innerHTML: '', querySelector() { return null; }, insertAdjacentElement() {} }; },
+        addEventListener() {},
+        readyState: 'complete',
+        head: { appendChild() {} }
+    };
+    const originalNow = Date.now;
+    Date.now = () => originalNow() + 60000;
+    let statusReads = 0;
+    let finished = 0;
+    global.window = {
+        LYANN_API_CLIENT: { supabase: { auth: { getSession: async () => ({ data: { session: { access_token: 'token', user: { id: 'user' } } } }) } } },
+        lyannBackendFetch: async (path) => {
+            if (String(path).includes('account-session')) {
+                return { ok: true, status: 200, json: async () => ({ client_secret: 'cs_test_once', publishable_key: 'pk_test_native' }) };
+            }
+            statusReads += 1;
+            const done = statusReads > 1;
+            const body = {
+                success: true,
+                account_created: true,
+                onboarding_completed: done,
+                transfers_active: done,
+                ready: done
+            };
+            return { ok: true, status: 200, json: async () => body };
+        },
+        Capacitor: {
+            Plugins: {
+                LyannStripeConnect: {
+                    addListener: async () => ({ remove() {} }),
+                    present: () => new Promise((resolve) => {
+                        global.window.Capacitor.Plugins.LyannStripeConnect.finish = async () => {
+                            finished += 1;
+                            resolve({ closed: true });
+                        };
+                    }),
+                    provideClientSecret: async () => {}
+                }
+            }
+        }
+    };
+    const originalInterval = global.setInterval;
+    const originalTimeout = global.setTimeout;
+    global.setInterval = (fn) => {
+        fn();
+        return 1;
+    };
+    global.setTimeout = (fn, ms) => (ms >= 4000 ? 0 : originalTimeout(fn, ms));
+    try {
+        const outcome = await presentNativeConnect('onboarding');
+        assert.equal(outcome, 'closed');
+        assert.equal(finished, 1);
+        assert.equal(elements.payoutAccountState.textContent, 'Vous pouvez recevoir vos gains !');
+    } finally {
+        Date.now = originalNow;
+        global.setInterval = originalInterval;
+        global.setTimeout = originalTimeout;
+    }
 });

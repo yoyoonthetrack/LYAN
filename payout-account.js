@@ -70,18 +70,18 @@
     }
 
     const COPY = {
-        loading: { title: 'Compte de versement', subtitle: 'Vérification…', action: '', ready: false, intent: 'onboarding' },
-        none: { title: 'Compte de versement', subtitle: 'À configurer', action: 'Configurer mon compte de versement', ready: false, intent: 'onboarding' },
-        incomplete: { title: 'Compte de versement', subtitle: 'Configuration à terminer', action: 'Continuer', ready: false, intent: 'onboarding' },
-        pending: { title: 'Compte de versement', subtitle: 'Vérification en cours', action: '', ready: false, intent: '' },
+        loading: { title: 'Recevoir mes gains', subtitle: 'Vérification…', action: '', ready: false, intent: 'onboarding' },
+        none: { title: 'Recevoir mes gains', subtitle: 'À configurer', action: 'Configurer mes gains', ready: false, intent: 'onboarding' },
+        incomplete: { title: 'Recevoir mes gains', subtitle: 'Configuration à terminer', action: 'Continuer', ready: false, intent: 'onboarding' },
+        pending: { title: 'Recevoir mes gains', subtitle: 'Vérification en cours', action: '', ready: false, intent: '' },
         active: {
-            title: 'Compte de versement actif',
-            subtitle: 'Vos informations de versement sont configurées.',
+            title: 'Recevoir mes gains',
+            subtitle: 'Vos gains peuvent être versés.',
             action: 'Modifier',
             ready: true,
             intent: 'update'
         },
-        error: { title: 'Compte de versement', subtitle: 'Impossible de vérifier votre compte de versement. Vérifiez votre connexion, puis réessayez.', action: 'Réessayer', ready: false, intent: 'onboarding' }
+        error: { title: 'Recevoir mes gains', subtitle: 'Impossible de vérifier pour le moment. Vérifiez votre connexion, puis réessayez.', action: 'Réessayer', ready: false, intent: 'onboarding' }
     };
 
     function payoutLinkPath(intent) {
@@ -104,6 +104,47 @@
         if (native !== true) return 'web';
         if (intent === 'update' || !pluginAvailable) return 'browser';
         return 'native';
+    }
+
+    const CONNECT_STATUS_POLL_MS = 2000;
+    const CONNECT_STATUS_TIMEOUT_MS = 12000;
+    const ACTIVE_NOTICE_MS = 4000;
+    const ACTIVE_NOTICE = 'Vous pouvez recevoir vos gains !';
+
+    function connectReturnPlan(previousState, nextState) {
+        if (nextState === 'active' && previousState !== 'active') return { close: true, notice: 'active' };
+        if (nextState === 'pending' && previousState !== 'pending' && previousState !== 'active') {
+            return { close: true, notice: 'pending' };
+        }
+        return { close: false, notice: '' };
+    }
+
+    function payoutReturnNotice(state) {
+        return state === 'active' ? ACTIVE_NOTICE : '';
+    }
+
+    function withTimeout(promise, ms) {
+        return new Promise((resolve, reject) => {
+            let settled = false;
+            const timer = setTimeout(() => {
+                if (settled) return;
+                settled = true;
+                const error = new Error('timeout');
+                error.code = 'CONNECT_STATUS_TIMEOUT';
+                reject(error);
+            }, ms);
+            Promise.resolve(promise).then((value) => {
+                if (settled) return;
+                settled = true;
+                clearTimeout(timer);
+                resolve(value);
+            }, (error) => {
+                if (settled) return;
+                settled = true;
+                clearTimeout(timer);
+                reject(error);
+            });
+        });
     }
 
     function onboardingCollectionOptions() {
@@ -290,8 +331,10 @@
         try { sessionStorage.removeItem(RETURN_KEY); } catch (_) {}
     }
 
-    async function openStripe(url) {
-        try { sessionStorage.setItem('lyann_payout_setup', '1'); } catch (_) {}
+    async function openStripe(url, options) {
+        if (!options || options.remember !== false) {
+            try { sessionStorage.setItem('lyann_payout_setup', '1'); } catch (_) {}
+        }
         const app = window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.App;
         if (isNative() && app && typeof app.openUrl === 'function') {
             try {
@@ -325,16 +368,13 @@
     async function beginEmbeddedOrHosted() {
         const route = nativeConnectRoute(isNative(), Boolean(nativeConnectPlugin()), 'onboarding');
         if (route === 'native') {
-            const opened = await presentNativeConnect('onboarding');
-            if (opened) return;
+            const outcome = await presentNativeConnect('onboarding');
+            if (outcome !== 'unavailable') return;
             return startOnboarding();
         }
         if (route === 'browser') return startOnboarding();
-        if (typeof window.openAccountModalSubView === 'function') {
-            try { await window.openAccountModalSubView('finances'); } catch (_) {}
-        }
-        if (typeof document === 'undefined' || !document.getElementById('payoutAccountRow')) return startOnboarding();
-        return startEmbedded();
+        if (typeof document !== 'undefined' && document.getElementById('payoutAccountRow')) return startEmbedded();
+        return startOnboarding();
     }
 
     async function beginPayoutSetup(hint) {
@@ -343,7 +383,7 @@
             await beginEmbeddedOrHosted();
         } catch (error) {
             if (error && error.code === 401 && typeof window.requireAuthSession === 'function') {
-                window.requireAuthSession('Compte de versement');
+                window.requireAuthSession('Configurer mes gains');
             }
             throw error;
         }
@@ -359,7 +399,6 @@
         panel.className = 'payout-onboarding-panel';
         panel.hidden = true;
         panel.innerHTML = [
-            '<p class="payout-onboarding-lead">Stripe demande les informations encore nécessaires. LYANN n’enregistre ni votre pièce d’identité ni vos coordonnées bancaires.</p>',
             '<p id="payoutOnboardingStatus" class="payout-onboarding-status" role="status"></p>',
             '<div id="payoutOnboardingSkeleton" class="payout-onboarding-skeleton" hidden aria-hidden="true"><span></span><span></span><span></span></div>',
             '<div id="payoutOnboardingMount"></div>',
@@ -496,9 +535,13 @@
 
     let connectInstance = null;
     let connectIntent = 'onboarding';
+    let embeddedGeneration = 0;
+    let nativeFlowOpen = false;
+    let nativeStatusCheck = null;
     let pendingSecret = '';
     let statusCache = null;
     let lastOpenTiming = null;
+    let noticeToken = 0;
     const STATUS_FRESH_MS = 15000;
 
     function readConnectOpenTiming() {
@@ -525,12 +568,19 @@
             return;
         }
         panel.hidden = false;
+        const embeddedAttempt = ++embeddedGeneration;
         const status = document.getElementById('payoutOnboardingStatus');
         const fallback = document.getElementById('payoutOnboardingFallback');
         const mount = document.getElementById('payoutOnboardingMount');
         if (status) status.textContent = '';
         if (fallback) fallback.hidden = true;
         setOnboardingSkeleton(true);
+        setTimeout(() => {
+            if (embeddedAttempt !== embeddedGeneration) return;
+            const skeleton = document.getElementById('payoutOnboardingSkeleton');
+            if (!skeleton || skeleton.hidden) return;
+            showOnboardingFallback('Le formulaire intégré met trop de temps à s’ouvrir. Vous pouvez continuer sur la page Stripe.');
+        }, CONNECT_STATUS_TIMEOUT_MS);
         if (mount) {
             mount.hidden = true;
             mount.replaceChildren();
@@ -572,7 +622,7 @@
                             pendingSecret = '';
                             return current;
                         }
-                        const next = await fetchAccountSession(connectIntent);
+                        const next = await withTimeout(fetchAccountSession(connectIntent), CONNECT_STATUS_TIMEOUT_MS);
                         return next.secret;
                     },
                     appearance: connectAppearance(),
@@ -583,11 +633,22 @@
             if (form && typeof form.setCollectionOptions === 'function') {
                 form.setCollectionOptions(onboardingCollectionOptions());
             }
+            const openedState = payoutAccountState(statusBody);
+            let embeddedClosed = false;
+            let stopWatch = function () {};
+            const finishEmbedded = () => {
+                if (embeddedClosed) return;
+                embeddedClosed = true;
+                stopWatch();
+                closeOnboardingPanel();
+                refreshAfterReturn();
+            };
+            if (mode === 'onboarding') {
+                try { sessionStorage.setItem('lyann_payout_setup', '1'); } catch (_) {}
+                stopWatch = watchConnectStatus(openedState, finishEmbedded);
+            }
             if (form && typeof form.setOnExit === 'function') {
-                form.setOnExit(() => {
-                    closeOnboardingPanel();
-                    refresh();
-                });
+                form.setOnExit(finishEmbedded);
             }
             if (form && typeof form.addEventListener === 'function') {
                 form.addEventListener('loaderror', () => {
@@ -625,15 +686,17 @@
 
     async function presentNativeConnect(intent) {
         const plugin = nativeConnectPlugin();
-        if (nativeConnectRoute(true, Boolean(plugin), intent) !== 'native' || !plugin) return false;
+        if (nativeConnectRoute(true, Boolean(plugin), intent) !== 'native' || !plugin) return 'unavailable';
         ensureOnboardingPanel();
         setOnboardingSkeleton(true);
         let listener = null;
+        let stopWatch = function () {};
+        nativeFlowOpen = true;
         try {
             if (typeof plugin.addListener === 'function') {
                 listener = await plugin.addListener('secretRequested', async () => {
                     try {
-                        const next = await fetchAccountSession('onboarding');
+                        const next = await withTimeout(fetchAccountSession('onboarding'), CONNECT_STATUS_TIMEOUT_MS);
                         await plugin.provideClientSecret({ clientSecret: next.secret });
                     } catch (_) {
                         try { await plugin.provideClientSecret({ clientSecret: '' }); } catch (__) {}
@@ -645,22 +708,47 @@
                 statusBody = await connectRequest('/v1/payments/connect/status');
                 rememberStatus(statusBody);
             }
+            const openedState = payoutAccountState(statusBody);
             if (!statusBody.account_created) {
                 await connectRequest('/v1/payments/connect/account', { method: 'POST', body: '{}' });
                 statusCache = null;
             }
             const session = await fetchAccountSession('onboarding');
             try { sessionStorage.setItem('lyann_payout_setup', '1'); } catch (_) {}
-            await plugin.present({
+            let closed = false;
+            const presentPromise = plugin.present({
                 publishableKey: session.publishable,
                 clientSecret: session.secret
             });
-            await refresh();
-            return true;
+            const closeNative = () => {
+                if (closed || typeof plugin.finish !== 'function') return;
+                closed = true;
+                plugin.finish().catch(() => {});
+            };
+            stopWatch = watchConnectStatus(openedState, closeNative);
+            nativeStatusCheck = stopWatch.check || null;
+            try {
+                const result = await presentPromise;
+                if (result && result.closed === false) {
+                    paint(renderPayoutAccount('error'));
+                    return 'failed';
+                }
+            } catch (error) {
+                if (error && error.code === 401) throw error;
+                const state = await refreshAfterReturn();
+                if (state === 'active' || state === 'pending') return 'closed';
+                paint(renderPayoutAccount('error'));
+                return 'failed';
+            }
+            await refreshAfterReturn();
+            return 'closed';
         } catch (error) {
             if (error && error.code === 401) throw error;
-            return false;
+            return 'unavailable';
         } finally {
+            nativeFlowOpen = false;
+            nativeStatusCheck = null;
+            stopWatch();
             setOnboardingSkeleton(false);
             if (listener && typeof listener.remove === 'function') {
                 try { await listener.remove(); } catch (_) {}
@@ -693,7 +781,7 @@
             body: '{}'
         });
         if (!link.url) throw new Error('api');
-        await openStripe(link.url);
+        await openStripe(link.url, { remember: false });
     }
 
     function paint(view) {
@@ -726,7 +814,7 @@
             return state;
         } catch (error) {
             if (error && error.code === 401 && typeof window.requireAuthSession === 'function') {
-                window.requireAuthSession('Compte de versement');
+                window.requireAuthSession('Configurer mes gains');
             }
             paint(renderPayoutAccount('error'));
             return 'error';
@@ -743,8 +831,8 @@
                     const intent = action.dataset.intent === 'update' ? 'update' : 'onboarding';
                     const route = nativeConnectRoute(isNative(), Boolean(nativeConnectPlugin()), intent);
                     if (route === 'native') {
-                        const opened = await presentNativeConnect(intent);
-                        if (!opened) await startOnboarding();
+                        const outcome = await presentNativeConnect(intent);
+                        if (outcome === 'unavailable') await startOnboarding();
                     } else if (route === 'web') {
                         await startEmbedded(intent);
                     } else if (intent === 'update') {
@@ -754,7 +842,7 @@
                     }
                 } catch (error) {
                     if (error && error.code === 401 && typeof window.requireAuthSession === 'function') {
-                        window.requireAuthSession('Compte de versement');
+                        window.requireAuthSession('Configurer mes gains');
                     }
                     paint(renderPayoutAccount('error'));
                 } finally {
@@ -788,7 +876,7 @@
         if (connect !== 'return' && connect !== 'refresh') {
             return Promise.resolve({ ok: false, code: 'IGNORED' });
         }
-        return refresh().then((state) => ({ ok: true, code: 'CONNECT_REFRESHED', state: state || 'error' }));
+        return refreshAfterReturn().then((state) => ({ ok: true, code: 'CONNECT_REFRESHED', state: state || 'error' }));
     }
 
     function consumeReturn() {
@@ -804,7 +892,7 @@
         };
         Promise.resolve(open()).then(async () => {
             const hint = readPayoutReturn();
-            const state = await refresh();
+            const state = await refreshAfterReturn();
             try {
                 window.dispatchEvent(new CustomEvent('lyann:payout-readiness', { detail: { state: state || 'error', hint: hint || null } }));
                 window.dispatchEvent(new CustomEvent('lyann:payout-return', { detail: { state: state || 'error', hint: hint || null } }));
@@ -816,7 +904,59 @@
         });
     }
 
+    function watchConnectStatus(previousState, onClose) {
+        let stopped = false;
+        const check = () => {
+            if (stopped) return;
+            connectRequest('/v1/payments/connect/status').then((body) => {
+                if (stopped || !body) return;
+                rememberStatus(body);
+                if (!connectReturnPlan(previousState, payoutAccountState(body)).close) return;
+                stopped = true;
+                clearInterval(timer);
+                onClose();
+            }).catch(() => {});
+        };
+        const timer = setInterval(check, CONNECT_STATUS_POLL_MS);
+        const stop = () => {
+            stopped = true;
+            clearInterval(timer);
+        };
+        stop.check = check;
+        return stop;
+    }
+
+    function showActiveNotice() {
+        const subtitle = document.getElementById('payoutAccountState');
+        if (!subtitle) return;
+        subtitle.textContent = ACTIVE_NOTICE;
+        const token = ++noticeToken;
+        setTimeout(() => {
+            if (noticeToken !== token) return;
+            const current = document.getElementById('payoutAccountState');
+            if (current && current.textContent === ACTIVE_NOTICE) paint(renderPayoutAccount('active'));
+        }, ACTIVE_NOTICE_MS);
+    }
+
+    async function refreshAfterReturn() {
+        let returning = false;
+        try { returning = sessionStorage.getItem('lyann_payout_setup') === '1'; } catch (_) {}
+        let state = 'error';
+        try {
+            state = await withTimeout(refresh(), CONNECT_STATUS_TIMEOUT_MS);
+        } catch (_) {
+            paint(renderPayoutAccount('error'));
+            return 'error';
+        }
+        if (returning && state === 'active') showActiveNotice();
+        return state;
+    }
+
     async function resumeSetup() {
+        if (nativeFlowOpen) {
+            if (typeof nativeStatusCheck === 'function') nativeStatusCheck();
+            return null;
+        }
         let pending = '';
         try { pending = sessionStorage.getItem('lyann_payout_setup') || ''; } catch (_) {}
         if (pending !== '1') return null;
@@ -824,7 +964,7 @@
             try { await window.openAccountModalSubView('finances'); } catch (_) {}
         }
         const hint = readPayoutReturn();
-        const state = await refresh();
+        const state = await refreshAfterReturn();
         try {
             window.dispatchEvent(new CustomEvent('lyann:payout-readiness', { detail: { state: state || 'error', hint: hint || null } }));
             window.dispatchEvent(new CustomEvent('lyann:payout-return', { detail: { state: state || 'error', hint: hint || null } }));
@@ -857,5 +997,5 @@
         else boot();
     }
 
-    return { payoutAccountState, payoutReturnUrls, payoutReturnUrlsFromLocation, payoutLinkPath, shouldUseEmbeddedOnboarding, nativeConnectRoute, presentNativeConnect, onboardingCollectionOptions, embeddedComponentForIntent, resolveConnectInitializer, connectAppearance, connectClickPlan, readConnectOpenTiming, readConnectParam, clearConnectParam, renderPayoutAccount, mount, refresh, fetchReadiness, beginPayoutSetup, resumeSetup, rememberPayoutReturn, readPayoutReturn, clearPayoutReturn, simulateConnect, connectSimulationBody, readConnectSimulation, handleExternalReturn };
+    return { payoutAccountState, payoutReturnUrls, payoutReturnUrlsFromLocation, payoutLinkPath, shouldUseEmbeddedOnboarding, nativeConnectRoute, connectReturnPlan, payoutReturnNotice, presentNativeConnect, onboardingCollectionOptions, embeddedComponentForIntent, resolveConnectInitializer, connectAppearance, connectClickPlan, readConnectOpenTiming, readConnectParam, clearConnectParam, renderPayoutAccount, mount, refresh, fetchReadiness, beginPayoutSetup, resumeSetup, rememberPayoutReturn, readPayoutReturn, clearPayoutReturn, simulateConnect, connectSimulationBody, readConnectSimulation, handleExternalReturn };
 });
