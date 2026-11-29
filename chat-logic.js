@@ -4854,9 +4854,10 @@ function paintChatPairButtons() {
         thread.parentNode.insertBefore(row, insertTarget);
     }
     const scopedQuote = collectThreadQuotes().find((quote) => quote && (quote.status === 'SENT' || quote.status === 'ACCEPTED' || quote.status === 'REJECTED'));
+    const liveDossier = document.getElementById('chatActiveDossier');
     const dossierStillLoading = contact.dealContextReady !== true;
     const bareConfirmed = contact.bareThreadConfirmed === true;
-    row.hidden = !!scopedQuote || dossierStillLoading || !bareConfirmed;
+    row.hidden = !!scopedQuote || !!(liveDossier && liveDossier.dataset.quoteId) || dossierStillLoading || !bareConfirmed;
     const rate = row.querySelector('#chatPairRate');
     if (rate) rate.hidden = true;
 }
@@ -4906,6 +4907,7 @@ function pendingActionCopy(row, userId) {
         label: (action && action.label) || 'Voir le dossier',
         dealAction: action && action.id ? action.id : '',
         milestoneId: action && action.milestoneId ? action.milestoneId : '',
+        amendmentId: action && action.amendmentId ? action.amendmentId : '',
         confirm: !!(action && action.confirm),
         confirmCopy: action && action.confirmCopy ? action.confirmCopy : ''
     };
@@ -4946,13 +4948,55 @@ function runBannerDealAction(button, row, copy) {
         start(() => handleChatAction(payload.action || 'PAY_MISSION', payload));
         return;
     }
+    if (actionId === 'revise' || actionId === 'amend') {
+        if (typeof window.openQuoteRevision === 'function') window.openQuoteRevision(quote.id, actionId === 'amend' ? 'amendment' : undefined);
+        return;
+    }
+    if (actionId === 'withdraw') {
+        start(() => window.withdrawSentQuote(quote.id));
+        return;
+    }
+    if (actionId === 'setup') {
+        const setup = window.LYANN_PAYOUT_ACCOUNT && window.LYANN_PAYOUT_ACCOUNT.beginPayoutSetup;
+        const contact = currentChatContact || window.LYANN_ACTIVE_CHAT_CONTACT || {};
+        const hint = {
+            requestId: (row.dossier && row.dossier.requestId) || quote.request_id || contact.requestId || null,
+            invitationId: (row.dossier && row.dossier.invitationId) || quote.request_invitation_id || contact.invitationId || null,
+            contactId: contact.id || null,
+            conversationId: contact.conversationId || null,
+            contactName: contact.name || ''
+        };
+        Promise.resolve(runDealMutation('setup', quote.id || 'setup', {
+            button,
+            execute: async () => (setup ? setup(hint) : null)
+        })).catch(() => {});
+        return;
+    }
+    if (actionId === 'accept_amendment') {
+        start(() => window.acceptQuoteAmendment(copy.amendmentId));
+        return;
+    }
+    if (actionId === 'retry') {
+        start(() => refreshPayoutReadiness(quote.provider_id || quote.helper_id));
+        return;
+    }
+    if (actionId === 'cancel_mission') {
+        start(() => window.cancelOpenMission(quote));
+        return;
+    }
+    if (actionId === 'report') {
+        start(() => handleChatAction('REPORT_PROBLEM', { milestoneId: copy.milestoneId || (reportableMilestone([quote]) || {}).id }));
+        return;
+    }
     const chatAction = actionId === 'done' ? 'MARK_DONE'
         : actionId === 'start' ? 'START_WORK'
         : actionId === 'refund' ? 'REFUND_MILESTONE'
         : actionId === 'request_cancel' ? 'REQUEST_CANCEL'
         : actionId === 'accept_cancel' ? 'ACCEPT_CANCEL'
         : actionId === 'refuse_cancel' ? 'REFUSE_CANCEL'
-        : 'CONFIRM_DONE';
+        : actionId === 'release' ? 'CONFIRM_DONE'
+        : '';
+    if (!chatAction) return;
     const run = () => handleChatAction(chatAction, {
         id: quote.mission_id,
         milestoneId: copy.milestoneId,
@@ -5167,7 +5211,7 @@ function paintPendingActionBanner() {
                 void beginAnytimeQuote();
                 return;
             }
-            if (copy.dealAction === 'view' || copy.dealAction === 'done' || copy.dealAction === 'release' || copy.dealAction === 'pay' || copy.dealAction === 'accept' || copy.dealAction === 'decline') {
+            if (['view', 'done', 'release', 'pay', 'accept', 'decline', 'start', 'refund', 'request_cancel', 'accept_cancel', 'refuse_cancel', 'revise', 'amend', 'withdraw', 'setup', 'report', 'cancel_mission', 'retry', 'accept_amendment'].includes(copy.dealAction)) {
                 runBannerDealAction(action, row, copy);
                 return;
             }
@@ -6711,6 +6755,26 @@ function buildDossierMoney(quote, liveMilestones, policy) {
     return section;
 }
 
+function ensureChatDossierDock() {
+    const thread = document.getElementById('chatMessagesContainer');
+    if (!thread || !thread.parentNode) return null;
+    let dock = document.getElementById('chatDossierDock');
+    if (!dock) {
+        dock = document.createElement('div');
+        dock.id = 'chatDossierDock';
+        dock.hidden = true;
+        thread.parentNode.insertBefore(dock, thread);
+    }
+    return dock;
+}
+
+function parkActiveDossier(card) {
+    const dock = ensureChatDossierDock();
+    if (!dock || !card) return;
+    if (card.parentNode !== dock) dock.appendChild(card);
+    dock.hidden = false;
+}
+
 function paintActiveDossierCard() {
     const thread = document.getElementById('chatMessagesContainer');
     if (!thread) return;
@@ -6721,9 +6785,19 @@ function paintActiveDossierCard() {
     const savedMatches = !!(saved && saved.id && openRequest && (!savedRequest || String(savedRequest) === String(openRequest)));
     if (!quote && savedMatches && (currentChatContact.dealLookupFailed === true || currentChatContact.dealContextReady !== true || !collectThreadQuotes().length)) quote = saved;
     const existing = document.getElementById('chatActiveDossier');
+    const openContactId = currentChatContact && currentChatContact.id ? String(currentChatContact.id) : '';
+    const cardStillApplies = !!(existing
+        && (existing.childElementCount || existing.dataset.quoteId)
+        && (!existing.dataset.contactId || existing.dataset.contactId === openContactId)
+        && (!openRequest || !existing.dataset.requestId || existing.dataset.requestId === String(openRequest)));
     if (!quote) {
-        if (existing && (existing.childElementCount || existing.dataset.quoteId)) return;
+        if (cardStillApplies) {
+            parkActiveDossier(existing);
+            return;
+        }
         if (existing) existing.remove();
+        const dock = document.getElementById('chatDossierDock');
+        if (dock && !dock.querySelector('#chatActiveDossier')) dock.hidden = true;
         paintChatPairButtons();
         return;
     }
@@ -6738,6 +6812,8 @@ function paintActiveDossierCard() {
     card.id = 'chatActiveDossier';
     card.className = 'chat-timeline-card chat-active-dossier';
     card.dataset.quoteId = String(quote.id || '');
+    card.dataset.contactId = openContactId;
+    card.dataset.requestId = String(quote.request_id || quote.requestId || openRequest || '');
     if (currentChatContact && quote !== saved) currentChatContact.serverDossierQuote = quote;
     card.replaceChildren();
     const title = document.createElement('div');
@@ -6805,10 +6881,18 @@ function paintActiveDossierCard() {
     const cardActions = [];
     if (view && view.primaryAction) cardActions.push(view.primaryAction);
     (view && view.secondaryActions || []).forEach((action) => { if (action && action.label) cardActions.push(action); });
+    (view && view.details || []).forEach((detail) => {
+        const later = detail && detail.action;
+        if (!later || !later.label) return;
+        const already = cardActions.some((action) => action && action.id === later.id && String(action.milestoneId || '') === String(later.milestoneId || ''));
+        if (!already) cardActions.push(later);
+    });
     cardActions.forEach((action) => {
         const button = document.createElement('button');
         button.type = 'button';
         button.className = action.tone === 'secondary' ? 'btn btn-outline chat-todo-action' : 'btn btn-primary chat-todo-action';
+        button.dataset.dealAction = String(action.id || '');
+        if (action.milestoneId) button.dataset.milestoneId = String(action.milestoneId);
         button.textContent = action.label;
         // Paiement d'un jalon : le bouton annonce le TOTAL à payer pour ce jalon (prestation + frais de protection), calculé par la logique
         // financière existante. Si ce total ne peut pas être déterminé, rien n'est inventé : le total est annoncé « confirmé avant validation ».
@@ -6842,6 +6926,23 @@ function paintActiveDossierCard() {
         });
         card.appendChild(button);
     });
+    const viewerIsRequester = (dossier && dossier.roleCode === 'requester')
+        || (typeof getMyId === 'function' && quote.requester_id && String(getMyId()) === String(quote.requester_id));
+    if (viewerIsRequester) {
+        const problem = reportableMilestone([quote]);
+        if (problem && !card.querySelector('[data-deal-action="report"]')) {
+            const report = document.createElement('button');
+            report.type = 'button';
+            report.className = 'btn btn-outline chat-todo-action';
+            report.dataset.dealAction = 'report';
+            report.textContent = 'Signaler un problème';
+            report.addEventListener('click', (event) => {
+                event.preventDefault();
+                runBannerDealAction(report, { dossier, quote }, { dealAction: 'report', milestoneId: problem.id });
+            });
+            card.appendChild(report);
+        }
+    }
     const history = dossierHistoryLines(quote);
     if (history.length) {
         const details = document.createElement('details');
@@ -6857,10 +6958,7 @@ function paintActiveDossierCard() {
         });
         card.appendChild(details);
     }
-    const preserveScroll = !threadIsNearBottom(thread);
-    const previousScroll = thread.scrollTop;
-    if (card.parentNode !== thread) thread.insertBefore(card, thread.firstChild);
-    if (preserveScroll) thread.scrollTop = previousScroll;
+    parkActiveDossier(card);
     noteThreadTiming('card');
     if (card.querySelector('.chat-timeline-meta') && /à payer/i.test(card.textContent || '')) noteThreadTiming('amount');
     paintChatPairButtons();
@@ -6977,7 +7075,7 @@ async function renderMessages(passedMessages = null, options = {}) {
     delete container.dataset.dealRecapFp;
 
     if (!Array.isArray(msgs) || (msgs.length === 0 && realQuotes.length === 0)) {
-        if (keptDossier) container.insertBefore(keptDossier, container.firstChild);
+        if (keptDossier) parkActiveDossier(keptDossier);
         paintChatPairButtons();
         renderEmptyConversationState(container);
         armThreadHistory(0);
@@ -7275,13 +7373,11 @@ async function renderMessages(passedMessages = null, options = {}) {
     paintInlineReview();
     armThreadHistory(Array.isArray(msgs) ? msgs.length : 0);
     container.dataset.renderedContact = String(currentChatContact.id);
-    if (keptDossier && !container.querySelector('#chatActiveDossier')) container.insertBefore(keptDossier, container.firstChild);
+    if (keptDossier) parkActiveDossier(keptDossier);
     if (keptScroll != null) container.scrollTop = keptScroll;
     else scrollThreadToBottom(container, false);
     } finally {
-        if (keptDossier && container && !container.querySelector('#chatActiveDossier')) {
-            container.insertBefore(keptDossier, container.firstChild);
-        }
+        if (keptDossier) parkActiveDossier(keptDossier);
     }
 }
 

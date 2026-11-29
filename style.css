@@ -22663,6 +22663,20 @@ select,
     background: #fff;
     border-bottom: 1px solid #e3e9e5;
     z-index: 6;
+    max-height: min(42vh, 46%);
+    overflow-y: auto;
+}
+@media (max-width: 768px) {
+    #chatDossierDock {
+        max-height: min(34vh, 220px);
+    }
+}
+body.keyboard-open.chat-conversation-open #chatDossierDock {
+    max-height: 11rem;
+}
+body.keyboard-open.chat-conversation-open #chatDossierDock .chat-timeline-body,
+body.keyboard-open.chat-conversation-open #chatDossierDock .chat-dossier-history {
+    display: none;
 }
 #chatDossierDock:empty,
 #chatDossierDock[hidden] {
