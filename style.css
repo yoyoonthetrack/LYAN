@@ -3685,6 +3685,9 @@ body.legal-page {
 .lyann-fee-documents { margin-top: 16px; }
 .lyann-fee-documents article { display: flex; justify-content: space-between; gap: 12px; align-items: center; padding: 12px 0; border-top: 1px solid #E2E8F0; }
 .lyann-fee-documents button { min-height: 40px; flex: none; }
+.lyann-dac7-panel { margin-top: 18px; display: flex; flex-direction: column; gap: 8px; }
+.lyann-dac7-panel label { display: flex; flex-direction: column; gap: 4px; font-size: 0.92rem; }
+.lyann-dac7-panel input { min-height: 44px; }
 
 .lyann-cgu-accept input,
 .lyann-adult-signup input {

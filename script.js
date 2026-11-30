@@ -7615,6 +7615,7 @@ safeDomReady(() => {
         const lines = policy.ledgerLines(userId, data || []);
         hosts.forEach((host) => paintUnifiedFinance(host, lines, host.dataset.filter || 'all'));
         paintFeeDocuments(userId, client);
+        paintDac7Panel(client);
     };
 
     function financeLineDetail(line) {
@@ -7714,6 +7715,89 @@ safeDomReady(() => {
         });
     }
 
+    async function paintDac7Panel(client) {
+        const hosts = document.querySelectorAll('[data-dac7-panel]');
+        if (!hosts.length || !client) return;
+        hosts.forEach((host) => { host.textContent = 'Préparation du relevé…'; });
+        if (!window.LYANN_DAC7_STATEMENT_PDF) {
+            await new Promise((resolve) => {
+                const script = document.createElement('script');
+                script.src = 'dac7-statement-pdf.js';
+                script.onload = () => resolve();
+                script.onerror = () => resolve();
+                document.head.appendChild(script);
+            });
+        }
+        const profile = await client.rpc('lyann_read_my_dac7_profile');
+        if (profile.error) {
+            hosts.forEach((host) => { host.textContent = 'Le relevé fiscal n’a pas pu être préparé.'; });
+            return;
+        }
+        const info = profile.data || {};
+        const missing = Array.isArray(info.missing) ? info.missing : [];
+        const year = new Date().getFullYear();
+        const field = (key, label, type) => missing.includes(key)
+            ? '<label>' + label + '<input name="' + key + '" type="' + type + '" autocomplete="off"></label>'
+            : '';
+        hosts.forEach((host) => {
+            const known = [
+                info.known_name ? 'Nom déjà connu : ' + info.known_name + '.' : '',
+                info.known_siret ? 'SIRET déjà enregistré, rien à ressaisir.' : '',
+                info.connect_present ? 'Le compte de versement reste chez Stripe.' : '',
+                info.tax_id_present && info.tax_id_last2 ? 'Numéro fiscal enregistré, se terminant par ' + info.tax_id_last2 + '.' : ''
+            ].filter(Boolean).map((line) => '<p>' + window.escapeHtmlAttr(line) + '</p>').join('');
+            host.innerHTML = '<h4 class="account-section-heading">RELEVÉ FISCAL</h4>'
+                + '<p style="margin:0;color:#3F5C49;font-size:0.88rem;">Ces informations restent privées. Aucune déclaration n’est envoyée à l’administration.</p>'
+                + known
+                + '<form>'
+                + field('birth_date', 'Date de naissance', 'date')
+                + field('tax_id', 'Numéro fiscal', 'text')
+                + (missing.includes('tax_id') ? field('birth_city', 'Ville de naissance, si tu n’as pas de numéro fiscal', 'text') : '')
+                + field('street', 'Adresse', 'text')
+                + field('postal_code', 'Code postal', 'text')
+                + (missing.includes('legal_identity') ? '<p>Renseigne d’abord tes informations légales dans Mon activité professionnelle.</p>' : '')
+                + (missing.length && !missing.includes('legal_identity') || missing.some((item) => item !== 'legal_identity') ? '<button type="submit" class="btn btn-primary">Enregistrer</button>' : '')
+                + '</form>'
+                + '<button type="button" class="btn btn-outline" data-dac7-pdf>Télécharger mon relevé ' + year + '</button>';
+            const form = host.querySelector('form');
+            if (form) {
+                form.addEventListener('submit', async (event) => {
+                    event.preventDefault();
+                    const button = form.querySelector('button');
+                    if (button) button.disabled = true;
+                    const value = (name) => { const input = form.elements[name]; return input ? input.value.trim() : null; };
+                    const saved = await client.rpc('lyann_save_my_dac7_profile', {
+                        p_birth_date: value('birth_date') || null,
+                        p_birth_city: value('birth_city') || null,
+                        p_street: value('street') || null,
+                        p_postal_code: value('postal_code') || null,
+                        p_tax_id: value('tax_id') || null
+                    });
+                    if (button) button.disabled = false;
+                    if (saved.error) {
+                        if (window.lyannAlert) window.lyannAlert('Les informations n’ont pas pu être enregistrées.');
+                        return;
+                    }
+                    paintDac7Panel(client);
+                });
+            }
+            const download = host.querySelector('[data-dac7-pdf]');
+            if (download) {
+                download.addEventListener('click', async () => {
+                    download.disabled = true;
+                    const statement = await client.rpc('lyann_my_activity_statement', { p_year: year });
+                    download.disabled = false;
+                    if (statement.error || !window.LYANN_DAC7_STATEMENT_PDF) {
+                        if (window.lyannAlert) window.lyannAlert('Le relevé n’a pas pu être préparé.');
+                        return;
+                    }
+                    window.LYANN_DAC7_STATEMENT_PDF.downloadStatement(statement.data);
+                });
+            }
+        });
+    }
+
+
     document.addEventListener('DOMContentLoaded', () => {
         if (document.querySelector('[data-unified-finance]')) window.mountUnifiedFinance();
     });
@@ -7799,6 +7883,7 @@ safeDomReady(() => {
                         </div>
                         <div class="lyann-unified-finance" data-unified-finance style="margin-top:12px;"></div>
                         <div class="lyann-fee-documents" data-fee-documents></div>
+                        <div class="lyann-dac7-panel" data-dac7-panel></div>
                         <div class="account-group-box" style="margin-top:12px;">
                             <button type="button" class="account-touch-row" style="width:100%;text-align:left;background:transparent;border:0;cursor:pointer;" onclick="window.openAccountModalSubView('activity').then(() => window.switchActivityTab('missions', window.CURRENT_USER_ID || window.LYANN_AUTH_STATE?.getSnapshot?.()?.userId));">
                                 <div class="row-icon"><i class="ph ph-briefcase"></i></div>

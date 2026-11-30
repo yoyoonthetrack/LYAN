@@ -1,0 +1,14 @@
+DROP FUNCTION IF EXISTS public.lyann_rehearse_dac7_export(integer, jsonb);
+DROP FUNCTION IF EXISTS public.lyann_dac7_activity_xml(numeric, numeric, numeric, bigint, numeric, numeric, numeric, bigint, numeric, numeric, numeric, bigint, numeric, numeric, numeric, bigint);
+DROP FUNCTION IF EXISTS public.lyann_build_dac7_preview(integer);
+DROP FUNCTION IF EXISTS public.lyann_transmit_dac7(integer);
+DROP FUNCTION IF EXISTS public.lyann_dac7_seller_xml(uuid, integer, bigint, bigint, bigint, bigint, bigint, bigint, bigint, bigint, bigint, bigint, bigint, bigint);
+DROP FUNCTION IF EXISTS public.lyann_my_activity_statement(integer);
+DROP FUNCTION IF EXISTS public.lyann_activity_quarters(uuid, integer, text);
+DROP FUNCTION IF EXISTS public.lyann_quarter_totals(uuid, integer, text, integer);
+DROP FUNCTION IF EXISTS public.lyann_save_my_dac7_profile(date, text, text, text, text);
+DROP FUNCTION IF EXISTS public.lyann_read_my_dac7_profile();
+DROP FUNCTION IF EXISTS public.lyann_xml_escape(text);
+DROP FUNCTION IF EXISTS public.lyann_dac7_euros(numeric);
+DROP FUNCTION IF EXISTS public.lyann_dac7_euros(bigint);
+DROP TABLE IF EXISTS public.lyann_dac7_identities;
