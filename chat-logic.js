@@ -2054,6 +2054,16 @@ window.handleAcceptQuote = async function(quoteId, sourceQuote) {
                 const eurosLabel = (cents) => (Number(cents) / 100).toFixed(2).replace('.', ',') + ' €';
                 const amount = knownVersion && knownVersion.total_amount != null ? knownVersion.total_amount + ' €' : 'le montant affiché';
                 const lines = ['Vous acceptez cette proposition de ' + amount + '.'];
+                const providerId = (knownVersion && knownVersion.provider_id) || (currentChatContact && currentChatContact.id);
+                if (providerId && window.LYANN_API_CLIENT && window.LYANN_API_CLIENT.supabase) {
+                    const { data: providerProfile } = await window.LYANN_API_CLIENT.supabase
+                        .from('public_profiles')
+                        .select('legal_status')
+                        .eq('id', providerId)
+                        .maybeSingle();
+                    const declared = window.lyannDeclaredStatusLabel ? window.lyannDeclaredStatusLabel(providerProfile && providerProfile.legal_status) : '';
+                    lines.push('Statut déclaré du Lyanneur : ' + (declared || 'non déclaré') + '. Ce n’est pas une vérification.');
+                }
                 if (forecast && forecast.lines.length) {
                     lines.push('');
                     lines.push('Prestation : ' + eurosLabel(forecast.serviceCents));
@@ -2799,6 +2809,10 @@ function notifyQuoteUnavailable(err) {
 }
 
 async function createProductionQuoteForContact(contactId, description, amount, milestones) {
+    if (typeof window.lyannEnsureLegalStatus === 'function') {
+        const declared = await window.lyannEnsureLegalStatus(window.LYANN_CURRENT_USER || null);
+        if (!declared) throw new Error('Indique ton statut de particulier ou de professionnel avant de proposer.');
+    }
     if (!window.LYANN_API_CLIENT || typeof window.LYANN_API_CLIENT.createRequestQuote !== 'function') {
         throw new Error('Proposition indisponible : le contrat de devis n’est pas disponible.');
     }

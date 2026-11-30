@@ -39,7 +39,7 @@
 
     // 3.2C-2 : un visiteur lit la liste avec des colonnes publiques explicites (ni biographie, ni champ réservé aux membres). La fiche détaillée,
     // elle, demande un compte (visitor-gate). Les membres gardent la projection complète.
-    const PUBLIC_LIST_COLUMNS = 'id,first_name,last_name,avatar_url,territory,city,is_pro,professional_status,created_at,is_verified,is_pro_verified,average_rating,reviews_count';
+    const PUBLIC_LIST_COLUMNS = 'id,first_name,last_name,avatar_url,territory,city,is_pro,professional_status,created_at,is_verified,is_pro_verified,average_rating,reviews_count,legal_status';
     const isMember = () => Boolean(window.LYANN_AUTH_STATE?.getSnapshot?.().userId);
 
     async function load(options = {}) {

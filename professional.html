@@ -123,6 +123,19 @@
     <main class="business-wrap">
         <h1>Mon espace</h1>
         <p id="businessNotice" role="status" aria-live="polite"></p>
+        <section class="business-panel" id="declaredLegalPanel" hidden>
+            <h2>Informations légales</h2>
+            <p id="declaredLegalLead"></p>
+            <form id="declaredLegalForm" hidden>
+                <label>Nom commercial<input name="business_name" maxlength="160" required></label>
+                <label>Raison sociale<input name="legal_name" maxlength="160" required></label>
+                <label>SIRET<input name="siret" inputmode="numeric" pattern="[0-9]{14}" maxlength="14" required></label>
+                <label>Adresse de l’entreprise<input name="address" maxlength="300" required></label>
+                <label>Représentant<input name="representative" maxlength="160" required></label>
+                <label>Activité<select name="activity"><option value="general">Activité générale</option><option value="construction">Construction / travaux concernés par la décennale</option><option value="regulated">Profession réglementée</option></select></label>
+                <button type="submit">Enregistrer les informations</button>
+            </form>
+        </section>
         <p>Formule : <strong id="businessPlan">Chargement…</strong></p>
         <p id="proEligibility" hidden></p>
         <section class="business-panel" data-store-subscriptions data-store-layout="manage">

@@ -86,7 +86,49 @@
   if(eligibility)eligibility.hidden=!allowed;
  }
  async function loadMe(){const data=await request('/v1/business/me');if($('proIdentity'))renderDossier(data);applyPlanDisclosure(data);return data;}
- window.LYANN_BUSINESS={openPlan,contact,request,loadMe};
+ async function loadDeclaredIdentity(){
+  const panel=$('declaredLegalPanel');
+  if(!panel)return;
+  const client=window.apiClient||window.LYANN_API_CLIENT;
+  const session=await client?.getSession();
+  const userId=session?.data?.session?.user?.id;
+  if(!userId||!client?.supabase)return;
+  const profile=await client.supabase.from('profiles').select('legal_status').eq('id',userId).maybeSingle();
+  const status=profile.data?.legal_status;
+  panel.hidden=false;
+  const lead=$('declaredLegalLead');
+  const form=$('declaredLegalForm');
+  if(status!=='professional'){
+   if(form)form.hidden=true;
+   if(lead)lead.textContent=status==='individual'
+    ?'Statut déclaré : Particulier. Les informations d’entreprise ne sont pas demandées. Ce statut se modifie depuis le profil et reste indépendant des formules Plus et Pro.'
+    :'Aucun statut juridique n’est encore déclaré. Indique-le depuis ton profil avant de proposer une prestation.';
+   return;
+  }
+  if(lead)lead.textContent='Statut déclaré : Professionnel. Ces informations décrivent ton activité. Elles ne constituent pas une vérification LYANN et ne demandent aucun abonnement.';
+  if(!form)return;
+  const saved=await client.supabase.rpc('lyann_read_my_professional_identity');
+  const row=saved.data||null;
+  const identity=row?.identity||{};
+  form.hidden=false;
+  for(const [key,value] of Object.entries(identity))if(form.elements[key])form.elements[key].value=value||'';
+  const locked=row?.locked===true;
+  for(const control of form.elements)control.disabled=locked;
+  if(locked&&lead)lead.textContent='Statut déclaré : Professionnel. Le dossier est en examen : les informations déjà transmises restent en place. Ce n’est pas encore une vérification affichée au public.';
+  form.onsubmit=(e)=>{
+   e.preventDefault();
+   action(e.submitter,async()=>{
+    const body=formData(form);
+    const {error}=await client.supabase.rpc('lyann_save_declared_professional_identity',{
+     p_legal_name:body.legal_name,p_business_name:body.business_name,p_siret:body.siret,
+     p_address:body.address,p_representative:body.representative,p_activity:body.activity
+    });
+    if(error)throw Error('Les informations n’ont pas pu être enregistrées. Vérifie le SIRET et les champs.');
+    notice('Informations légales enregistrées. Elles ne valent pas vérification.');
+   });
+  };
+ }
+ window.LYANN_BUSINESS={openPlan,contact,request,loadMe,loadDeclaredIdentity};
  async function renderAdmin(which,page=0){
   const dossiers=which==='dossiers', path='/v1/admin/business/'+which;
   const result=await request(path+'?page='+page);
@@ -101,6 +143,7 @@
   $('businessNext').onclick=()=>action($('businessNext'),()=>renderAdmin(which,page+1));
  }
  function init(){
+  loadDeclaredIdentity().catch(()=>{});
   if($('plansComparison')){
    const rows=window.LYANN_PLANS.FEATURES;
    const names=['Gratuit','Plus','Pro'];

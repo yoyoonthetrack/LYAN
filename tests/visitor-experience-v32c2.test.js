@@ -61,7 +61,7 @@ test('profile and annonce details are gated BEFORE any read, in the router polic
 });
 
 test('visitor list reads use explicit public columns, never the biography', () => {
-    assert.match(repo, /PUBLIC_LIST_COLUMNS = 'id,first_name,last_name,avatar_url,territory,city,is_pro,professional_status,created_at,is_verified,is_pro_verified,average_rating,reviews_count'/);
+    assert.match(repo, /PUBLIC_LIST_COLUMNS = 'id,first_name,last_name,avatar_url,territory,city,is_pro,professional_status,created_at,is_verified,is_pro_verified,average_rating,reviews_count,legal_status'/);
     assert.doesNotMatch(repo.match(/PUBLIC_LIST_COLUMNS = '[^']*'/)[0], /\bbio\b/);
     assert.match(repo, /isMember\(\) \? '\*' : PUBLIC_LIST_COLUMNS/);
 });

@@ -1642,6 +1642,7 @@ safeDomReady(() => {
                             <div class="lyann-profile-location">
                                 <i class="ph ph-map-pin"></i> ${window.escapeHtmlAttr(formattedLocation)}
                             </div>
+                            ${(pData.legal_status === 'individual' || pData.legal_status === 'professional') ? `<p class="lyann-declared-status">${window.escapeHtmlAttr(window.lyannDeclaredStatusLabel ? window.lyannDeclaredStatusLabel(pData.legal_status) : '')}. Déclaré par le membre. Ce n’est pas une vérification LYANN.</p>` : ''}
                             ${(pData.primary_activity || pData.headline) ? `<p class="lyann-profile-activity">${window.escapeHtmlAttr(pData.primary_activity || pData.headline)}</p>` : ''}
                             ${trustLineHTML}
                             ${pData.bio ? `<p class="lyann-profile-bio" style="font-size:0.9rem; color:#3F4A42; margin:8px 0; line-height:1.45;">${window.escapeHtmlAttr(pData.bio)}</p>` : (isSelf ? '<p class="lyann-profile-bio" style="font-size:0.9rem; color:#6B7280; margin:8px 0;">Une courte présentation rassure les voisins.</p>' : '')}
@@ -6125,7 +6126,8 @@ safeDomReady(() => {
         const displayName = window.formatPublicName(member, null, member.name || member.full_name || 'Membre LYANN');
         const avatarSrc = window.getLyannAvatarUrl(member.avatar_url || member.avatar);
         const cityText = window.formatProfileLocation(member.commune || member.city || member.locationName, member.territory);
-        const roleText = member.role || (member.is_pro ? 'Professionnel' : 'Membre LYANN');
+        const declaredStatus = window.lyannDeclaredStatusLabel ? window.lyannDeclaredStatusLabel(member.legal_status) : '';
+        const roleText = declaredStatus || member.role || (member.is_pro ? 'Professionnel' : 'Membre LYANN');
         const badgeText = ['tdktfbtqceldlaeqjtow','bmbmdnytctdxktwjmmqn'].includes(window.LYANN_SUPABASE_LOCK) ? (window.LYANN_PLANS?.badgeLabel(member) || '') : member.badge || (member.is_pro_verified ? 'Pro vérifié' : (member.is_verified ? 'Profil vérifié' : ''));
         const rawSkills = Array.isArray(member.skills) && member.skills.length > 0 ? member.skills : (Array.isArray(member.intervention_zone) && member.intervention_zone.length > 0 ? member.intervention_zone : (typeof member.skills === 'string' ? member.skills.split(',') : []));
         const skillsList = rawSkills.filter(Boolean);
@@ -7993,6 +7995,15 @@ safeDomReady(() => {
                                 <i class="ph ph-pencil"></i> Modifier mon profil public
                             </button>
                         </div>
+                        <div class="lyann-legal-status-editor">
+                            <strong class="row-title">Statut pour proposer une prestation</strong>
+                            <p class="row-subtitle">Indépendant des formules Plus et Pro. Ce n’est pas une vérification.</p>
+                            <label><input type="radio" name="lyannLegalStatus" value="individual" ${userProf?.legal_status === 'individual' ? 'checked' : ''}> Particulier</label>
+                            <label><input type="radio" name="lyannLegalStatus" value="professional" ${userProf?.legal_status === 'professional' ? 'checked' : ''}> Professionnel</label>
+                            <button type="button" class="btn btn-primary btn-sm" onclick="if(typeof window.lyannSaveLegalStatusFromAccount==='function') window.lyannSaveLegalStatusFromAccount();">Enregistrer mon statut</button>
+                            <p id="lyannLegalStatusNote" class="row-subtitle">${userProf?.legal_status === 'professional' ? 'Les informations légales se renseignent dans Mon activité professionnelle, sans abonnement.' : ''}</p>
+                            ${userProf?.legal_status === 'professional' ? '<a href="professional.html">Renseigner mes informations légales</a>' : ''}
+                        </div>
                     </section>
 
                     <!-- SECTION 2: SÉCURITÉ & VÉRIFICATION -->
@@ -9308,6 +9319,10 @@ safeDomReady(() => {
             if (typeof window.lyannEnsureCguAcceptance === 'function') {
                 const accepted = await window.lyannEnsureCguAcceptance(profileData);
                 if (!accepted || generation !== headerAuthGeneration) return;
+            }
+            if (typeof window.lyannEnsureAdultDeclaration === 'function') {
+                const adult = await window.lyannEnsureAdultDeclaration(profileData);
+                if (!adult || generation !== headerAuthGeneration) return;
             }
             if (typeof window.__lyannBoot === 'function') window.__lyannBoot('profile');
             syncDrawerAuthState(true, profileData);

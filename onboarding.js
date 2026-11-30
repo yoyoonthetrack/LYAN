@@ -414,6 +414,195 @@ runOnDomReady(() => {
     }
     ensureCguGate();
 
+    function ensureAdultSignupBox() {
+        const step = document.getElementById('obStep3');
+        if (!step || document.getElementById('obAdultDeclared')) return;
+        const label = document.createElement('label');
+        label.className = 'lyann-adult-signup';
+        label.innerHTML = '<input type="checkbox" id="obAdultDeclared"> <span>Je confirme avoir 18 ans ou plus.</span>';
+        step.appendChild(label);
+    }
+    ensureAdultSignupBox();
+
+    window.lyannDeclaredStatusLabel = function (status) {
+        if (status === 'individual') return 'Particulier';
+        if (status === 'professional') return 'Professionnel déclaré';
+        return '';
+    };
+
+    function ensureAdultGate() {
+        if (document.getElementById('lyannAdultGate')) return;
+        const gate = document.createElement('div');
+        gate.id = 'lyannAdultGate';
+        gate.hidden = true;
+        gate.innerHTML = `
+            <div class="lyann-cgu-gate-card" role="dialog" aria-modal="true" aria-labelledby="lyannAdultTitle">
+                <h2 id="lyannAdultTitle">Majorité</h2>
+                <p>LYANN est réservé aux personnes de 18 ans ou plus.</p>
+                <label class="lyann-adult-signup" for="lyannAdultCheck">
+                    <input type="checkbox" id="lyannAdultCheck">
+                    <span>Je confirme avoir 18 ans ou plus.</span>
+                </label>
+                <div class="lyann-cgu-gate-actions">
+                    <button type="button" class="btn btn-primary" id="lyannAdultConfirm">Confirmer</button>
+                    <button type="button" class="btn" id="lyannAdultDecline">Revenir en arrière</button>
+                </div>
+            </div>`;
+        document.body.appendChild(gate);
+    }
+
+    let adultPrompt = null;
+    window.lyannEnsureAdultDeclaration = function (profile) {
+        if (profile && profile.adult_declared_at) {
+            const open = document.getElementById('lyannAdultGate');
+            if (open) open.hidden = true;
+            document.body.classList.remove('lyann-cgu-blocking');
+            return Promise.resolve(true);
+        }
+        if (adultPrompt) return adultPrompt;
+        ensureAdultGate();
+        const gate = document.getElementById('lyannAdultGate');
+        const box = document.getElementById('lyannAdultCheck');
+        if (box) box.checked = false;
+        gate.hidden = false;
+        document.body.classList.add('lyann-cgu-blocking');
+        adultPrompt = new Promise((resolve) => {
+            const confirmBtn = document.getElementById('lyannAdultConfirm');
+            const declineBtn = document.getElementById('lyannAdultDecline');
+            const finish = (ok) => {
+                confirmBtn.removeEventListener('click', onConfirm);
+                declineBtn.removeEventListener('click', onDecline);
+                adultPrompt = null;
+                resolve(ok);
+            };
+            async function onConfirm() {
+                if (!box || !box.checked) {
+                    const text = 'Coche la confirmation pour continuer.';
+                    if (window.lyannAlert) window.lyannAlert(text);
+                    else alert(text);
+                    return;
+                }
+                confirmBtn.disabled = true;
+                try {
+                    const client = window.LYANN_API_CLIENT && window.LYANN_API_CLIENT.supabase;
+                    const { error } = await client.rpc('lyann_declare_adult');
+                    if (error) throw error;
+                    if (profile) profile.adult_declared_at = new Date().toISOString();
+                    gate.hidden = true;
+                    document.body.classList.remove('lyann-cgu-blocking');
+                    finish(true);
+                } catch (err) {
+                    confirmBtn.disabled = false;
+                    const text = 'La confirmation n’a pas pu être enregistrée. Réessaie.';
+                    if (window.lyannAlert) window.lyannAlert(text);
+                    else alert(text);
+                }
+            }
+            async function onDecline() {
+                gate.hidden = true;
+                document.body.classList.remove('lyann-cgu-blocking');
+                try {
+                    if (window.LYANN_API_CLIENT && typeof window.LYANN_API_CLIENT.logout === 'function') {
+                        await window.LYANN_API_CLIENT.logout();
+                    }
+                } catch (_) {}
+                finish(false);
+            }
+            confirmBtn.addEventListener('click', onConfirm);
+            declineBtn.addEventListener('click', onDecline);
+        });
+        return adultPrompt;
+    };
+
+    function ensureLegalStatusGate() {
+        if (document.getElementById('lyannLegalStatusGate')) return;
+        const gate = document.createElement('div');
+        gate.id = 'lyannLegalStatusGate';
+        gate.hidden = true;
+        gate.innerHTML = `
+            <div class="lyann-cgu-gate-card" role="dialog" aria-modal="true" aria-labelledby="lyannLegalTitle">
+                <h2 id="lyannLegalTitle">Ton statut</h2>
+                <p>Avant de proposer une prestation, indique si tu interviens en particulier ou en professionnel. Ce choix est indépendant des formules Plus et Pro. Il ne constitue pas une vérification.</p>
+                <div class="lyann-cgu-gate-actions">
+                    <button type="button" class="btn btn-primary" id="lyannLegalIndividual">Particulier</button>
+                    <button type="button" class="btn btn-outline" id="lyannLegalProfessional">Professionnel</button>
+                    <button type="button" class="btn" id="lyannLegalLater">Plus tard</button>
+                </div>
+            </div>`;
+        document.body.appendChild(gate);
+    }
+
+    let legalPrompt = null;
+    window.lyannEnsureLegalStatus = function (profile) {
+        const current = profile && profile.legal_status;
+        if (current === 'individual' || current === 'professional') return Promise.resolve(current);
+        if (legalPrompt) return legalPrompt;
+        ensureLegalStatusGate();
+        const gate = document.getElementById('lyannLegalStatusGate');
+        gate.hidden = false;
+        legalPrompt = new Promise((resolve) => {
+            const individual = document.getElementById('lyannLegalIndividual');
+            const professional = document.getElementById('lyannLegalProfessional');
+            const later = document.getElementById('lyannLegalLater');
+            const finish = (value) => {
+                individual.removeEventListener('click', onIndividual);
+                professional.removeEventListener('click', onProfessional);
+                later.removeEventListener('click', onLater);
+                gate.hidden = true;
+                legalPrompt = null;
+                resolve(value);
+            };
+            async function choose(status) {
+                individual.disabled = true;
+                professional.disabled = true;
+                try {
+                    const client = window.LYANN_API_CLIENT && window.LYANN_API_CLIENT.supabase;
+                    const { error } = await client.rpc('lyann_declare_legal_status', { p_status: status });
+                    if (error) throw error;
+                    if (profile) profile.legal_status = status;
+                    if (window.LYANN_CURRENT_USER) window.LYANN_CURRENT_USER.legal_status = status;
+                    finish(status);
+                } catch (err) {
+                    individual.disabled = false;
+                    professional.disabled = false;
+                    const text = 'Le statut n’a pas pu être enregistré. Réessaie.';
+                    if (window.lyannAlert) window.lyannAlert(text);
+                    else alert(text);
+                }
+            }
+            function onIndividual() { choose('individual'); }
+            function onProfessional() { choose('professional'); }
+            function onLater() { finish(null); }
+            individual.addEventListener('click', onIndividual);
+            professional.addEventListener('click', onProfessional);
+            later.addEventListener('click', onLater);
+        });
+        return legalPrompt;
+    };
+
+    window.lyannSaveLegalStatusFromAccount = async function () {
+        const picked = document.querySelector('input[name="lyannLegalStatus"]:checked');
+        if (!picked) {
+            if (window.lyannAlert) window.lyannAlert('Choisis Particulier ou Professionnel.');
+            return;
+        }
+        try {
+            const client = window.LYANN_API_CLIENT && window.LYANN_API_CLIENT.supabase;
+            const { error } = await client.rpc('lyann_declare_legal_status', { p_status: picked.value });
+            if (error) throw error;
+            if (window.LYANN_CURRENT_USER) window.LYANN_CURRENT_USER.legal_status = picked.value;
+            const note = document.getElementById('lyannLegalStatusNote');
+            if (note) {
+                note.textContent = picked.value === 'professional'
+                    ? 'Professionnel déclaré. Renseigne tes informations légales dans Mon activité professionnelle, sans abonnement. Ce n’est pas une vérification.'
+                    : 'Particulier déclaré. Ce choix est indépendant des formules Plus et Pro.';
+            }
+            if (window.lyannToast) window.lyannToast('Statut enregistré.', 'success');
+        } catch (err) {
+            if (window.lyannAlert) window.lyannAlert('Le statut n’a pas pu être enregistré. Réessaie.');
+        }
+    };
+
     let cguPrompt = null;
     window.lyannEnsureCguAcceptance = function (profile) {
         if (cguAlreadyAccepted(profile)) {
@@ -754,6 +943,14 @@ runOnDomReady(() => {
 
             // Submit on Step 2 (Engagement) -> Click "Créer mon compte"
             if (currentStep === 1) {
+                ensureAdultSignupBox();
+                const adultBox = document.getElementById('obAdultDeclared');
+                if (!adultBox || !adultBox.checked) {
+                    if (window.lyannAlert) window.lyannAlert('Confirme avoir 18 ans ou plus pour créer ton compte.');
+                    else alert('Confirme avoir 18 ans ou plus pour créer ton compte.');
+                    if (adultBox) adultBox.focus();
+                    return;
+                }
                 obNextBtn.disabled = true;
                 obNextBtn.textContent = 'Création en cours...';
 
@@ -764,7 +961,8 @@ runOnDomReady(() => {
                             onboardingData.password, 
                             { 
                                 first_name: onboardingData.firstName, 
-                                last_name: onboardingData.lastName 
+                                last_name: onboardingData.lastName,
+                                adult_declared: true
                             }
                         );
 

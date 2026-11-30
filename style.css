@@ -3625,7 +3625,9 @@ body.legal-page {
     color: var(--text);
 }
 
-#lyannCguGate {
+#lyannCguGate,
+#lyannAdultGate,
+#lyannLegalStatusGate {
     position: fixed;
     inset: 0;
     z-index: 80;
@@ -3635,7 +3637,9 @@ body.legal-page {
     padding: 24px;
     background: rgba(20, 24, 22, 0.45);
 }
-#lyannCguGate[hidden] { display: none; }
+#lyannCguGate[hidden],
+#lyannAdultGate[hidden],
+#lyannLegalStatusGate[hidden] { display: none; }
 .lyann-cgu-gate-card {
     width: min(560px, 100%);
     max-height: 100%;
@@ -3666,8 +3670,21 @@ body.legal-page {
     -webkit-overflow-scrolling: touch;
 }
 .lyann-cgu-gate-actions { flex-shrink: 0; }
+.lyann-adult-signup {
+    display: flex;
+    align-items: flex-start;
+    gap: 10px;
+    margin-top: 16px;
+    font-size: 0.95rem;
+    line-height: 1.4;
+}
+.lyann-adult-signup input { margin-top: 3px; accent-color: var(--primary); width: 18px; height: 18px; }
+.lyann-declared-status { margin: 6px 0 0; font-size: 0.88rem; color: #3F5C49; }
+.lyann-legal-status-editor { margin-top: 14px; display: flex; flex-direction: column; gap: 8px; }
+.lyann-legal-status-editor label { display: flex; align-items: center; gap: 8px; }
 
-.lyann-cgu-accept input {
+.lyann-cgu-accept input,
+.lyann-adult-signup input {
     margin-top: 3px;
     accent-color: var(--primary);
     width: 18px;
