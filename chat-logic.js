@@ -2063,6 +2063,7 @@ window.handleAcceptQuote = async function(quoteId, sourceQuote) {
                 lines.push('');
                 lines.push('La mission s’ouvre ensuite. Le paiement doit être sécurisé avant le démarrage.');
                 suspendQuoteReview();
+                hideChatWait();
                 if (window.lyannConfirm) {
                     const ok = await window.lyannConfirm(lines.join('\n'), 'info', 'Accepter la proposition');
                     if (!ok) {
@@ -2072,6 +2073,7 @@ window.handleAcceptQuote = async function(quoteId, sourceQuote) {
                         throw abort;
                     }
                 }
+                showChatWait('Un instant…');
                 if (dealMutationGuard && !dealMutationGuard.shouldApply(handle)) {
                     const stale = new Error('__deal_mutation_stale__');
                     stale.dealMutationStale = true;
@@ -2384,8 +2386,10 @@ window.openQuoteReview = async function(quoteOrId) {
     actions.appendChild(close);
     panel.appendChild(actions);
     overlay.appendChild(panel);
+    let backdropArmed = false;
+    setTimeout(() => { backdropArmed = true; }, 450);
     overlay.addEventListener('click', (event) => {
-        if (event.target === overlay) closeQuoteReview();
+        if (backdropArmed && event.target === overlay) closeQuoteReview();
     });
     document.body.appendChild(overlay);
 };
@@ -2470,6 +2474,41 @@ window.acceptQuoteAmendment = async function(amendmentId) {
     }
 };
 
+function selectExistingAmount(input) {
+    if (!input) return;
+    input.type = 'text';
+    input.inputMode = 'decimal';
+    input.setAttribute('inputmode', 'decimal');
+    input.autocomplete = 'off';
+    if (input.dataset.amountReplaceBound === '1') return;
+    input.dataset.amountReplaceBound = '1';
+    input.style.scrollMarginBottom = '120px';
+    const selectAll = () => {
+        const length = String(input.value || '').length;
+        try { input.setSelectionRange(0, length); } catch (err) { /* un champ numérique iOS n’accepte pas la sélection */ }
+    };
+    const reveal = () => {
+        selectAll();
+        const panel = input.closest('.quote-revision-panel');
+        const scroller = input.closest('.quote-revision-body') || panel;
+        const actions = panel && panel.querySelector('.quote-revision-actions');
+        if (!scroller || !actions) return;
+        const field = input.getBoundingClientRect();
+        const limit = actions.getBoundingClientRect().top - 28;
+        if (field.bottom > limit) scroller.scrollTop += field.bottom - limit + 12;
+    };
+    input.addEventListener('focus', () => {
+        reveal();
+        setTimeout(reveal, 0);
+        setTimeout(reveal, 360);
+    });
+    if (window.visualViewport) {
+        window.visualViewport.addEventListener('resize', () => {
+            if (document.activeElement === input) setTimeout(reveal, 40);
+        });
+    }
+}
+
 window.openQuoteRevision = function(quoteId, mode) {
     const quote = timelineQuotes.get(String(quoteId));
     const revision = window.LYANN_QUOTE_REVISION;
@@ -2495,9 +2534,11 @@ window.openQuoteRevision = function(quoteId, mode) {
     if (!rows.length) rows.push({ title: '', description: '', amount: '' });
     const overlay = document.createElement('div');
     overlay.id = 'quoteRevisionOverlay';
+    overlay.className = 'quote-revision-overlay';
     overlay.style.cssText = 'position:fixed; inset:0; z-index:1000010; background:rgba(15,23,42,0.45); display:flex; align-items:flex-end; justify-content:center; padding:12px;';
     const panel = document.createElement('form');
-    panel.style.cssText = 'width:min(560px, 100%); max-height:min(88vh, 760px); overflow:auto; background:#fff; border-radius:18px; padding:16px; display:flex; flex-direction:column; gap:10px;';
+    panel.className = 'quote-revision-panel';
+    panel.style.cssText = 'width:min(560px, 100%); max-height:min(88vh, 760px); overflow:hidden; background:#fff; border-radius:18px; padding:16px; display:flex; flex-direction:column; gap:10px;';
     const title = document.createElement('h3');
     title.style.margin = '0';
     title.textContent = amendment
@@ -2594,14 +2635,14 @@ window.openQuoteRevision = function(quoteId, mode) {
             detailInput.style.cssText = titleInput.style.cssText;
             const amountInput = document.createElement('input');
             amountInput.dataset.field = 'amount';
-            amountInput.type = 'number';
-            amountInput.min = '0.01';
-            amountInput.step = '0.01';
             amountInput.inputMode = 'decimal';
+            amountInput.setAttribute('inputmode', 'decimal');
+            amountInput.autocomplete = 'off';
             amountInput.placeholder = 'Montant €';
             amountInput.value = row.amount || '';
             amountInput.required = true;
             amountInput.style.cssText = titleInput.style.cssText;
+            selectExistingAmount(amountInput);
             amountInput.addEventListener('input', updateTotal);
             card.append(head, titleInput, detailInput, amountInput);
             list.appendChild(card);
@@ -2623,6 +2664,7 @@ window.openQuoteRevision = function(quoteId, mode) {
         paintRows(current);
     });
     const actions = document.createElement('div');
+    actions.className = 'quote-revision-actions';
     actions.style.cssText = 'display:flex; gap:8px;';
     const cancel = document.createElement('button');
     cancel.type = 'button';
@@ -2636,7 +2678,10 @@ window.openQuoteRevision = function(quoteId, mode) {
     save.style.flex = '1';
     save.textContent = amendment ? 'Envoyer l’avenant' : 'Enregistrer la nouvelle version';
     actions.append(cancel, save);
-    panel.append(title, hint, descriptionLabel, description, dateLabel, validUntil, list, totalLine, add, actions);
+    const body = document.createElement('div');
+    body.className = 'quote-revision-body';
+    body.append(title, hint, descriptionLabel, description, dateLabel, validUntil, list, totalLine, add);
+    panel.append(body, actions);
     overlay.appendChild(panel);
     overlay.addEventListener('click', (event) => {
         if (event.target === overlay) closeQuoteRevision();
@@ -2713,7 +2758,12 @@ window.openQuoteRevision = function(quoteId, mode) {
     });
     document.body.appendChild(overlay);
     paintRows(rows);
-    description.focus();
+    const firstAmount = panel.querySelector('[data-field="amount"]');
+    if (firstAmount) {
+        requestAnimationFrame(() => {
+            firstAmount.focus();
+        });
+    }
 };
 
 function isRpcNoiseMessage(text) {
@@ -3130,23 +3180,33 @@ async function resolveChatMilestoneId(preferredId, statuses, scope) {
 }
 window.resolveChatMilestoneId = resolveChatMilestoneId;
 
-function notifyActionUnavailable(err) {
-    const msg = (err && err.message) ? String(err.message) : 'Action indisponible.';
-    const host = document.getElementById('chatActiveDossier') || document.getElementById('chatMessagesContainer');
-    if (host) {
-        let node = document.getElementById('lyannActionError');
-        if (!node) {
-            node = document.createElement('p');
-            node.id = 'lyannActionError';
-            node.setAttribute('role', 'alert');
-            node.className = 'chat-timeline-meta';
-            host.appendChild(node);
-        }
-        node.textContent = msg;
+let dossierActionError = '';
+
+function renderDossierActionError() {
+    const card = document.getElementById('chatActiveDossier');
+    const existing = document.getElementById('lyannActionError');
+    if (!dossierActionError) {
+        if (existing) existing.remove();
+        return;
     }
-    if (window.showToast) window.showToast(msg, 'error');
-    else if (window.lyannAlert) window.lyannAlert(msg);
-    else alert(msg);
+    if (!card) return;
+    const node = existing || document.createElement('p');
+    node.id = 'lyannActionError';
+    node.setAttribute('role', 'alert');
+    node.className = 'chat-timeline-meta';
+    node.style.color = '#9B2335';
+    node.textContent = dossierActionError;
+    const action = card.querySelector('[data-deal-action]');
+    if (action) card.insertBefore(node, action);
+    else card.appendChild(node);
+}
+
+function notifyActionUnavailable(err) {
+    dossierActionError = (err && err.message) ? String(err.message) : 'Action indisponible.';
+    renderDossierActionError();
+    if (window.showToast) window.showToast(dossierActionError, 'error');
+    else if (window.lyannAlert) window.lyannAlert(dossierActionError);
+    else alert(dossierActionError);
 }
 
 const STRIPE_TEST_NOTICE = 'Mode test — Aucun argent réel';
@@ -4916,6 +4976,8 @@ function runBannerDealAction(button, row, copy) {
     const quote = row && row.quote;
     const actionId = copy && copy.dealAction;
     if (!quote || !actionId || !button || button.disabled || button.classList.contains('is-busy')) return;
+    dossierActionError = '';
+    renderDossierActionError();
     const finish = () => {
         hideChatWait();
         if (button.isConnected) setButtonBusy(button, false);
@@ -6804,8 +6866,13 @@ function paintActiveDossierCard() {
     const payment = window.LYANN_QUOTE_PAYMENT;
     const providerId = String(quote.provider_id || quote.helper_id || '');
     const readiness = providerId && payoutReadinessByUser.has(providerId) ? payoutReadinessByUser.get(providerId) : 'active';
+    const revision = window.LYANN_QUOTE_REVISION;
+    const reviseOk = !!(userId && revision && typeof revision.assessRevision === 'function' && revision.assessRevision(quote, userId).ok);
     const view = payment && userId && typeof payment.missionCard === 'function'
-        ? payment.missionCard(quote, userId, readiness, { requestTitle: currentChatContact && currentChatContact.requestData && currentChatContact.requestData.title })
+        ? payment.missionCard(quote, userId, readiness, {
+            requestTitle: currentChatContact && currentChatContact.requestData && currentChatContact.requestData.title,
+            reviseOk
+        })
         : null;
     const card = existing || document.createElement('article');
     card.id = 'chatActiveDossier';
@@ -6957,6 +7024,7 @@ function paintActiveDossierCard() {
         });
         card.appendChild(details);
     }
+    renderDossierActionError();
     parkActiveDossier(card);
     noteThreadTiming('card');
     if (card.querySelector('.chat-timeline-meta') && /à payer/i.test(card.textContent || '')) noteThreadTiming('amount');
@@ -8920,6 +8988,7 @@ document.addEventListener('touchstart', (e) => {
     const dpAmountInput = document.getElementById('dpAmount');
     if (dpAmountInput && dpAmountInput.dataset.netPreviewBound !== '1') {
         dpAmountInput.dataset.netPreviewBound = '1';
+        selectExistingAmount(dpAmountInput);
         dpAmountInput.addEventListener('input', () => { paintProviderNetPreview(); });
     }
 

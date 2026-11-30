@@ -87,6 +87,8 @@ const {
     liveTransferDecision,
     liveRefundDecision,
     transferModeMatches,
+    secretOwnsAccount,
+    releaseUsesOriginAccount,
     paymentWritePaths,
     applyPaymentSucceeded,
     applyChargeDisputeCreated,
@@ -5822,7 +5824,7 @@ async function retryMilestoneTransfer(milestoneId) {
         };
     }
 
-    const transferGate = liveTransferDecision(process.env);
+    const transferGate = liveTransferDecision(stripeKeysForRuntime(process.env));
     if (!transferGate.ok) {
         return {
             success: false,
@@ -5830,27 +5832,6 @@ async function retryMilestoneTransfer(milestoneId) {
             mutated: false,
             error: 'Les transferts Live sont fermés. Aucun transfert n’a été créé.'
         };
-    }
-    if (String(process.env.STRIPE_SECRET_KEY || '').startsWith('sk_live_')) {
-        let intentLivemode = null;
-        try {
-            const stripe = require('stripe')(process.env.STRIPE_SECRET_KEY);
-            const intent = payment.stripe_payment_intent_id
-                ? await stripe.paymentIntents.retrieve(payment.stripe_payment_intent_id)
-                : null;
-            intentLivemode = intent ? intent.livemode : null;
-        } catch (_) {
-            intentLivemode = null;
-        }
-        const historicalMode = transferModeMatches(intentLivemode, 'live');
-        if (!historicalMode.ok) {
-            return {
-                success: false,
-                code: historicalMode.code,
-                mutated: false,
-                error: 'Ce paiement n’appartient pas au mode Stripe actif. Aucun transfert n’a été créé.'
-            };
-        }
     }
 
     const lockPlan = planTransferLock(payment.transfer_status);
@@ -5869,6 +5850,34 @@ async function retryMilestoneTransfer(milestoneId) {
             code: 'STRIPE_UNAVAILABLE',
             mutated: false,
             error: 'Stripe est indisponible. Aucun transfert n’a été créé.'
+        };
+    }
+    const runtimeKeys = stripeKeysForRuntime(process.env);
+    const runtimeSecret = String(runtimeKeys.STRIPE_SECRET_KEY || '');
+    let originIntent = null;
+    let originAccountId = '';
+    try {
+        originIntent = payment.stripe_payment_intent_id
+            ? await transferRuntime.stripe.paymentIntents.retrieve(payment.stripe_payment_intent_id)
+            : null;
+        const platform = await transferRuntime.stripe.accounts.retrieve();
+        originAccountId = platform && platform.id ? String(platform.id) : '';
+    } catch (_) {
+        originIntent = null;
+        originAccountId = '';
+    }
+    const originDecision = releaseUsesOriginAccount({
+        secretKind: runtimeSecret.startsWith('sk_live_') ? 'live' : (runtimeSecret.startsWith('sk_test_') ? 'test' : 'invalid'),
+        intentRetrieved: !!(originIntent && originIntent.id),
+        intentLivemode: originIntent ? originIntent.livemode : null,
+        sameAccount: secretOwnsAccount(runtimeSecret, originAccountId)
+    });
+    if (!originDecision.ok) {
+        return {
+            success: false,
+            code: originDecision.code,
+            mutated: false,
+            error: 'Ce versement n’utilise pas le compte Stripe du paiement. Aucun transfert n’a été créé.'
         };
     }
 
@@ -6034,21 +6043,8 @@ async function retryMilestoneTransfer(milestoneId) {
         };
         const sourceChargeId = stripeChargeId(payment.stripe_charge_id);
         if (sourceChargeId) transferParams.source_transaction = sourceChargeId;
-        let intentLivemode = null;
-        try {
-            const intent = payment.stripe_payment_intent_id
-                ? await stripe.paymentIntents.retrieve(payment.stripe_payment_intent_id)
-                : null;
-            intentLivemode = intent ? intent.livemode : null;
-        } catch (_) {
-            intentLivemode = null;
-        }
-        const modeCheck = transferModeMatches(
-            intentLivemode,
-            String(process.env.STRIPE_SECRET_KEY || '').startsWith('sk_live_') ? 'live' : 'test'
-        );
-        const createGate = liveTransferDecision(process.env);
-        if (!createGate.ok || !modeCheck.ok) {
+        const createGate = liveTransferDecision(runtimeKeys);
+        if (!createGate.ok || !originDecision.ok) {
             if (lockedPayment.transfer_status === 'TRANSFER_PROCESSING') {
                 await supabaseAdmin
                     .from('payments')
@@ -6059,7 +6055,7 @@ async function retryMilestoneTransfer(milestoneId) {
             }
             return {
                 success: false,
-                code: !createGate.ok ? createGate.code : modeCheck.code,
+                code: !createGate.ok ? createGate.code : originDecision.code,
                 mutated: false,
                 error: 'Aucun transfert n’a été créé.'
             };
@@ -6236,7 +6232,7 @@ app.post('/v1/milestones/release-payment', async (req, res) => {
             });
         }
 
-        const releaseGate = liveTransferDecision(process.env);
+        const releaseGate = liveTransferDecision(stripeKeysForRuntime(process.env));
         if (!releaseGate.ok) {
             return res.status(409).json({
                 code: releaseGate.code,
@@ -6328,7 +6324,7 @@ app.post('/v1/milestones/claim-transfer', async (req, res) => {
             return res.status(403).json({ error: "Seul le Lyanneur prestataire peut réclamer ce versement." });
         }
 
-        const claimGate = liveTransferDecision(process.env);
+        const claimGate = liveTransferDecision(stripeKeysForRuntime(process.env));
         if (!claimGate.ok) {
             return res.status(409).json({
                 code: claimGate.code,

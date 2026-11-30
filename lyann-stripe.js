@@ -85,11 +85,15 @@
 
     async function fetchPublishableKey() {
         if (global.LYANN_STRIPE_PUBLISHABLE_KEY) return String(global.LYANN_STRIPE_PUBLISHABLE_KEY);
-        const fetcher = typeof global.lyannBackendFetch === 'function' ? global.lyannBackendFetch : fetch;
-        const res = await fetcher('/v1/payments/config');
-        const data = await res.json().catch(() => ({}));
-        if (!res.ok || !data.publishableKey) {
-            throw new Error(data.error || 'Clé Stripe publique indisponible.');
+        const client = global.LYANN_API_CLIENT;
+        if (!client || typeof client.authorizedBackendJson !== 'function') {
+            throw new Error('Connectez-vous pour payer.');
+        }
+        const outcome = await client.authorizedBackendJson('/v1/payments/config', { method: 'GET' });
+        const data = outcome && outcome.data ? outcome.data : {};
+        if (!outcome || outcome.error || !data.publishableKey) {
+            const message = outcome && outcome.error && outcome.error.message;
+            throw new Error(message || data.error || 'Clé Stripe publique indisponible.');
         }
         return data.publishableKey;
     }
@@ -103,7 +107,7 @@
                     throw new Error('Stripe.js indisponible.');
                 }
                 const key = await fetchPublishableKey();
-                if (!key || !String(key).startsWith('pk_')) {
+                if (!key || !String(key).startsWith('pk_test_') || String(key).startsWith('pk_live_')) {
                     throw new Error('Clé Stripe publique invalide.');
                 }
                 stripe = global.Stripe(key);

@@ -97,6 +97,10 @@ public class LyannAppleSignIn: CAPPlugin, CAPBridgedPlugin, ASAuthorizationContr
     }
 }
 
+private final class ConnectOpenAttempts {
+    var remaining = 8
+}
+
 class LyannBridgeViewController: CAPBridgeViewController {
     override open func capacitorDidLoad() {
         bridge?.registerPluginInstance(LyannAppleSignIn())
@@ -110,6 +114,22 @@ class LyannBridgeViewController: CAPBridgeViewController {
         webView?.configuration.userContentController.addUserScript(
             WKUserScript(source: source, injectionTime: .atDocumentStart, forMainFrameOnly: true)
         )
+        if ProcessInfo.processInfo.arguments.contains("-LYANNOpenNativeConnect") {
+            NSLog("LYANNConnect launch argument present")
+            let attempts = ConnectOpenAttempts()
+            let js = "window.__LYANN_OPEN_NATIVE_CONNECT=true;try{window.dispatchEvent(new Event('lyann-open-native-connect'));}catch(e){}"
+            func markConnect() {
+                webView?.evaluateJavaScript(js) { _, error in
+                    NSLog("LYANNConnect mark %@", error == nil ? "ok" : "failed")
+                    guard attempts.remaining > 0 else { return }
+                    attempts.remaining -= 1
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.5, execute: markConnect)
+                }
+            }
+            markConnect()
+        } else {
+            NSLog("LYANNConnect launch argument absent")
+        }
     }
 }
 

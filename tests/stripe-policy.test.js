@@ -20,6 +20,8 @@ const {
     liveTransferDecision,
     liveRefundDecision,
     transferModeMatches,
+    secretOwnsAccount,
+    releaseUsesOriginAccount,
     connectStatus,
     connectPayoutReady,
     connectAccountIdForMode,
@@ -234,6 +236,26 @@ test('live transfers and refunds stay closed until each flag is open', () => {
     assert.equal(liveRefundDecision({ STRIPE_SECRET_KEY: 'sk_live_unit' }, false).code, 'STRIPE_MODE_MISMATCH');
     assert.equal(liveRefundDecision({ STRIPE_SECRET_KEY: 'sk_live_unit', STRIPE_LIVE_REFUNDS: 'open' }, true).code, 'LIVE_REFUNDS_OPEN');
     assert.equal(liveTransferDecision({ ...live, STRIPE_LIVE_TRANSFERS: 'open' }).code, 'LIVE_TRANSFERS_OPEN');
+    const account = 'acct_1OriginAccount';
+    const testSecret = 'sk_test_51OriginAccount' + 'x'.repeat(20);
+    assert.equal(secretOwnsAccount(testSecret, account), true);
+    assert.equal(secretOwnsAccount('sk_live_51OriginAccount' + 'x'.repeat(20), account), false);
+    assert.equal(secretOwnsAccount(testSecret, 'acct_1OtherAccount'), false);
+    assert.equal(releaseUsesOriginAccount({
+        secretKind: 'test', intentRetrieved: true, intentLivemode: false, sameAccount: true
+    }).code, 'SAME_TEST_ACCOUNT');
+    assert.equal(releaseUsesOriginAccount({
+        secretKind: 'live', intentRetrieved: true, intentLivemode: false, sameAccount: false
+    }).code, 'LIVE_TRANSFER_FORBIDDEN');
+    assert.equal(releaseUsesOriginAccount({
+        secretKind: 'test', intentRetrieved: true, intentLivemode: true, sameAccount: true
+    }).createTransfer, false);
+    assert.equal(releaseUsesOriginAccount({
+        secretKind: 'test', intentRetrieved: false, intentLivemode: false, sameAccount: true
+    }).code, 'PAYMENT_ACCOUNT_UNKNOWN');
+    assert.equal(releaseUsesOriginAccount({
+        secretKind: 'test', intentRetrieved: true, intentLivemode: false, sameAccount: false
+    }).code, 'STRIPE_ACCOUNT_MISMATCH');
     assert.equal(transferModeMatches(false, 'live').code, 'STRIPE_MODE_MISMATCH');
     const intake = newPaymentIntakeDecision(live);
     assert.equal(intake.open, false);
@@ -254,6 +276,10 @@ test('live transfers and refunds stay closed until each flag is open', () => {
     assert.ok(claim.indexOf('liveTransferDecision') < claim.indexOf('retryMilestoneTransfer'));
     const helper = server.slice(server.indexOf('async function retryMilestoneTransfer'), server.indexOf("app.post('/v1/milestones/release-payment'"));
     assert.ok(helper.indexOf('liveTransferDecision') < helper.indexOf('transfers.create'));
+    assert.ok(helper.indexOf('releaseUsesOriginAccount') < helper.indexOf('transferLockAcquireFrom()'));
+    assert.ok(helper.indexOf('releaseUsesOriginAccount') < helper.indexOf('transfers.create'));
+    assert.equal(helper.includes("require('stripe')(process.env.STRIPE_SECRET_KEY)"), false);
+    assert.equal(helper.includes('idempotencyKey'), true);
     assert.equal(helper.includes('account.updated'), false);
     const webhook = server.slice(server.indexOf("app.post(['/v1/payments/webhook'"));
     assert.equal(webhook.includes('newPaymentIntakeDecision'), false);

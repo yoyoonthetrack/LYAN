@@ -852,6 +852,18 @@
             });
         }
         if (!isNative()) warmConnect();
+        if (typeof window !== 'undefined' && !window.__LYANN_NATIVE_CONNECT_BOUND) {
+            window.__LYANN_NATIVE_CONNECT_BOUND = true;
+            window.addEventListener('lyann-open-native-connect', () => {
+                if (!document.getElementById('payoutAccountAction') || window.__LYANN_NATIVE_CONNECT_STARTED) return;
+                window.__LYANN_NATIVE_CONNECT_STARTED = true;
+                presentNativeConnect('onboarding').catch(() => {});
+            });
+        }
+        if (typeof window !== 'undefined' && window.__LYANN_OPEN_NATIVE_CONNECT && !window.__LYANN_NATIVE_CONNECT_STARTED) {
+            window.__LYANN_NATIVE_CONNECT_STARTED = true;
+            presentNativeConnect('onboarding').catch(() => {});
+        }
         return refresh();
     }
 

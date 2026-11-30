@@ -2676,6 +2676,30 @@ function transferModeMatches(intentLivemode, secretKind) {
     return { ok: true, code: 'MATCH' };
 }
 
+// The secret and the Stripe account id must name the same test account. A live key never matches.
+function secretOwnsAccount(secret, accountId) {
+    const kind = keyKind(secret, 'sk_test_', 'sk_live_');
+    if (kind !== 'test') return false;
+    const body = /^sk_test_51([A-Za-z0-9]{8,})/.exec(String(secret || ''));
+    const account = /^acct_1([A-Za-z0-9]{8,24})$/.exec(String(accountId || ''));
+    if (!body || !account) return false;
+    return body[1].startsWith(account[1]);
+}
+
+// Release may create a transfer only when the original PaymentIntent is visible
+// on the same test secret that will create it, and that secret is not Live.
+function releaseUsesOriginAccount({ secretKind, intentRetrieved, intentLivemode, sameAccount }) {
+    if (secretKind === 'live' || intentLivemode === true) {
+        return { ok: false, createTransfer: false, code: 'LIVE_TRANSFER_FORBIDDEN' };
+    }
+    if (secretKind !== 'test') return { ok: false, createTransfer: false, code: 'STRIPE_MODE_UNKNOWN' };
+    if (intentRetrieved !== true || intentLivemode !== false) {
+        return { ok: false, createTransfer: false, code: 'PAYMENT_ACCOUNT_UNKNOWN' };
+    }
+    if (sameAccount !== true) return { ok: false, createTransfer: false, code: 'STRIPE_ACCOUNT_MISMATCH' };
+    return { ok: true, createTransfer: true, code: 'SAME_TEST_ACCOUNT' };
+}
+
 function constructStripeWebhookEvent(stripe, rawBody, signature, env = process.env) {
     const secrets = webhookSigningSecrets(env);
     if (!stripe || !secrets.length) {
@@ -3324,6 +3348,8 @@ module.exports = {
     liveTransferDecision,
     liveRefundDecision,
     transferModeMatches,
+    secretOwnsAccount,
+    releaseUsesOriginAccount,
     constructStripeWebhookEvent,
     webhookVerifyAtSourceEnabled,
     confirmWebhookEventAtSource,

@@ -1475,7 +1475,7 @@ safeDomReady(() => {
             const chatAvatarSrc = avatarSrc.replace(/'/g, "\\'");
             ctaHTML = `
                 <div class="lyann-profile-cta-group" style="display: flex; align-items: center; gap: 8px;">
-                    <button type="button" class="btn btn-primary btn-sm" data-lyann-route="messages" data-direct="true" data-contact-id="${chatContactId}" data-contact-name="${chatContactName}"><i class="ph ph-chat-circle"></i> Contacter</button>
+                    <button type="button" class="btn btn-primary btn-sm" data-lyann-route="messages" data-direct="true" data-contact-id="${chatContactId}" data-contact-name="${chatContactName}" aria-label="Contacter"><i class="ph ph-chat-circle" aria-hidden="true"></i> Contacter</button>
                     <button type="button" class="lyann-favorite-btn btn-fav-toggle" data-favorite-type="PROFILE" data-favorite-id="${pData.id}" data-fav-type="PROFILE" data-fav-id="${pData.id}" data-surface="profile-modal" aria-label="Ajouter aux favoris" title="Ajouter aux favoris" style="background: none; border: 1px solid #CBD5E1; border-radius: 50%; padding: 8px; width: 44px; height: 44px; min-width: 44px; min-height: 44px; display: inline-flex; align-items: center; justify-content: center; font-size: 1.25rem; color: #64748B; cursor: pointer; position: relative; z-index: 20; pointer-events: auto; touch-action: manipulation; -webkit-tap-highlight-color: transparent; flex-shrink: 0;">
                         <i class="ph ph-bookmark-simple"></i>
                     </button>
@@ -11269,8 +11269,8 @@ safeDomReady(() => {
             // Sans service de propositions, le titre ne vient que des mots de l'auteur : on le dit au lieu de le faire passer pour une suggestion.
             setWizardTitleStatus(result?.error === 'RATE'
                 ? 'Trop de propositions demandées. Le premier titre est retenu : vous pouvez le modifier.'
-                : (result?.error === 'UNAVAILABLE'
-                    ? 'Les propositions de titre sont indisponibles. Ce titre reprend vos mots : vous pouvez le modifier.'
+                : (result?.error
+                    ? 'Ce titre reprend vos mots. Vous pouvez le modifier.'
                     : 'Ce titre est proposé. Vous pouvez le modifier.'));
             if (titleSuggestBtn) titleSuggestBtn.hidden = false;
             return;
@@ -11835,19 +11835,6 @@ safeDomReady(() => {
                 }
 
                 // Show success toast
-                const legacyText = privateOnly
-                    ? 'Demande envoyée uniquement à cette personne.'
-                    : (directId ? 'Demande envoyée à cette personne et publiée dans les Annonces.' : 'Votre besoin a été publié.');
-                // Une annonce n'est visible qu'après approbation réelle : tant que le
-                // statut n'est pas « approved », on annonce l'attente de validation.
-                const awaitingValidation = !privateOnly && requestAwaitsValidation(createdRequest);
-                if (awaitingValidation && window.NotificationService) {
-                    window.NotificationService.showToast('success', REQUEST_AWAITING_VALIDATION_MESSAGE);
-                } else if (typeof window.showPublicationNotice === 'function') {
-                    window.showPublicationNotice({ status: createdRequest && createdRequest.public_moderation_status }, legacyText);
-                } else if (window.NotificationService) {
-                    window.NotificationService.showToast('success', legacyText);
-                }
                 window._lyannDirectAskContactId = null;
                 window._lyannDirectAskContactName = '';
 
@@ -11967,11 +11954,9 @@ async function showWizardPostPublishStep(createdRequest, insertedCount = 0) {
             <p style="font-size: 0.88rem; color: var(--text-muted); margin: 0 0 20px 0;">${publishSubtitle}</p>
             
             <div style="background: #FFFFFF; border: 1.5px solid #E2E8F0; border-radius: 16px; padding: 18px; text-align: left; margin-bottom: 20px; box-shadow: 0 4px 12px rgba(0,0,0,0.03);">
-                <div style="display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 8px;">
-                    <h5 style="margin: 0; font-size: 1.05rem; font-weight: 800; color: #1E2822;">${escapeSearchHtml(titleStr)}</h5>
-                    <span style="font-weight: 800; font-size: 1.1rem; color: var(--primary);">${budgetStr}</span>
-                </div>
-                <div style="font-size: 0.84rem; color: #64748B; display: flex; gap: 14px; align-items: center;">
+                <h5 style="margin: 0 0 8px; font-size: 1.05rem; font-weight: 800; color: #1E2822; line-height: 1.35;">${escapeSearchHtml(titleStr)}</h5>
+                <p style="margin: 0 0 10px; font-weight: 700; font-size: 0.95rem; color: var(--primary); line-height: 1.35;">${budgetStr}</p>
+                <div style="font-size: 0.84rem; color: #64748B; display: flex; gap: 14px; align-items: center; flex-wrap: wrap;">
                     <span><i class="ph ph-map-pin"></i> ${escapeSearchHtml(locStr)}</span>
                     <span class="status-pill" style="font-weight: 700; color: var(--primary);">● ${statusLabel}</span>
                 </div>

@@ -22713,6 +22713,29 @@ select,
 .chat-dossier-history { margin-top: 10px; }
 .chat-dossier-history summary { cursor: pointer; font-weight: 600; }
 
+.quote-revision-overlay {
+    align-items: flex-start !important;
+    padding-top: calc(var(--lyann-vv-offset, 0px) + 12px) !important;
+}
+.quote-revision-panel {
+    max-height: calc(var(--lyann-vv-height, 88vh) - var(--lyann-vv-offset, 0px) - 24px) !important;
+    overflow: hidden !important;
+}
+.quote-revision-body {
+    overflow: auto;
+    min-height: 0;
+    flex: 1 1 auto;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+}
+.quote-revision-actions {
+    position: static;
+    flex: 0 0 auto;
+    background: #fff;
+    padding-top: 8px;
+}
+
 /* The live dossier stays under the conversation bar. The message list scrolls beneath it. */
 #chatDossierDock {
     flex: 0 0 auto;
@@ -22724,7 +22747,24 @@ select,
 }
 @media (max-width: 768px) {
     #chatDossierDock {
-        max-height: min(34vh, 220px);
+        display: flex;
+        flex-direction: column;
+        max-height: min(58vh, 460px);
+        overflow: hidden;
+    }
+    #chatDossierDock #chatActiveDossier {
+        display: flex;
+        flex-direction: column;
+        min-height: 0;
+        max-height: 100%;
+        overflow: hidden;
+    }
+    #chatDossierDock #chatActiveDossier .chat-timeline-body {
+        overflow-y: auto;
+        min-height: 0;
+    }
+    #chatDossierDock #chatActiveDossier .chat-todo-action {
+        flex: 0 0 auto;
     }
 }
 body.keyboard-open.chat-conversation-open #chatDossierDock {
