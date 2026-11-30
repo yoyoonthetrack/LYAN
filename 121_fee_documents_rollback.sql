@@ -1,0 +1,10 @@
+DROP TRIGGER IF EXISTS trg_lyann_fee_documents_guard ON public.lyann_fee_documents;
+DROP FUNCTION IF EXISTS public.lyann_sync_my_fee_documents();
+DROP FUNCTION IF EXISTS public.lyann_issue_live_fee_documents();
+DROP FUNCTION IF EXISTS public.lyann_next_test_fee_document_number();
+DROP FUNCTION IF EXISTS public.lyann_fee_documents_guard();
+DROP FUNCTION IF EXISTS public.lyann_fee_vat_cents(bigint, integer, text);
+DROP FUNCTION IF EXISTS public.lyann_fee_territory(text);
+DROP TABLE IF EXISTS public.lyann_fee_documents;
+DROP TABLE IF EXISTS public.lyann_fee_document_counters;
+DROP TABLE IF EXISTS public.lyann_vat_settings;

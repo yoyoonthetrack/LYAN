@@ -7614,6 +7614,7 @@ safeDomReady(() => {
         }
         const lines = policy.ledgerLines(userId, data || []);
         hosts.forEach((host) => paintUnifiedFinance(host, lines, host.dataset.filter || 'all'));
+        paintFeeDocuments(userId, client);
     };
 
     function financeLineDetail(line) {
@@ -7659,6 +7660,57 @@ safeDomReady(() => {
         host.dataset.filter = filter;
         host.querySelectorAll('[data-finance-filter]').forEach((button) => {
             button.addEventListener('click', () => paintUnifiedFinance(host, lines, button.getAttribute('data-finance-filter')));
+        });
+    }
+
+    function feeDocumentTitle(kind) {
+        if (kind === 'customer_fee') return 'Facture des frais LYANN';
+        if (kind === 'provider_commission') return 'Facture de commission LYANN';
+        if (kind === 'credit_customer_fee') return 'Avoir sur les frais LYANN';
+        if (kind === 'credit_provider_commission') return 'Avoir sur la commission LYANN';
+        return 'Document LYANN';
+    }
+
+    async function paintFeeDocuments(userId, client) {
+        const hosts = document.querySelectorAll('[data-fee-documents]');
+        if (!hosts.length) return;
+        hosts.forEach((host) => { host.textContent = 'Préparation des documents…'; });
+        if (!window.LYANN_FEE_DOCUMENT_PDF) {
+            await new Promise((resolve) => {
+                const script = document.createElement('script');
+                script.src = 'fee-document-pdf.js';
+                script.onload = () => resolve();
+                script.onerror = () => resolve();
+                document.head.appendChild(script);
+            });
+        }
+        const synced = await client.rpc('lyann_sync_my_fee_documents');
+        if (synced.error) {
+            hosts.forEach((host) => { host.textContent = 'Les documents n’ont pas pu être préparés.'; });
+            return;
+        }
+        const listed = await client.from('lyann_fee_documents')
+            .select('id,number,kind,amount_cents,fee_policy_version,stripe_mode,accounting_value,vat_rate_ppm,vat_cents,territory,label,issuer,notice')
+            .eq('billed_user_id', userId)
+            .order('number', { ascending: true });
+        if (listed.error) {
+            hosts.forEach((host) => { host.textContent = 'Les documents n’ont pas pu être affichés.'; });
+            return;
+        }
+        const rows = listed.data || [];
+        hosts.forEach((host) => {
+            const intro = '<h4 class="account-section-heading">DOCUMENTS LYANN</h4><p style="margin:0 0 8px;color:#3F5C49;font-size:0.88rem;">Frais et commissions des paiements de test. Ces PDF n’ont pas de valeur comptable.</p>';
+            const body = rows.length
+                ? rows.map((row) => '<article><div><strong>' + feeDocumentTitle(row.kind) + '</strong><p style="margin:4px 0 0;color:#64748B;font-size:0.85rem;">' + window.escapeHtmlAttr(row.number) + ' · ' + eurosFromCents(row.amount_cents) + ' · ' + window.escapeHtmlAttr(row.fee_policy_version) + '</p></div><button type="button" class="btn btn-outline" data-fee-pdf="' + window.escapeHtmlAttr(row.id) + '">Télécharger</button></article>').join('')
+                : '<p style="color:#64748B;">Aucun document. Une mission payée en test fera apparaître ici la facture des frais ou de la commission.</p>';
+            host.innerHTML = intro + body;
+            host.querySelectorAll('[data-fee-pdf]').forEach((button) => {
+                button.addEventListener('click', () => {
+                    const row = rows.find((item) => item.id === button.getAttribute('data-fee-pdf'));
+                    if (!row || !window.LYANN_FEE_DOCUMENT_PDF) return;
+                    window.LYANN_FEE_DOCUMENT_PDF.downloadFeeDocument(row);
+                });
+            });
         });
     }
 
@@ -7746,6 +7798,7 @@ safeDomReady(() => {
                             <p style="margin:0; font-size:0.9rem; line-height:1.5; color:rgba(255,255,255,0.88);">Même compte pour demander et réaliser. Les gains et les dépenses restent séparés : rien n’est présenté comme un solde disponible.</p>
                         </div>
                         <div class="lyann-unified-finance" data-unified-finance style="margin-top:12px;"></div>
+                        <div class="lyann-fee-documents" data-fee-documents></div>
                         <div class="account-group-box" style="margin-top:12px;">
                             <button type="button" class="account-touch-row" style="width:100%;text-align:left;background:transparent;border:0;cursor:pointer;" onclick="window.openAccountModalSubView('activity').then(() => window.switchActivityTab('missions', window.CURRENT_USER_ID || window.LYANN_AUTH_STATE?.getSnapshot?.()?.userId));">
                                 <div class="row-icon"><i class="ph ph-briefcase"></i></div>
