@@ -48,12 +48,30 @@ function interpretApnsStatus(status) {
     return { ok: false, deactivate: false, code: 'APNS_REJECTED' };
 }
 
+function isApnsToken(token) {
+    return /^[0-9a-f]{64,200}$/i.test(String(token || ''));
+}
+
+function isFcmToken(token) {
+    const value = String(token || '');
+    if (value.length < 80 || value.length > 4096) return false;
+    if (!/^[A-Za-z0-9:_\-]+$/.test(value)) return false;
+    if (isApnsToken(value)) return false;
+    return true;
+}
+
 function validDeviceRegistration(input) {
     const installationId = String(input && input.installation_id || '');
     const token = String(input && input.token || '').trim();
-    const environment = input && input.apns_environment;
+    const requested = String(input && input.platform || 'ios').toLowerCase();
     if (!/^[0-9a-f-]{36}$/i.test(installationId)) return { ok: false, code: 'INSTALLATION_INVALID' };
-    if (!/^[0-9a-f]{64,200}$/i.test(token)) return { ok: false, code: 'TOKEN_INVALID' };
+    if (requested === 'android') {
+        if (!isFcmToken(token)) return { ok: false, code: 'TOKEN_INVALID' };
+        return { ok: true, installationId, token, environment: 'fcm', platform: 'android' };
+    }
+    if (requested !== 'ios') return { ok: false, code: 'PLATFORM_INVALID' };
+    const environment = input && input.apns_environment;
+    if (!isApnsToken(token)) return { ok: false, code: 'TOKEN_INVALID' };
     if (environment !== 'sandbox' && environment !== 'production') return { ok: false, code: 'ENVIRONMENT_INVALID' };
     return { ok: true, installationId, token, environment, platform: 'ios' };
 }
@@ -69,5 +87,7 @@ module.exports = {
     testSendAllowed,
     maskToken,
     interpretApnsStatus,
+    isApnsToken,
+    isFcmToken,
     validDeviceRegistration
 };

@@ -216,6 +216,7 @@
     }
   ],
   "crons": [
-    { "path": "/v1/internal/moderation/run", "schedule": "* * * * *" }
+    { "path": "/v1/internal/moderation/run", "schedule": "* * * * *" },
+    { "path": "/v1/notifications/push-drain", "schedule": "* * * * *" }
   ]
 }

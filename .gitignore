@@ -15,6 +15,10 @@ www/
 .env.local
 .env.production
 
+# Firebase. The Android config and the FCM service account stay on the machine.
+android/app/google-services.json
+secrets/fcm-service-account.json
+
 # IDE
 .idea/
 .vscode/

@@ -162,6 +162,8 @@ const {
     validDeviceRegistration
 } = require('./apns');
 const { apnsConfig, describeApnsKey, sendApns } = require('./apns-send');
+const { fcmConfig, sendFcm } = require('./fcm-send');
+const { dispatchPushSend } = require('./push-dispatch');
 const { automaticPushEnabled, cronAuthorized, drainQueue, pushAudience } = require('./push-queue');
 const { buildHtml, injectIsolatedSupabaseConfig } = require('../shared-html-build');
 if (process.env.LYANN_DOTENV_PATH) {
@@ -605,11 +607,17 @@ app.post('/v1/notifications/devices', async (req, res) => {
     if (!user) return res.status(401).json({ error: 'Authentification requise.' });
     const registration = validDeviceRegistration(req.body || {});
     if (!registration.ok) return res.status(400).json({ code: registration.code, error: 'Appareil invalide.' });
+    const releasedAt = new Date().toISOString();
     const released = await supabaseAdmin.from('device_push_tokens').update({
         active: false,
-        updated_at: new Date().toISOString()
+        updated_at: releasedAt
     }).eq('token', registration.token).neq('user_id', user.id);
     if (released.error) return res.status(500).json({ error: 'Enregistrement impossible.' });
+    const replaced = await supabaseAdmin.from('device_push_tokens').update({
+        active: false,
+        updated_at: releasedAt
+    }).eq('token', registration.token).eq('user_id', user.id).neq('installation_id', registration.installationId);
+    if (replaced.error) return res.status(500).json({ error: 'Enregistrement impossible.' });
     const { error } = await supabaseAdmin.from('device_push_tokens').upsert({
         user_id: user.id,
         installation_id: registration.installationId,
@@ -678,7 +686,8 @@ async function handlePushDrain(req, res) {
         return res.json({ success: true, enabled: false, processed: 0, code: audience.code || 'PUSH_AUTOMATIC_DISABLED' });
     }
     const config = apnsConfig(process.env);
-    if (!config) return res.status(503).json({ code: 'APNS_NOT_CONFIGURED', error: 'APNs n’est pas configuré.' });
+    const firebase = fcmConfig(process.env);
+    if (!config && !firebase) return res.status(503).json({ code: 'APNS_NOT_CONFIGURED', error: 'APNs n’est pas configuré.' });
     try {
         const outcome = await drainQueue({
             enabled: true,
@@ -727,7 +736,7 @@ async function handlePushDrain(req, res) {
             },
             tokensForUser: async (userId) => {
                 const { data, error } = await supabaseAdmin.from('device_push_tokens')
-                    .select('id, token, apns_environment')
+                    .select('id, token, apns_environment, platform')
                     .eq('user_id', userId)
                     .eq('active', true)
                     .limit(5);
@@ -735,14 +744,17 @@ async function handlePushDrain(req, res) {
                 return (data || []).map((device) => ({
                     id: device.id,
                     token: device.token,
-                    environment: device.apns_environment
+                    environment: device.apns_environment,
+                    platform: device.platform || 'ios'
                 }));
             },
-            send: async ({ deviceToken, environment, payload }) => {
-                const result = await sendApns({ config, deviceToken, environment, payload });
-                if (result && result.status === 400) result.deactivate = true;
-                return result;
-            },
+            send: async (delivery) => dispatchPushSend({
+                ...delivery,
+                apnsConfig: config,
+                fcmConfig: firebase,
+                sendApns,
+                sendFcm
+            }),
             deactivateTokens: async (ids) => {
                 if (!ids.length) return;
                 await supabaseAdmin.from('device_push_tokens').update({
@@ -780,10 +792,8 @@ app.post('/v1/notifications/push-test', async (req, res) => {
         callerId: user.id
     });
     if (!allowed.ok) return res.status(403).json({ code: allowed.code, error: 'Notification de test désactivée.' });
-    const config = apnsConfig(process.env);
-    if (!config) return res.status(503).json({ code: 'APNS_NOT_CONFIGURED', error: 'APNs n’est pas configuré.' });
     const installationId = String(req.body && req.body.installation_id || '');
-    let query = supabaseAdmin.from('device_push_tokens').select('id, token, apns_environment, installation_id').eq('user_id', user.id).eq('active', true);
+    let query = supabaseAdmin.from('device_push_tokens').select('id, token, apns_environment, installation_id, platform').eq('user_id', user.id).eq('active', true);
     if (installationId) query = query.eq('installation_id', installationId);
     const { data: devices, error } = await query.limit(1);
     if (error) return res.status(500).json({ error: 'Appareil illisible.' });
@@ -794,17 +804,29 @@ app.post('/v1/notifications/push-test', async (req, res) => {
         return res.status(429).json({ code: 'PUSH_TEST_COOLDOWN', error: 'Un essai vient déjà d’être envoyé.' });
     }
     recentPushTests.set(cooldownKey, Date.now());
-    const result = await sendApns({
-        config,
+    const result = await dispatchPushSend({
+        platform: device.platform || 'ios',
         deviceToken: device.token,
         environment: device.apns_environment,
-        payload: buildTestPayload()
+        payload: buildTestPayload(),
+        apnsConfig: apnsConfig(process.env),
+        fcmConfig: fcmConfig(process.env),
+        sendApns,
+        sendFcm
     });
-    if (result.deactivate) {
+    if (result && (result.code === 'APNS_NOT_CONFIGURED' || result.code === 'FCM_NOT_CONFIGURED')) {
+        return res.status(503).json({ code: result.code, error: 'Notifications non configurées.' });
+    }
+    if (result && result.deactivate) {
         await supabaseAdmin.from('device_push_tokens').update({ active: false, updated_at: new Date().toISOString() }).eq('id', device.id);
     }
-    console.log(JSON.stringify({ scope: 'apns_test', code: result.code, status: result.status, deactivate: result.deactivate }));
-    if (!result.ok) return res.status(502).json({ code: result.code, error: 'Envoi impossible.' });
+    console.log(JSON.stringify({
+        scope: device.platform === 'android' ? 'fcm_test' : 'apns_test',
+        code: result && result.code,
+        status: result && result.status,
+        deactivate: Boolean(result && result.deactivate)
+    }));
+    if (!result || !result.ok) return res.status(502).json({ code: result && result.code, error: 'Envoi impossible.' });
     return res.json({ success: true });
 });
 

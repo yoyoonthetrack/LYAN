@@ -20,6 +20,17 @@ test('le carillon existe, est embarqué par défaut dans les constructions nativ
     assert.match(verifier, /soundShipped === soundWanted/);
 });
 
+test('Android embarque le carillon original, sans modifier le fichier iOS ni le fichier Web', () => {
+    const source = fs.readFileSync(path.join(ROOT, 'sounds', 'lyann-notif.mp3'));
+    const raw = fs.readFileSync(path.join(ROOT, 'android', 'app', 'src', 'main', 'res', 'raw', 'lyann_notif.mp3'));
+    assert.ok(source.equals(raw));
+    const engine = fs.readFileSync(path.join(ROOT, 'notification-engine.js'), 'utf8');
+    const apns = fs.readFileSync(path.join(ROOT, 'api', 'apns.js'), 'utf8');
+    assert.match(engine, /const SOUND_URL = 'sounds\/lyann-notif\.mp3'/);
+    assert.match(apns, /const SOUND_FILE = 'lyann-notif\.caf'/);
+    assert.ok(fs.existsSync(path.join(ROOT, 'ios', 'App', 'App', 'lyann-notif.caf')));
+});
+
 test('une notification poussée au premier plan ne rejoue pas le carillon natif (le moteur de l\'application le joue une seule fois)', () => {
     const config = JSON.parse(fs.readFileSync(path.join(ROOT, 'capacitor.config.json'), 'utf8'));
     const options = config.plugins.PushNotifications.presentationOptions;
@@ -83,6 +94,24 @@ test('une notification récente et non lue sonne une seule fois, même rejouée 
     engine.ingestServerNotification(row('n1'), 'u1', { chime: true });        // même identifiant rejoué (reconnexion, double canal)
     engine.ingestServerNotification(row('n2'), 'u1', { chime: true });        // autre notification dans la fenêtre de 2,5 s
     assert.equal(plays.length, 1, 'ni doublon, ni second carillon dans la fenêtre');
+});
+
+test('Android suit le mode silencieux, le Web continue de sonner', () => {
+    const silent = freshEngine();
+    global.window.LyannAndroidAudio = { notificationSoundAllowed: () => false };
+    silent.engine.ingestServerNotification(row('sil-1'), 'u1', { chime: true });
+    assert.equal(silent.plays.length, 0);
+
+    const allowed = freshEngine();
+    global.window.LyannAndroidAudio = { notificationSoundAllowed: () => true };
+    allowed.engine.ingestServerNotification(row('sil-2'), 'u1', { chime: true });
+    assert.equal(allowed.plays.length, 1);
+    assert.equal(allowed.created[0].url, 'sounds/lyann-notif.mp3');
+
+    const web = freshEngine();
+    delete global.window.LyannAndroidAudio;
+    web.engine.ingestServerNotification(row('sil-3'), 'u1', { chime: true });
+    assert.equal(web.plays.length, 1);
 });
 
 test('aucun carillon : application masquée, notification déjà lue, ancienne, ou chargement initial sans carillon', () => {

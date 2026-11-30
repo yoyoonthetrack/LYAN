@@ -155,9 +155,20 @@
         return false;
     }
 
+    function systemAllowsChime() {
+        try {
+            const bridge = window.LyannAndroidAudio;
+            if (!bridge || typeof bridge.notificationSoundAllowed !== 'function') return true;
+            return bridge.notificationSoundAllowed() !== false;
+        } catch (_) {
+            return true;
+        }
+    }
+
     function playNotificationSound() {
         if (typeof window === 'undefined') return;
         if (typeof document !== 'undefined' && document.hidden) return;
+        if (!systemAllowsChime()) return;
         const now = Date.now();
         if (now - lastChimeAt < SOUND_COOLDOWN_MS) return;
         const el = ensureNotificationAudio();

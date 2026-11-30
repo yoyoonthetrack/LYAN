@@ -47,6 +47,8 @@ test('device registration rejects a foreign or malformed token', () => {
         apns_environment: 'sandbox'
     });
     assert.equal(good.ok, true);
+    assert.equal(good.platform, 'ios');
+    assert.equal(good.environment, 'sandbox');
     assert.equal(validDeviceRegistration({ installation_id: 'nope', token: 'a'.repeat(64), apns_environment: 'sandbox' }).ok, false);
     assert.equal(validDeviceRegistration({
         installation_id: '11111111-1111-4111-8111-111111111111',

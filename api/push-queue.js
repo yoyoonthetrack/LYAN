@@ -380,8 +380,11 @@ async function drainQueue(options) {
             const result = await options.send({
                 deviceToken: device.token,
                 environment: device.environment,
+                platform: device.platform || 'ios',
                 payload,
-                apnsId: row.apnsId || null
+                apnsId: row.apnsId || null,
+                deliveryId: row.id || null,
+                eventType: row.eventType || row.type || null
             });
             sends.push({
                 ok: Boolean(result && result.ok),

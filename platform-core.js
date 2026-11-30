@@ -128,10 +128,14 @@ function initLyannCommunesAutocomplete() {
 window.initLyannCommunesAutocomplete = initLyannCommunesAutocomplete;
 
 function getNativePlugin(name) {
-    if (isNativePlatform() && window.Capacitor.Plugins) {
-        return window.Capacitor.Plugins[name];
-    }
-    return null;
+    const plugins = window.Capacitor && window.Capacitor.Plugins;
+    if (!plugins) return null;
+    const platform = window.Capacitor.getPlatform && window.Capacitor.getPlatform();
+    const native = typeof isNativePlatform === 'function'
+        ? isNativePlatform()
+        : (platform === 'ios' || platform === 'android');
+    if (!native) return null;
+    return plugins[name] || null;
 }
 
 // 📷 Appareil Photo & Galerie
@@ -290,12 +294,27 @@ function registerNativeBackButton() {
 }
 
 // Sur Android, l'origine de la coque est https://localhost : le démarrage natif historique
-// (capacitor://, http://localhost) ne s'exécute pas. Le retour système est donc installé ici,
-// sans activer le reste du démarrage natif (notifications push, barre d'état).
+// (capacitor://, http://localhost) ne s'exécute pas. Le retour système et les notifications
+// sont donc installés ici. iOS continue de passer par initializeNativeFeatures.
 (function installAndroidBackButton() {
-    const cap = window.Capacitor;
-    if (!cap || typeof cap.getPlatform !== 'function' || cap.getPlatform() !== 'android') return;
-    registerNativeBackButton();
+    let tries = 0;
+    const attempt = () => {
+        tries += 1;
+        try {
+            const cap = window.Capacitor;
+            if (!cap || typeof cap.getPlatform !== 'function') {
+                if (tries < 40) setTimeout(attempt, 250);
+                return;
+            }
+            if (cap.getPlatform() !== 'android') return;
+            registerNativeBackButton();
+            if (getNativePlugin('PushNotifications')) setupNativePushNotifications();
+            else if (tries < 40) setTimeout(attempt, 250);
+        } catch (_) {
+            if (tries < 40) setTimeout(attempt, 250);
+        }
+    };
+    attempt();
 })();
 
 // 📲 initialisation des plugins et gestion Android Back Button / Status Bar
@@ -326,8 +345,10 @@ function initializeNativeFeatures() {
 }
 
 async function setupNativePushNotifications() {
+    if (window.__lyannPushSetupStarted) return;
     const push = getNativePlugin('PushNotifications');
     if (!push) return;
+    window.__lyannPushSetupStarted = true;
     window.LYANN_PUSH = {
         deactivate: deactivatePushDevice,
         sync: function () { return registerPushDevice(latestPushToken); },
@@ -340,6 +361,7 @@ async function setupNativePushNotifications() {
         if (perm.receive === 'denied') return;
         if (perm.receive !== 'granted') perm = await push.requestPermissions();
         if (perm.receive !== 'granted') return;
+        await ensureAndroidPushChannel(push);
         await push.addListener('registration', (event) => {
             latestPushToken = (event && event.value) || '';
             registerPushDevice(latestPushToken).catch(() => {});
@@ -381,9 +403,36 @@ function pushInstallationId() {
     }
 }
 
+function nativePushPlatform() {
+    try {
+        const platform = window.Capacitor && window.Capacitor.getPlatform && window.Capacitor.getPlatform();
+        if (platform === 'android' || platform === 'ios') return platform;
+    } catch (_) {}
+    return '';
+}
+
 function pushEnvironment() {
     const debug = window.Capacitor && window.Capacitor.DEBUG;
     return debug ? 'sandbox' : 'production';
+}
+
+async function ensureAndroidPushChannel(push) {
+    if (nativePushPlatform() !== 'android' || !push || typeof push.createChannel !== 'function') return;
+    try {
+        await push.createChannel({
+            id: 'lyann_chime',
+            name: 'LYANN',
+            description: 'Messages et missions',
+            importance: 5,
+            visibility: 1,
+            vibration: true,
+            sound: 'lyann_notif'
+        });
+    } catch (_) {}
+    // The previous channel was created with the system sound and cannot be retuned.
+    try {
+        if (typeof push.deleteChannel === 'function') await push.deleteChannel({ id: 'lyann_default' });
+    } catch (_) {}
 }
 
 async function pushAuthHeader() {
@@ -404,18 +453,21 @@ async function registerPushDevice(deviceToken, attempt) {
         }
         return;
     }
+    const platform = nativePushPlatform();
+    if (platform !== 'ios' && platform !== 'android') return;
+    const registration = {
+        installation_id: installationId,
+        token: deviceToken,
+        platform
+    };
+    if (platform === 'ios') registration.apns_environment = pushEnvironment();
     const fetcher = window.lyannBackendFetch || window.fetch.bind(window);
     let response = null;
     try {
         response = await fetcher('/v1/notifications/devices', {
             method: 'POST',
             headers,
-            body: JSON.stringify({
-                installation_id: installationId,
-                token: deviceToken,
-                apns_environment: pushEnvironment(),
-                platform: 'ios'
-            })
+            body: JSON.stringify(registration)
         });
     } catch (_) {
         response = null;
