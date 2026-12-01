@@ -106,7 +106,7 @@
         if (['tdktfbtqceldlaeqjtow','bmbmdnytctdxktwjmmqn'].includes(window.LYANN_SUPABASE_LOCK) && !document.querySelector('script[data-lyann-skills-v2]')) {
             // L'éditeur V2 a besoin du référentiel et de son vocabulaire, absents des pages hors Explorer.
             const chain = [
-                !window.LYANN_MARKETPLACE_TAXONOMY && 'marketplace-taxonomy.js?v=20261114h',
+                !window.LYANN_MARKETPLACE_TAXONOMY && 'marketplace-taxonomy.js?v=20261201a',
                 !window.LYANN_TAXONOMY_UX && 'taxonomy-ux.js?v=20261111a',
                 'profile-skills-v2.js?v=20261201a'
             ].filter(Boolean);

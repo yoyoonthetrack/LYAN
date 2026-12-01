@@ -24,6 +24,8 @@
         return { ok: true, nodes: [...list, code] };
     }
 
+    const fold = (value) => String(value || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+
     async function resolveUserId(client) {
         if (root.LYANN_AUTH_STATE && typeof root.LYANN_AUTH_STATE.ready === 'function') {
             try { await root.LYANN_AUTH_STATE.ready(); } catch (_) {}
@@ -80,8 +82,17 @@
             draw();
             root.LYANN_EXPLORER && root.LYANN_EXPLORER.refresh && root.LYANN_EXPLORER.refresh();
         }
+        // describeSkill lit { label, parent: { label } } ; le référentiel chargé garde les colonnes brutes.
+        const nodeView = {
+            get(code) {
+                const node = index && index.byCode.get(code);
+                if (!node) return null;
+                const parent = node.kind === 'specialty' && index.byCode.get(node.parent_code);
+                return { label: node.label_fr, parent: parent ? { label: parent.label_fr } : null };
+            }
+        };
         function describedFor(service) {
-            return root.LYANN_TAXONOMY_UX.describeSkill(service, { features: { taxonomySkills: true }, ctx: { nodes: index && index.byCode }, candidates: candidatesFor(service) });
+            return root.LYANN_TAXONOMY_UX.describeSkill(service, { features: { taxonomySkills: true }, ctx: { nodes: index ? nodeView : null }, candidates: candidatesFor(service) });
         }
         function draw() {
             const rows = services.map((service) => ({ service, described: describedFor(service) }));
@@ -112,11 +123,12 @@
             drawer.hidden = !open;
             list.hidden = open;
             addBtn.hidden = open;
+            if (!open) host.querySelector('#lyannSkillOtherInput').value = '';
             if (open) hint.hidden = true;
             else hint.hidden = !services.some((service) => describedFor(service).needsPrecision);
         }
-        async function add(code) {
-            const nodes = services.map((s) => s.taxonomy_node_code).filter(Boolean);
+        async function add(code, replacing) {
+            const nodes = services.map((s) => s.taxonomy_node_code).filter((c) => c && !(replacing || []).includes(c));
             const plan = planAdd(nodes, code, entitlements);
             if (!plan.ok) { say(plan.message); return false; }
             say('Enregistrement…');
@@ -204,18 +216,53 @@
                 if (await add(addBtn.dataset.add)) setPicker(false);
                 return;
             }
-            if (event.target.closest('#lyannSkillOtherSave')) {
-                const text = host.querySelector('#lyannSkillOtherInput').value.replace(/\s+/g, ' ').trim();
+            const keepFree = event.target.closest('[data-keep-free]');
+            if (event.target.closest('#lyannSkillOtherSave') || keepFree) {
+                const input = host.querySelector('#lyannSkillOtherInput');
+                const text = (keepFree ? keepFree.dataset.keepFree : input.value).replace(/\s+/g, ' ').trim();
                 if (text.length < 2) { say('Écrivez la compétence.'); return; }
+                if (services.some((s) => fold(s.title).trim() === fold(text))) { say('Cette compétence est déjà sur votre profil.'); return; }
+                if (!keepFree) {
+                    say('Recherche du métier…');
+                    let plan = { kind: 'free' };
+                    try {
+                        plan = await root.LYANN_MARKETPLACE_TAXONOMY.resolveFreeText(text, async (query) => {
+                            const found = root.LyanAI && await root.LyanAI.searchTaxonomyNodes(query);
+                            if (!found) throw new Error('taxonomy search unavailable');
+                            return found.hits;
+                        });
+                    } catch (_) { plan = { kind: 'free' }; }
+                    if (plan.kind === 'add') {
+                        const hit = plan.hit;
+                        const codes = services.map((s) => s.taxonomy_node_code).filter(Boolean);
+                        if (hit.kind === 'specialty' && codes.includes(hit.trade_code)) {
+                            const trade = index && index.byCode.get(hit.trade_code);
+                            say(`Déjà couvert par « ${trade ? trade.label_fr : hit.trade_code} ».`);
+                            return;
+                        }
+                        const narrower = hit.kind === 'trade' && index ? codes.filter((c) => { const node = index.byCode.get(c); return node && node.parent_code === hit.node_code; }) : [];
+                        if (await add(hit.node_code, narrower)) { setPicker(false); say(`Ajoutée : ${hit.label_fr}.`); }
+                        return;
+                    }
+                    if (plan.kind === 'confirm') {
+                        other.hidden = true;
+                        trailLabel.textContent = `« ${text} »`;
+                        steps.innerHTML = plan.candidates.map((hit) => `<button type="button" class="lyann-skill-choice" data-add="${esc(hit.node_code)}" data-confirm="1">${esc(hit.label_fr)}</button>`).join('')
+                            + `<button type="button" class="lyann-skill-choice is-quiet" data-keep-free="${esc(text)}">Garder « ${esc(text)} »</button>`;
+                        say('Est-ce l’un de ces métiers ?');
+                        return;
+                    }
+                }
                 const family = trail[0] ? trail[0].label : 'Autre';
                 say('Enregistrement…');
                 try {
                     await client.addUserService(userId, text, 'Sur devis', 'Sur devis', family);
-                    host.querySelector('#lyannSkillOtherInput').value = '';
+                    input.value = '';
                     setPicker(false);
                     say('Compétence ajoutée.');
                     await reload();
                 } catch (_) { say('La compétence n’a pas été ajoutée. Réessayez.'); }
+                return;
             }
             const resolveBtn = event.target.closest('[data-resolve]');
             if (resolveBtn) {
