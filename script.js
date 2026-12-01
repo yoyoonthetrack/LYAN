@@ -8272,6 +8272,9 @@ safeDomReady(() => {
             `;
         }
 
+        const previousRail = modal.classList.contains('active') ? modalCard.querySelector('.account-desktop-sidebar') : null;
+        const railFrom = previousRail ? previousRail.scrollLeft : null;
+        const railHeld = Boolean(previousRail && window.LYANN_RAIL && window.LYANN_RAIL.busy(previousRail));
         modalCard.innerHTML = `
             <div class="account-desktop-shell account-shell-container">
                 <!-- DESKTOP SIDEBAR (Left Pane) -->
@@ -8346,9 +8349,15 @@ safeDomReady(() => {
         const activeSection = modalCard.querySelector('.sidebar-nav-btn.active');
         if (activeSection) {
             activeSection.setAttribute('aria-current', 'page');
+            const rail = activeSection.closest('.account-desktop-sidebar');
+            if (rail && railFrom !== null) rail.scrollLeft = railFrom;
             requestAnimationFrame(() => {
-                const rail = activeSection.closest('.account-desktop-sidebar');
-                if (!rail || rail.scrollWidth <= rail.clientWidth) return;
+                if (!rail || rail.scrollWidth <= rail.clientWidth || railHeld) return;
+                if (window.LYANN_RAIL) {
+                    window.LYANN_RAIL.center(rail, activeSection, { instant: railFrom === null });
+                    window.LYANN_RAIL.hint(rail, 'account-sections');
+                    return;
+                }
                 const railBox = rail.getBoundingClientRect();
                 const box = activeSection.getBoundingClientRect();
                 rail.scrollLeft += box.left - railBox.left - (railBox.width - box.width) / 2;

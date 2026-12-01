@@ -17780,6 +17780,14 @@ body.is-native-app .navbar .nav-auth-btn {
         display: none;
     }
 
+    /* Rangée des sections : le geste horizontal lui appartient, avec élan, sans tirer la page ni la fenêtre. */
+    .account-desktop-sidebar {
+        touch-action: pan-x;
+        overscroll-behavior-x: contain;
+        -webkit-overflow-scrolling: touch;
+        scroll-behavior: auto;
+    }
+
     .account-desktop-sidebar .sidebar-user-profile,
     .account-desktop-sidebar .sidebar-footer {
         display: none !important;
@@ -18111,6 +18119,9 @@ body.is-native-app .navbar .nav-auth-btn {
         padding: 12px 28px !important;
         background: #FFFFFF !important;
         box-sizing: border-box !important;
+        touch-action: pan-x;
+        overscroll-behavior-x: contain;
+        -webkit-overflow-scrolling: touch;
     }
 
     .account-desktop-sidebar::-webkit-scrollbar {
