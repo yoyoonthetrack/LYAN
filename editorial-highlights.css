@@ -64,6 +64,15 @@
     position: absolute; right: 10px; bottom: 10px; display: grid; place-items: center; width: 30px; height: 30px; border-radius: 50%;
     background: var(--lyann-white, #FFFFFF); color: var(--lyann-green-action, #176640); font-size: 0.95rem; box-shadow: 0 3px 8px rgba(10, 38, 27, 0.28);
 }
+.lyann-highlight-card.is-skeleton {
+    background: linear-gradient(90deg, #ECEFEA 25%, #F6F8F4 37%, #ECEFEA 63%);
+    background-size: 400% 100%;
+    animation: lyann-skel-shimmer 1.4s ease infinite;
+    box-shadow: none;
+}
+@media (prefers-reduced-motion: reduce) {
+    .lyann-highlight-card.is-skeleton { animation: none; background: #ECEFEA; }
+}
 .lyann-highlight-card.is-plain { color: var(--lyann-text-primary, #163D2D); background: var(--lyann-green-pastel, #E5F0E6); border: 1px solid var(--lyann-border, #C6D6CA); }
 .lyann-highlight-card.is-plain .lyann-highlight-title { color: var(--lyann-text-primary, #163D2D); text-shadow: none; }
 .lyann-highlight-card.is-plain .lyann-highlight-teaser { color: var(--lyann-text-secondary-aa, #56695E); }

@@ -182,6 +182,7 @@
     // Aucune carte de démonstration : sans carte réelle, ou si la table est indisponible, la section reste masquée.
     const HIGHLIGHT_COLUMNS = 'id,title,teaser,label,image_url,image_alt,territory,theme,cta_target,cta_value,starts_at,ends_at,priority,published_at';
     function showHighlights(section, rail, view, cards) {
+        section.removeAttribute('aria-busy');
         if (!cards.length) { section.hidden = true; return; }
         rail.classList.toggle('is-few', cards.length < 3);
         rail.innerHTML = cards.map((card) => view.renderCard(card)).join('');
@@ -226,6 +227,7 @@
         const root = document.getElementById('discover');
         if (!root || root.dataset.ready === '1') return;
         root.dataset.ready = '1';
+        window.LYANN_HIGHLIGHTS?.reserve?.(document.getElementById('discoverHighlights'), window.LYANN_SEASONAL?.SEASONAL_HIGHLIGHTS);
         const needs = document.getElementById('discoverNeeds');
         const form = document.getElementById('discoverSearchForm');
         const query = document.getElementById('discoverQuery');
