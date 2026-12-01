@@ -131,6 +131,9 @@ async function startLocalStack(options = {}) {
     must(applyFile(path.join(ROOT, '110_fee_policy_versioning.sql')), 'migration 110 (locale)');
     // 111 : bucket privé dispute-evidence, appliqué ICI seulement. Jamais sur l'hébergé sans autorisation.
     must(applyFile(path.join(ROOT, '111_dispute_evidence_bucket.sql')), 'migration 111 (locale)');
+    // 111 : marque serveur stripe_funds des encaissements Stripe Test, appliquée ICI seulement. Sans elle, le serveur refuse
+    // chaque paiement de test (503 STRIPE_TEST_MARK_FAILED) et aucun parcours financier local ne peut aboutir.
+    must(applyFile(path.join(ROOT, '111_stripe_funds_mark.sql')), 'migration 111 stripe_funds (locale)');
 
     const query = (sql, vars = {}, as) => {
         const args = ['-d', 'lyn'];
