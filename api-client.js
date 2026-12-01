@@ -1577,12 +1577,13 @@ const LYANN_API_CLIENT = {
         return data || null;
     },
 
-    async getUserProfile(userId) {
+    async getUserProfile(userId, options = {}) {
         if (!this.supabase || !userId || !isUUID(userId)) return null;
         const columns = [
             'id, first_name, last_name, avatar_url, bio, city, territory, is_pro',
             'id, first_name, last_name, avatar_url, city, territory'
         ];
+        if (options.withLegalStatus) columns.unshift(columns[0] + ', legal_status');
         for (const select of columns) {
             try {
                 const { data, error } = await this.supabase

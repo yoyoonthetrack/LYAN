@@ -7841,9 +7841,10 @@ safeDomReady(() => {
         const currentUserId = session.user.id;
         let userProf = window.LYANN_CURRENT_USER || null;
 
-        if (!userProf && currentUserId && window.LYANN_API_CLIENT && typeof window.LYANN_API_CLIENT.getUserProfile === 'function') {
+        if ((!userProf || userProf.legal_status === undefined) && currentUserId && window.LYANN_API_CLIENT && typeof window.LYANN_API_CLIENT.getUserProfile === 'function') {
             try {
-                userProf = await window.LYANN_API_CLIENT.getUserProfile(currentUserId);
+                const fresh = await window.LYANN_API_CLIENT.getUserProfile(currentUserId, { withLegalStatus: true });
+                if (fresh) userProf = { ...(userProf || {}), ...fresh };
             } catch(e) {}
         }
 
@@ -7852,7 +7853,11 @@ safeDomReady(() => {
         const userEmail = window.escapeHtmlAttr(userProf?.email || session.user.email || (window.LYANN_CURRENT_USER ? window.LYANN_CURRENT_USER.email : ''));
         const userPhone = window.escapeHtmlAttr(userProf?.phone || '');
         const avatarSrc = window.escapeHtmlAttr(window.resolveLyannAvatarSrc(userProf?.avatar_url));
-        const userTerritory = window.escapeHtmlAttr(userProf?.territory || userProf?.city || 'Guadeloupe (971)');
+        const rawTerritory = String(userProf?.territory || '').trim();
+        const foldedTerritory = rawTerritory.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+        const territoryLabel = [['guadeloupe', 'Guadeloupe'], ['martinique', 'Martinique'], ['guyane', 'Guyane'], ['reunion', 'La Réunion'], ['mayotte', 'Mayotte'], ['saint-martin', 'Saint-Martin']]
+            .find(([key]) => foldedTerritory.includes(key))?.[1] || rawTerritory;
+        const userTerritory = window.escapeHtmlAttr(territoryLabel || userProf?.city || 'Guadeloupe (971)');
 
         let titleText = 'Mon compte';
         let subtitleText = 'Gérez votre profil, votre sécurité et vos préférences.';
