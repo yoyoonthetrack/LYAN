@@ -33,6 +33,34 @@ function isLegacyHomePath(path) {
         window.setTimeout(() => { window.location.href = url.href; }, 160);
     }, true);
 })();
+// The server closes the professional space outside Staging, before any authentication: 403 « Staging » when closed,
+// 401 when open. Its links stay hidden (style.css) until the server has said it is open.
+(function initProSpaceAvailability() {
+    const root = document.documentElement;
+    const origin = typeof getLyannBackendOrigin === 'function' ? getLyannBackendOrigin() : (window.LYANN_BACKEND_ORIGIN || '');
+    const cacheKey = 'lyann_pro_space:' + origin;
+    const apply = (value) => {
+        root.dataset.proSpace = value;
+        window.LYANN_PRO_SPACE_AVAILABLE = value === 'available';
+    };
+    window.LYANN_PRO_SPACE_AVAILABLE = false;
+    let cached = null;
+    try { cached = sessionStorage.getItem(cacheKey); } catch (_) {}
+    if (cached === 'available' || cached === 'unavailable') return apply(cached);
+    fetch(origin + '/v1/business/me', { credentials: 'omit', cache: 'no-store' })
+        .then(async (res) => {
+            if (res.status === 401) return 'available';
+            if (res.status !== 403) return null;
+            const body = await res.json().catch(() => ({}));
+            return /Staging/.test(String(body.error || '')) ? 'unavailable' : null;
+        })
+        .then((value) => {
+            if (!value) return;
+            apply(value);
+            try { sessionStorage.setItem(cacheKey, value); } catch (_) {}
+        })
+        .catch(() => {});
+})();
 console.log("[AUTH_REAL] app boot");
 window.__LYANN_AUTH_REAL__ = window.__LYANN_AUTH_REAL__ || {
     hasSession: false,
@@ -8172,7 +8200,7 @@ safeDomReady(() => {
                             <label><input type="radio" name="lyannLegalStatus" value="individual" ${userProf?.legal_status === 'individual' ? 'checked' : ''}> Particulier</label>
                             <label><input type="radio" name="lyannLegalStatus" value="professional" ${userProf?.legal_status === 'professional' ? 'checked' : ''}> Professionnel</label>
                             <button type="button" class="btn btn-primary btn-sm" onclick="if(typeof window.lyannSaveLegalStatusFromAccount==='function') window.lyannSaveLegalStatusFromAccount();">Enregistrer mon statut</button>
-                            <p id="lyannLegalStatusNote" class="row-subtitle">${userProf?.legal_status === 'professional' ? 'Les informations légales se renseignent dans Mon activité professionnelle, sans abonnement.' : ''}</p>
+                            <p id="lyannLegalStatusNote" class="row-subtitle">${userProf?.legal_status === 'professional' && window.LYANN_PRO_SPACE_AVAILABLE ? 'Les informations légales se renseignent dans Mon activité professionnelle, sans abonnement.' : ''}</p>
                             ${userProf?.legal_status === 'professional' ? '<a href="professional.html">Renseigner mes informations légales</a>' : ''}
                         </div>
                     </section>
@@ -8189,7 +8217,7 @@ safeDomReady(() => {
                                 </div>
                             </div>
                             ${showProVerify ? `<div class="account-divider"></div>
-                            <div class="account-touch-row" onclick="window.closeUserAccountModal(); if(['tdktfbtqceldlaeqjtow','bmbmdnytctdxktwjmmqn'].includes(window.LYANN_SUPABASE_LOCK)) { location.href='professional.html'; } else if(typeof window.openCompleteProfileModal==='function') window.openCompleteProfileModal();">
+                            <div class="account-touch-row" onclick="window.closeUserAccountModal(); if(window.LYANN_PRO_SPACE_AVAILABLE === true) { location.href='professional.html'; } else if(typeof window.openCompleteProfileModal==='function') window.openCompleteProfileModal();">
                                 <div class="row-icon"><i class="ph ph-shield-check"></i></div>
                                 <div class="row-content">
                                     <strong class="row-title">${verifRowTitle}</strong>

@@ -594,7 +594,9 @@ runOnDomReady(() => {
             const note = document.getElementById('lyannLegalStatusNote');
             if (note) {
                 note.textContent = picked.value === 'professional'
-                    ? 'Professionnel déclaré. Renseigne tes informations légales dans Mon activité professionnelle, sans abonnement. Ce n’est pas une vérification.'
+                    ? (window.LYANN_PRO_SPACE_AVAILABLE === true
+                        ? 'Professionnel déclaré. Renseigne tes informations légales dans Mon activité professionnelle, sans abonnement. Ce n’est pas une vérification.'
+                        : 'Professionnel déclaré. Ce n’est pas une vérification.')
                     : 'Particulier déclaré. Ce choix est indépendant des formules Plus et Pro.';
             }
             if (window.lyannToast) window.lyannToast('Statut enregistré.', 'success');

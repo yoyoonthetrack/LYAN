@@ -163,7 +163,7 @@
                     window.openCompleteProfileModal();
                     return;
                 }
-                if (['tdktfbtqceldlaeqjtow','bmbmdnytctdxktwjmmqn'].includes(window.LYANN_SUPABASE_LOCK)) {
+                if (window.LYANN_PRO_SPACE_AVAILABLE === true) {
                     window.location.href = 'professional.html';
                     return;
                 }

@@ -642,6 +642,11 @@ h1, h2, h3, h4 {
     background: rgba(231, 111, 81, 0.1);
 }
 
+/* Professional space: its links appear only once the server has said it is open (initProSpaceAvailability, script.js). */
+html:not([data-pro-space="available"]) a[href^="professional.html"] {
+    display: none !important;
+}
+
 .mobile-header-actions {
     display: flex !important;
     align-items: center !important;
