@@ -93,7 +93,7 @@ function applyLocalMigrations(stack) {
 
 function sqlText(value) { return value === null || value === undefined ? 'NULL' : `'${String(value).replace(/'/g, "''")}'`; }
 
-async function seed(j) {
+async function seed(j, origin) {
     const { stack, A, B, C, post } = j;
     const db = stack.db;
     const asService = (sql) => db.query(`SELECT set_config('request.jwt.claims', '{"role":"service_role"}', false);\n${sql}`);
@@ -111,7 +111,7 @@ async function seed(j) {
         [C.user.id, 'Karine', 'Thalmas', 'martinique', 'Le Lamentin', 'maison-carole-velorin.jpg', false, 'Nouvelle sur LYANN.']
     ];
     for (const [id, first, last, territory, city, avatar, pro, bio] of people) {
-        asService(`UPDATE public.profiles SET first_name=${sqlText(first)}, last_name=${sqlText(last)}, territory=${sqlText(territory)}, city=${sqlText(city)}, avatar_url=${sqlText(avatar)}, is_pro=${pro}, professional_status=${pro ? "'ACTIVE'" : 'NULL'}, bio=${sqlText(bio)}, is_verified=true WHERE id='${id}'`);
+        asService(`UPDATE public.profiles SET first_name=${sqlText(first)}, last_name=${sqlText(last)}, territory=${sqlText(territory)}, city=${sqlText(city)}, avatar_url=${sqlText(`${origin}/${avatar}`)}, is_pro=${pro}, professional_status=${pro ? "'ACTIVE'" : 'NULL'}, bio=${sqlText(bio)}, is_verified=true WHERE id='${id}'`);
     }
     db.query(`INSERT INTO public.services(owner_id,title,slug,description,category,is_active,active,territory,taxonomy_node_code) VALUES ('${B.user.id}','Rénovation de salle de bain','renovation-sdb-cedric','Dépose, carrelage, plomberie et finitions.','Rénovation',true,true,'guadeloupe',NULL), ('${B.user.id}','Réparation de fuites','fuite-cedric','Intervention rapide sur fuites et siphons.','Plomberie',true,true,'guadeloupe','plomberie_fuite')`);
 
@@ -120,7 +120,7 @@ async function seed(j) {
         const email = `qa.lyanneur.${i + 1}@example.test`;
         allow(email);
         const row = stack.createUser({ email, password: j.PASSWORD, userMetadata: { full_name: `${first} ${last}` } });
-        asService(`UPDATE public.profiles SET first_name=${sqlText(first)}, last_name=${sqlText(last)}, territory=${sqlText(territory)}, city=${sqlText(city)}, avatar_url=${sqlText(avatar)}, is_pro=true, professional_status='ACTIVE', bio=${sqlText(bio)}, is_verified=${i % 3 !== 2} WHERE id='${row.id}'`);
+        asService(`UPDATE public.profiles SET first_name=${sqlText(first)}, last_name=${sqlText(last)}, territory=${sqlText(territory)}, city=${sqlText(city)}, avatar_url=${sqlText(`${origin}/${avatar}`)}, is_pro=true, professional_status='ACTIVE', bio=${sqlText(bio)}, is_verified=${i % 3 !== 2} WHERE id='${row.id}'`);
         db.query(`INSERT INTO public.services(owner_id,title,slug,description,category,is_active,active,territory,taxonomy_node_code) VALUES ('${row.id}',${sqlText(service)},${sqlText(`svc-${i + 1}`)},${sqlText(bio)},${sqlText(service)},true,true,${sqlText(territory)},${sqlText(code)})`);
         helpers.push(row);
     });
@@ -212,7 +212,7 @@ async function main(argv) {
     try {
         const migrations = applyLocalMigrations(j.stack);
         console.log(`Migrations appliquées à la base jetable : ${migrations.join(', ')}`);
-        seeded = await seed(j);
+        seeded = await seed(j, `http://127.0.0.1:${port}`);
     } catch (error) {
         await j.stop();
         throw error;
