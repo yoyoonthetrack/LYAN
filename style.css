@@ -15668,6 +15668,15 @@ html.lyann-scroll-lock .hamburger-drawer-card {
 }
 
 /* 3. UNIFIED FORM CONTROLS */
+input:not([type]),
+input[type="text"],
+input[type="email"],
+input[type="search"],
+input[type="tel"],
+input[type="url"] {
+    text-overflow: ellipsis;
+}
+
 input[type="text"],
 input[type="email"],
 input[type="password"],
@@ -19106,15 +19115,6 @@ body.lyann-messaging-transition #chatModal { visibility: hidden !important; poin
     height: auto !important;
   }
 
-  /* The list keeps the same navbar as the other tabs: logo, menu, notifications. */
-  body.lyann-messaging-open.chat-list-open:not(.chat-conversation-open) .navbar,
-  body.is-native-app.lyann-messaging-open.chat-list-open:not(.chat-conversation-open) .navbar,
-  body.lyann-messaging-open.chat-list-open:not(.chat-conversation-open) .navbar.scrolled {
-    z-index: 20500 !important;
-    background: #F1F8F3 !important;
-    background-color: #F1F8F3 !important;
-    backdrop-filter: none !important;
-    -webkit-backdrop-filter: none !important;
   /* The bottom nav only exists in the app shell (has-member-nav); the web list runs to the edge. */
   body.lyann-messaging-open.chat-list-open:not(.chat-conversation-open):not(.has-member-nav) #chatModal.modal-overlay {
     bottom: 0 !important;
@@ -19124,6 +19124,15 @@ body.lyann-messaging-transition #chatModal { visibility: hidden !important; poin
     bottom: calc(18px + env(safe-area-inset-bottom, 0px));
   }
 
+  /* The list keeps the same navbar as the other tabs: logo, menu, notifications. */
+  body.lyann-messaging-open.chat-list-open:not(.chat-conversation-open) .navbar,
+  body.is-native-app.lyann-messaging-open.chat-list-open:not(.chat-conversation-open) .navbar,
+  body.lyann-messaging-open.chat-list-open:not(.chat-conversation-open) .navbar.scrolled {
+    z-index: 20500 !important;
+    background: #F1F8F3 !important;
+    background-color: #F1F8F3 !important;
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
     box-shadow: none !important;
     border-bottom-color: transparent !important;
     pointer-events: auto !important;
