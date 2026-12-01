@@ -145,6 +145,40 @@
     '#lyannGatePanel h1{margin:0;font-size:1.25rem;font-weight:800}' +
     '#lyannGatePanel p{margin:0;max-width:300px;line-height:1.45;color:#4A5A50}' +
     '#lyannGatePanel button{margin-top:6px;min-height:48px;padding:0 28px;border:0;border-radius:14px;background:#4A7C59;color:#fff;font:700 1rem Outfit,system-ui,sans-serif}';
+  // Accueil après connexion (script.js) : la page d'arrivée le prolonge jusqu'à être affichée et chargée, sans délai ajouté.
+  // Mêmes positions que l'écran de la page de connexion ; logo fixe ici pour ne pas relancer l'animation.
+  var welcome = false;
+  try {
+    var welcomeSince = Number(sessionStorage.getItem('lyann_welcome_pending') || 0);
+    sessionStorage.removeItem('lyann_welcome_pending');
+    welcome = kind === 'member' && welcomeSince > 0 && Date.now() - welcomeSince < 15000;
+  } catch (_) {}
+  if (welcome) {
+    style.textContent +=
+      // Sélecteurs doublés : passent devant le voile de changement de page (html.lyann-page-entering::before, style.css).
+      'html.lyann-welcome-next.lyann-welcome-next::before{content:"";position:fixed;inset:0;z-index:2147483050;opacity:1;animation:none;pointer-events:auto;' +
+      '-webkit-backdrop-filter:none;backdrop-filter:none;' +
+      'background:url(logo-app-256.png) center calc(50% - 22px)/112px 112px no-repeat,linear-gradient(165deg,#EEF4EC 0%,#F6F5EE 55%,#F6F1E2 100%);transition:opacity .22s ease}' +
+      'html.lyann-welcome-next.lyann-welcome-next::after{content:"Bienvenue sur LYANN";position:fixed;left:0;right:0;top:calc(50% + 48px);width:auto;height:auto;' +
+      'margin:0;border:0;border-radius:0;animation:none;z-index:2147483051;text-align:center;font:800 1.2rem/1.3 Outfit,system-ui,sans-serif;color:#2F5D3F;transition:opacity .22s ease}' +
+      'html.lyann-welcome-next.lyann-welcome-leaving::before,html.lyann-welcome-next.lyann-welcome-leaving::after{opacity:0}' +
+      'html.lyann-welcome-next.lyann-welcome-next:has(body.lyann-cgu-blocking)::before,html.lyann-welcome-next.lyann-welcome-next:has(body.lyann-cgu-blocking)::after{display:none}' +
+      '@media (prefers-reduced-motion: reduce){html.lyann-welcome-next.lyann-welcome-next::before,html.lyann-welcome-next.lyann-welcome-next::after{transition:none}}';
+    html.classList.add('lyann-welcome-next');
+  }
+  var welcomeRevealed = false;
+  function endWelcome(immediate) {
+    if (!html.classList.contains('lyann-welcome-next')) return;
+    if (immediate) { html.classList.remove('lyann-welcome-next', 'lyann-welcome-leaving'); return; }
+    html.classList.add('lyann-welcome-leaving');
+    setTimeout(function () { html.classList.remove('lyann-welcome-next', 'lyann-welcome-leaving'); }, 240);
+  }
+  function maybeEndWelcome() { if (welcomeRevealed && doc.readyState === 'complete') endWelcome(false); }
+  if (welcome) {
+    window.addEventListener('load', maybeEndWelcome);
+    setTimeout(function () { endWelcome(false); }, 6000);
+  }
+
   (doc.head || html).appendChild(style);
   html.classList.add('lyann-gate-checking');
   // "Sign in with Apple" is native to iOS only: no Apple button on Android (it could only fail).
@@ -158,6 +192,8 @@
   function reveal() {
     html.classList.remove('lyann-gate-checking', 'lyann-gate-offline');
     removePanel();
+    welcomeRevealed = true;
+    maybeEndWelcome();
   }
 
   function removePanel() {
@@ -166,6 +202,7 @@
   }
 
   function showPanel() {
+    endWelcome(true);
     html.classList.add('lyann-gate-offline');
     if (doc.getElementById('lyannGatePanel') || !doc.body) return;
     var panel = doc.createElement('div');
@@ -200,6 +237,7 @@
   }
 
   function toWelcome() {
+    endWelcome(true);
     html.classList.add('lyann-gate-checking');
     if (!startNavigation()) return;
     if (wasAuthenticated) { try { sessionStorage.removeItem(TARGET_KEY); } catch (_) {} }
@@ -220,6 +258,8 @@
     if (!loopGuard()) { degraded = true; showPanel(); return; }
     var target = APP_HOME;
     try {
+      // Aucune session à l'ouverture de Bienvenue, une session maintenant : c'est une connexion réussie.
+      if (kind === 'guest-entry' && !hadTokenAtStart) sessionStorage.setItem('lyann_welcome_pending', String(Date.now()));
       var stored = sessionStorage.getItem(TARGET_KEY);
       sessionStorage.removeItem(TARGET_KEY);
       if (isSafeTarget(stored)) target = stored;
