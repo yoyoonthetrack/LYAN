@@ -56,8 +56,28 @@ for (const engine of ['chromium', 'webkit']) {
             return key ? JSON.parse(localStorage.getItem(key)) : null;
         });
 
-        const requester = await harness.open({ width: 1280, height: 900, path: 'bienvenue.html', settle: 1000 });
-        const provider = await harness.open({ width: 1280, height: 900, path: 'bienvenue.html', settle: 1000 });
+        // waitForLoadState('networkidle') rend la main tout de suite (état déjà atteint au premier chargement) : on compte nous-mêmes
+        // les requêtes en cours. Quitter la page pendant une requête de données ferait signaler par WebKit une requête interrompue.
+        function trackRequests(session) {
+            const pending = new Set();
+            session.page.on('request', (r) => pending.add(r));
+            session.page.on('requestfinished', (r) => pending.delete(r));
+            session.page.on('requestfailed', (r) => pending.delete(r));
+            session.quiet = async (calmMs = 500, timeoutMs = 15000) => {
+                const end = Date.now() + timeoutMs;
+                let calmSince = Date.now();
+                while (Date.now() < end) {
+                    if (pending.size) calmSince = Date.now();
+                    else if (Date.now() - calmSince >= calmMs) return;
+                    await session.page.waitForTimeout(50);
+                }
+                throw new Error(`requêtes toujours en cours : ${[...pending].map((r) => r.url()).join(', ')}`);
+            };
+            return session;
+        }
+
+        const requester = trackRequests(await harness.open({ width: 1280, height: 900, path: 'bienvenue.html', settle: 1000 }));
+        const provider = trackRequests(await harness.open({ width: 1280, height: 900, path: 'bienvenue.html', settle: 1000 }));
 
         await t.test('mauvais mot de passe : refus visible, aucune session', async () => {
             await loginThroughForm(requester, emails.requester, 'mauvais-mot-de-passe');
@@ -84,8 +104,7 @@ for (const engine of ['chromium', 'webkit']) {
         });
 
         await t.test('annonces : l approuvée est visible du Lyanneur, celle en attente non', async () => {
-            // Même raison que plus bas : ne pas quitter la page pendant le chargement des notifications du Lyanneur fraîchement connecté.
-            await provider.page.waitForLoadState('networkidle').catch(() => {});
+            await provider.quiet();
             await provider.page.goto(`${harness.origin}/results.html?mode=annonces`, { waitUntil: 'domcontentloaded' });
             await provider.page.waitForFunction((title) => document.body.innerText.includes(title), `QA UI ${engine} annonce visible`, { timeout: 20000 });
             const text = await provider.page.evaluate(() => document.body.innerText);
@@ -94,20 +113,16 @@ for (const engine of ['chromium', 'webkit']) {
         });
 
         await t.test('la session du Lyanneur est isolée de celle du demandeur (en-tête connecté, aucune erreur JavaScript)', async () => {
-            // Les notifications se chargent désormais au démarrage : laisser finir les requêtes avant de quitter la page,
-            // sinon WebKit signale la requête interrompue par la navigation comme une erreur.
-            await requester.page.waitForLoadState('networkidle').catch(() => {});
-            await provider.page.waitForLoadState('networkidle').catch(() => {});
+            await requester.quiet();
+            await provider.quiet();
             await requester.page.goto(`${harness.origin}/discover.html`, { waitUntil: 'domcontentloaded' });
             await requester.page.waitForTimeout(1500);
             const state = await requester.page.evaluate(() => ({ loggedIn: document.querySelectorAll('.logged-in-only').length > 0, out: [...document.querySelectorAll('.logged-out-only')].filter((e) => e.offsetParent !== null).length }));
             assert.equal(state.loggedIn, true);
             assert.equal(state.out, 0, 'aucun bouton « Connexion » visible pour un membre connecté');
-            // WebKit signale « due to access control checks » pour une requête de données (notifications, badges…) interrompue par la navigation :
-            // ce n'est pas une erreur de l'application (la requête est simplement abandonnée au changement de page).
-            const real = (errors) => errors.filter((e) => !/\.supabase\.co\/rest\/v1\/[^ ]* due to access control checks\.$/.test(String(e)));
-            assert.deepEqual(real(requester.errors), []);
-            assert.deepEqual(real(provider.errors), []);
+            // Aucune erreur tolérée : réseau, CORS (« access control checks ») ou API.
+            assert.deepEqual(requester.errors, []);
+            assert.deepEqual(provider.errors, []);
         });
 
         await t.test('déconnexion par le menu : jeton retiré, retour visiteur', async () => {
