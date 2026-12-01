@@ -140,6 +140,7 @@
         }
         function paintSteps() {
             other.hidden = true;
+            steps.hidden = false;
             const tax = root.LYANN_MARKETPLACE_TAXONOMY;
             trailLabel.textContent = trail.map((step) => step.label).filter(Boolean).join(' · ');
             const button = (attrs, label, extra) => `<button type="button" class="lyann-skill-choice${extra || ''}" ${attrs}>${esc(label)}</button>`;
@@ -178,6 +179,7 @@
                 return;
             }
             if (event.target.closest('[data-skill-back]')) {
+                if (steps.hidden) { paintSteps(); return; }
                 if (!trail.length) { setPicker(false); say(''); return; }
                 trail.pop();
                 paintSteps();
@@ -198,8 +200,19 @@
             }
             const otherBtn = event.target.closest('[data-other]');
             if (otherBtn) {
+                // Le champ prend la place de la liste : sous les catégories, le clavier le masquerait.
+                steps.hidden = true;
                 other.hidden = false;
-                host.querySelector('#lyannSkillOtherInput').focus();
+                trailLabel.textContent = trail.map((step) => step.label).concat('Autre').join(' · ');
+                const input = host.querySelector('#lyannSkillOtherInput');
+                input.focus();
+                const center = () => input.scrollIntoView({ block: 'center', behavior: 'smooth' });
+                center();
+                // Le clavier réduit la fenêtre après le focus : le champ est recentré une fois la place connue.
+                const viewport = root.visualViewport || root;
+                const onResize = () => { viewport.removeEventListener('resize', onResize); center(); };
+                viewport.addEventListener('resize', onResize);
+                setTimeout(() => viewport.removeEventListener('resize', onResize), 1500);
                 say('Écrivez la compétence qui n’est pas dans la liste.');
                 return;
             }
@@ -246,6 +259,7 @@
                     }
                     if (plan.kind === 'confirm') {
                         other.hidden = true;
+                        steps.hidden = false;
                         trailLabel.textContent = `« ${text} »`;
                         steps.innerHTML = plan.candidates.map((hit) => `<button type="button" class="lyann-skill-choice" data-add="${esc(hit.node_code)}" data-confirm="1">${esc(hit.label_fr)}</button>`).join('')
                             + `<button type="button" class="lyann-skill-choice is-quiet" data-keep-free="${esc(text)}">Garder « ${esc(text)} »</button>`;

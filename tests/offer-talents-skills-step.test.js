@@ -39,3 +39,13 @@ test('the V2 skills editor loads its taxonomy on every page', () => {
     assert.match(completion, /!window\.LYANN_TAXONOMY_UX && 'taxonomy-ux\.js/);
     assert.match(read('profile-skills-v2.js'), /if \(status\.textContent === loading\) say\(''\);/);
 });
+
+test('« Autre » replaces the category list with the field and recenters it once the keyboard is open', () => {
+    const skills = read('profile-skills-v2.js');
+    const other = skills.slice(skills.indexOf("const otherBtn = event.target.closest('[data-other]');"), skills.indexOf("const addBtn = event.target.closest('[data-add]');"));
+    assert.match(other, /steps\.hidden = true;\s*other\.hidden = false;/);
+    assert.match(other, /scrollIntoView\(\{ block: 'center'/);
+    assert.match(other, /const viewport = root\.visualViewport \|\| root;/);
+    assert.match(skills, /if \(steps\.hidden\) \{ paintSteps\(\); return; \}/, 'Retour brings the list back');
+    assert.match(skills, /function paintSteps\(\) \{\s*other\.hidden = true;\s*steps\.hidden = false;/);
+});

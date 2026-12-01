@@ -108,7 +108,7 @@
             const chain = [
                 !window.LYANN_MARKETPLACE_TAXONOMY && 'marketplace-taxonomy.js?v=20261201a',
                 !window.LYANN_TAXONOMY_UX && 'taxonomy-ux.js?v=20261111a',
-                'profile-skills-v2.js?v=20261201a'
+                'profile-skills-v2.js?v=20261201b'
             ].filter(Boolean);
             const loadNext = () => {
                 const src = chain.shift();
