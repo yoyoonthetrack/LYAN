@@ -7588,9 +7588,22 @@ safeDomReady(() => {
         return (n / 100).toFixed(2).replace('.', ',') + ' €';
     }
 
+    // Les panneaux de la pile Finances apparaissent ensemble (au plus tard après 2,5 s) : la page ne saute pas à chaque réponse.
     window.mountUnifiedFinance = async function () {
         const hosts = document.querySelectorAll('[data-unified-finance], #lyannUnifiedFinanceHub');
         if (!hosts.length) return;
+        const stacks = document.querySelectorAll('.lyann-finance-stack[aria-busy]');
+        const reveal = () => stacks.forEach((stack) => stack.removeAttribute('aria-busy'));
+        const safety = setTimeout(reveal, 2500);
+        try {
+            await paintFinancePanels(hosts);
+        } finally {
+            clearTimeout(safety);
+            reveal();
+        }
+    };
+
+    async function paintFinancePanels(hosts) {
         hosts.forEach((host) => { host.textContent = 'Chargement de vos mouvements…'; });
         await ensureFinancePolicy();
         const policy = window.LYANN_FINANCE_POLICY_UI;
@@ -7614,19 +7627,19 @@ safeDomReady(() => {
         }
         const lines = policy.ledgerLines(userId, data || []);
         hosts.forEach((host) => paintUnifiedFinance(host, lines, host.dataset.filter || 'all'));
-        paintFeeDocuments(userId, client);
-        paintDac7Panel(client);
-        if (!window.LYANN_CANCELLATION_SIMULATION) {
+        const cancellation = new Promise((resolve) => {
+            if (window.LYANN_CANCELLATION_SIMULATION) {
+                resolve(window.LYANN_CANCELLATION_SIMULATION.paint(client));
+                return;
+            }
             const script = document.createElement('script');
             script.src = 'cancellation-simulation.js';
-            script.onload = () => {
-                if (window.LYANN_CANCELLATION_SIMULATION) window.LYANN_CANCELLATION_SIMULATION.paint(client);
-            };
+            script.onload = () => resolve(window.LYANN_CANCELLATION_SIMULATION ? window.LYANN_CANCELLATION_SIMULATION.paint(client) : null);
+            script.onerror = () => resolve(null);
             document.head.appendChild(script);
-        } else {
-            window.LYANN_CANCELLATION_SIMULATION.paint(client);
-        }
-    };
+        });
+        await Promise.allSettled([paintFeeDocuments(userId, client), paintDac7Panel(client), cancellation]);
+    }
 
     function financeLineDetail(line) {
         if (line.detail) return line.detail;
@@ -7657,16 +7670,16 @@ safeDomReady(() => {
             ['all', 'Tout'],
             ['gains', 'Gains'],
             ['expenses', 'Dépenses']
-        ].map(([id, label]) => '<button type="button" data-finance-filter="' + id + '" class="btn ' + (filter === id ? 'btn-primary' : 'btn-outline') + '" style="min-height:36px;">' + label + '</button>').join('');
+        ].map(([id, label]) => '<button type="button" data-finance-filter="' + id + '" class="lyann-finance-filter" aria-pressed="' + (filter === id ? 'true' : 'false') + '">' + label + '</button>').join('');
         const rows = shown.length
             ? shown.map((line) => {
                 const titled = line.label === 'Remboursé' || line.label === 'Mission clôturée partiellement' || line.label === 'Règlement partiel terminé';
                 const title = titled ? line.label : (line.kind === 'gain' ? 'Gain' : 'Dépense');
-                return '<article style="padding:12px 0;border-top:1px solid #E2E8F0;"><strong>' + title + '</strong> · ' + eurosFromCents(line.cents) + '<p style="margin:4px 0 0;color:#64748B;font-size:0.85rem;">' + financeLineDetail(line) + '</p><p style="margin:2px 0 0;color:#64748B;font-size:0.85rem;">' + line.label + '</p></article>';
+                return '<article class="lyann-finance-line"><strong>' + title + '</strong> · <span class="lyann-finance-amount">' + eurosFromCents(line.cents) + '</span><p class="lyann-finance-muted">' + financeLineDetail(line) + '</p><p class="lyann-finance-muted">' + line.label + '</p></article>';
             }).join('')
-            : '<p style="color:#64748B;">' + (lines.length ? (filter === 'gains' ? 'Pas encore de gain.' : 'Pas encore de dépense.') : 'Pas encore de mouvement. Une mission payée ou réalisée apparaîtra ici, sans mélange des gains et des dépenses.') + '</p>';
-        host.innerHTML = '<div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px;">' + filters + '</div>'
-            + '<p style="font-size:0.88rem;margin:0 0 8px;">À recevoir : <strong>' + eurosFromCents(gainWaiting) + '</strong>. Dépenses sécurisées : <strong>' + eurosFromCents(spent) + '</strong>. Remboursé : <strong>' + eurosFromCents(refunded) + '</strong>. Ces montants ne se compensent pas.</p>'
+            : '<p class="lyann-finance-muted">' + (lines.length ? (filter === 'gains' ? 'Pas encore de gain.' : 'Pas encore de dépense.') : 'Pas encore de mouvement. Une mission payée ou réalisée apparaîtra ici, sans mélange des gains et des dépenses.') + '</p>';
+        host.innerHTML = '<div class="lyann-finance-filters">' + filters + '</div>'
+            + '<p class="lyann-finance-totals">À recevoir : <strong>' + eurosFromCents(gainWaiting) + '</strong>. Dépenses sécurisées : <strong>' + eurosFromCents(spent) + '</strong>. Remboursé : <strong>' + eurosFromCents(refunded) + '</strong>. Ces montants ne se compensent pas.</p>'
             + rows;
         host.dataset.filter = filter;
         host.querySelectorAll('[data-finance-filter]').forEach((button) => {
@@ -7710,10 +7723,10 @@ safeDomReady(() => {
         }
         const rows = listed.data || [];
         hosts.forEach((host) => {
-            const intro = '<h4 class="account-section-heading">DOCUMENTS LYANN</h4><p style="margin:0 0 8px;color:#3F5C49;font-size:0.88rem;">Frais et commissions des paiements de test. Ces PDF n’ont pas de valeur comptable.</p>';
+            const intro = '<h4 class="account-section-heading">DOCUMENTS LYANN</h4><p>Frais et commissions des paiements de test. Ces PDF n’ont pas de valeur comptable.</p>';
             const body = rows.length
-                ? rows.map((row) => '<article><div><strong>' + feeDocumentTitle(row.kind) + '</strong><p style="margin:4px 0 0;color:#64748B;font-size:0.85rem;">' + window.escapeHtmlAttr(row.number) + ' · ' + eurosFromCents(row.amount_cents) + ' · ' + window.escapeHtmlAttr(row.fee_policy_version) + '</p></div><button type="button" class="btn btn-outline" data-fee-pdf="' + window.escapeHtmlAttr(row.id) + '">Télécharger</button></article>').join('')
-                : '<p style="color:#64748B;">Aucun document. Une mission payée en test fera apparaître ici la facture des frais ou de la commission.</p>';
+                ? rows.map((row) => '<article><div><strong>' + feeDocumentTitle(row.kind) + '</strong><p class="lyann-finance-muted">' + window.escapeHtmlAttr(row.number) + ' · ' + eurosFromCents(row.amount_cents) + ' · ' + window.escapeHtmlAttr(row.fee_policy_version) + '</p></div><button type="button" class="btn btn-outline" data-fee-pdf="' + window.escapeHtmlAttr(row.id) + '">Télécharger</button></article>').join('')
+                : '<p class="lyann-finance-muted">Aucun document. Une mission payée en test fera apparaître ici la facture des frais ou de la commission.</p>';
             host.innerHTML = intro + body;
             host.querySelectorAll('[data-fee-pdf]').forEach((button) => {
                 button.addEventListener('click', () => {
@@ -7757,7 +7770,7 @@ safeDomReady(() => {
                 info.tax_id_present && info.tax_id_last2 ? 'Numéro fiscal enregistré, se terminant par ' + info.tax_id_last2 + '.' : ''
             ].filter(Boolean).map((line) => '<p>' + window.escapeHtmlAttr(line) + '</p>').join('');
             host.innerHTML = '<h4 class="account-section-heading">RELEVÉ FISCAL</h4>'
-                + '<p style="margin:0;color:#3F5C49;font-size:0.88rem;">Ces informations restent privées. Aucune déclaration n’est envoyée à l’administration.</p>'
+                + '<p>Ces informations restent privées. Aucune déclaration n’est envoyée à l’administration.</p>'
                 + known
                 + '<form>'
                 + field('birth_date', 'Date de naissance', 'date')
@@ -7890,10 +7903,12 @@ safeDomReady(() => {
                             </div>
                             <p style="margin:0; font-size:0.9rem; line-height:1.5; color:rgba(255,255,255,0.88);">Même compte pour demander et réaliser. Les gains et les dépenses restent séparés : rien n’est présenté comme un solde disponible.</p>
                         </div>
-                        <div class="lyann-unified-finance" data-unified-finance style="margin-top:12px;"></div>
-                        <div class="lyann-fee-documents" data-fee-documents></div>
-                        <div class="lyann-dac7-panel" data-dac7-panel></div>
-                        <div class="lyann-cancellation-simulation" data-cancellation-simulation></div>
+                        <div class="lyann-finance-stack" aria-busy="true">
+                            <div class="lyann-unified-finance" data-unified-finance></div>
+                            <div class="lyann-fee-documents" data-fee-documents></div>
+                            <div class="lyann-dac7-panel" data-dac7-panel></div>
+                            <div class="lyann-cancellation-simulation" data-cancellation-simulation></div>
+                        </div>
                         <div class="account-group-box" style="margin-top:12px;">
                             <button type="button" class="account-touch-row" style="width:100%;text-align:left;background:transparent;border:0;cursor:pointer;" onclick="window.openAccountModalSubView('activity').then(() => window.switchActivityTab('missions', window.CURRENT_USER_ID || window.LYANN_AUTH_STATE?.getSnapshot?.()?.userId));">
                                 <div class="row-icon"><i class="ph ph-briefcase"></i></div>

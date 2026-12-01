@@ -3692,6 +3692,83 @@ body.legal-page {
 .lyann-cancellation-simulation article { display: flex; flex-direction: column; gap: 8px; padding-top: 12px; border-top: 1px solid #E2E8F0; }
 .lyann-cancellation-simulation button { min-height: 44px; }
 
+/* Mouvements : filtres en pastilles (même famille que la messagerie), montants et détails sur une seule échelle de texte. */
+.lyann-finance-filters { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 12px; }
+.lyann-finance-filter {
+    min-height: 40px;
+    padding: 0 16px;
+    border-radius: 999px;
+    border: 1px solid #D4DDD2;
+    background: #EFE8D8;
+    color: #24352B;
+    font: inherit;
+    font-size: 0.88rem;
+    font-weight: 700;
+    cursor: pointer;
+}
+.lyann-finance-filter[aria-pressed="true"] { background: #3F7D52; border-color: #3F7D52; color: #FFFFFF; }
+.lyann-finance-filter:focus-visible { outline: 3px solid var(--lyann-green-action, #176640); outline-offset: 2px; }
+.lyann-finance-totals { margin: 0 0 8px; font-size: 0.9rem; line-height: 1.45; color: #17231C; }
+.lyann-finance-totals strong,
+.lyann-finance-amount { white-space: nowrap; }
+.lyann-finance-line { padding: 12px 0; border-top: 1px solid #EAE6DF; font-size: 0.92rem; color: #17231C; }
+.lyann-finance-muted { margin: 4px 0 0; font-size: 0.86rem; line-height: 1.45; color: #64748B; }
+
+/* Compte › Finances : chaque panneau est une carte comme les autres groupes du compte.
+   Tant que la pile charge, un seul squelette tient la place, puis tout apparaît d'un coup. */
+.lyann-finance-stack { display: flex; flex-direction: column; gap: 12px; margin-top: 12px; }
+.lyann-finance-stack[aria-busy="true"] > * { display: none; }
+.lyann-finance-stack[aria-busy="true"]::before {
+    content: '';
+    display: block;
+    height: 320px;
+    border-radius: 18px;
+    background: linear-gradient(90deg, #ECEFEA 25%, #F6F8F4 37%, #ECEFEA 63%);
+    background-size: 400% 100%;
+    animation: lyann-skel-shimmer 1.4s ease infinite;
+}
+@media (prefers-reduced-motion: reduce) {
+    .lyann-finance-stack[aria-busy="true"]::before { animation: none; background: #ECEFEA; }
+}
+.lyann-finance-stack > .lyann-unified-finance,
+.lyann-finance-stack > .lyann-fee-documents,
+.lyann-finance-stack > .lyann-dac7-panel,
+.lyann-finance-stack > .lyann-cancellation-simulation {
+    margin: 0;
+    padding: 16px 18px;
+    background: #FFFFFF;
+    border: 1px solid #EAE6DF;
+    border-radius: 18px;
+    box-sizing: border-box;
+    font-size: 0.9rem;
+    line-height: 1.45;
+    color: #3F5C49;
+}
+.lyann-finance-stack > :empty { display: none; }
+.lyann-finance-stack .account-section-heading { margin: 0 0 6px !important; }
+.lyann-finance-stack p { margin: 0 0 8px; }
+.lyann-finance-stack p:last-child { margin-bottom: 0; }
+.lyann-finance-stack .lyann-finance-muted { margin: 4px 0 0; }
+.lyann-finance-stack strong { color: #17231C; }
+.lyann-finance-stack .lyann-dac7-panel form { display: flex; flex-direction: column; gap: 10px; }
+.lyann-finance-stack .lyann-dac7-panel label { color: #17231C; font-weight: 600; font-size: 0.88rem; }
+.lyann-finance-stack .lyann-dac7-panel input {
+    width: 100%;
+    min-height: 48px;
+    padding: 12px 16px;
+    border: 1px solid #E5DFD5;
+    border-radius: 14px;
+    background: #FFFFFF;
+    color: #17231C;
+    font: inherit;
+    font-size: 16px;
+    font-weight: 400;
+    box-sizing: border-box;
+}
+.lyann-finance-stack .lyann-dac7-panel button,
+.lyann-finance-stack .lyann-cancellation-simulation button { width: 100%; }
+#userAccountModal .account-touch-row { font: inherit; text-align: left; }
+
 .lyann-cgu-accept input,
 .lyann-adult-signup input {
     margin-top: 3px;
