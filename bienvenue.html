@@ -48,7 +48,7 @@
         })();
     </script>
     <style>html.lyann-boot-splash-skip .lyann-boot-splash{display:none!important}</style>
-    <script>(function(){try{var seen=Number(sessionStorage.getItem('lyann_boot_splash_seen')||0);var recent=seen>100000&&(Date.now()-seen)<8000;var skip=recent||/Playwright|HeadlessChrome/i.test(navigator.userAgent);if(skip)document.documentElement.classList.add('lyann-boot-splash-skip');}catch(e){}})();</script>
+    <script>(function(){try{var seen=Number(sessionStorage.getItem('lyann_boot_splash_seen')||0);var recent=seen>100000&&(Date.now()-seen)<8000;var skip=recent||/Playwright|HeadlessChrome/i.test(navigator.userAgent);if(skip)document.documentElement.classList.add('lyann-boot-splash-skip');addEventListener('pagehide',function(){try{sessionStorage.setItem('lyann_boot_splash_seen',String(Date.now()));}catch(e){}});}catch(e){}})();</script>
 <link rel="stylesheet" href="business.css">
 <link rel="stylesheet" href="native-guest-premium.css">
 </head>

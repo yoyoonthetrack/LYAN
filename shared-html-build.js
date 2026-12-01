@@ -163,7 +163,7 @@ function injectSharedStylesheet(html) {
 }
 
 const BOOT_SPLASH_SKIP_SCRIPT = `<style>html.lyann-boot-splash-skip .lyann-boot-splash{display:none!important}</style>
-    <script>(function(){try{var seen=Number(sessionStorage.getItem('lyann_boot_splash_seen')||0);var recent=seen>100000&&(Date.now()-seen)<8000;var skip=recent||/Playwright|HeadlessChrome/i.test(navigator.userAgent);if(skip)document.documentElement.classList.add('lyann-boot-splash-skip');}catch(e){}})();</script>`;
+    <script>(function(){try{var seen=Number(sessionStorage.getItem('lyann_boot_splash_seen')||0);var recent=seen>100000&&(Date.now()-seen)<8000;var skip=recent||/Playwright|HeadlessChrome/i.test(navigator.userAgent);if(skip)document.documentElement.classList.add('lyann-boot-splash-skip');addEventListener('pagehide',function(){try{sessionStorage.setItem('lyann_boot_splash_seen',String(Date.now()));}catch(e){}});}catch(e){}})();</script>`;
 const BOOT_SPLASH_MARKUP = `<div id="lyannBootSplash" class="lyann-boot-splash" role="status" aria-label="Chargement de LYANN" style="position:fixed;inset:0;z-index:2147483000;display:flex;align-items:center;justify-content:center;background:#F8F8F5;border:0;margin:0;padding:0;box-shadow:none;">
   <img src="lyann-boot-logo.webp" alt="" width="132" height="132" decoding="async" style="width:132px;height:132px;border:0;outline:none;box-shadow:none;background:#F8F8F5;display:block;border-radius:0;mix-blend-mode:darken;">
 </div>
