@@ -3256,22 +3256,29 @@ function notifyActionUnavailable(err) {
 }
 
 const STRIPE_TEST_NOTICE = 'Mode test — Aucun argent réel';
+const PAYMENTS_PAUSED_MESSAGE = 'Le paiement sécurisé est temporairement indisponible. La mission ne démarre pas tant que le paiement n’est pas sécurisé.';
+let securePaymentsOpen = null;
 
 async function stripeTestCheckoutAllowed() {
+    let allowed = false;
     try {
         const client = window.LYANN_API_CLIENT;
-        if (!client || typeof client.authorizedBackendJson !== 'function') return false;
-        const outcome = await client.authorizedBackendJson('/v1/payments/config', { method: 'GET' });
-        const data = outcome && outcome.data;
-        if (!outcome || outcome.error || !data) return false;
-        const key = String(data.publishableKey || '');
-        if (data.stripe_mode !== 'test') return false;
-        if (key.startsWith('pk_live_') || !key.startsWith('pk_test_')) return false;
-        if (data.payments_audience !== 'stripe_test_beta') return false;
-        return data.test_notice === STRIPE_TEST_NOTICE;
+        if (client && typeof client.authorizedBackendJson === 'function') {
+            const outcome = await client.authorizedBackendJson('/v1/payments/config', { method: 'GET' });
+            const data = outcome && outcome.data;
+            const key = String(data && data.publishableKey || '');
+            allowed = !!(outcome && !outcome.error && data
+                && data.stripe_mode === 'test'
+                && key.startsWith('pk_test_')
+                && !key.startsWith('pk_live_')
+                && data.payments_audience === 'stripe_test_beta'
+                && data.test_notice === STRIPE_TEST_NOTICE);
+        }
     } catch (_) {
-        return false;
+        allowed = false;
     }
+    securePaymentsOpen = allowed;
+    return allowed;
 }
 
 function showStripeTestNotice() {
@@ -3423,7 +3430,7 @@ async function handleChatAction(actionId, missionOrExtra = null, extraDataInput 
     else if (actionId === 'PAY_MISSION') {
         const allowed = await stripeTestCheckoutAllowed();
         if (!allowed) {
-            const paymentsPaused = 'Les paiements sécurisés seront prochainement disponibles. La proposition et la mission restent actifs.';
+            const paymentsPaused = PAYMENTS_PAUSED_MESSAGE;
             if (typeof chatToast === 'function') chatToast(paymentsPaused);
             else if (typeof window.lyannAlert === 'function') window.lyannAlert(paymentsPaused);
             return;
@@ -6606,6 +6613,7 @@ function renderTimelineCard(msg) {
  * Never infers payment/mission phase from the wake message alone.
  */
 async function paintDealContextFromServer(contact, userId, token, scopeSnap) {
+    await stripeTestCheckoutAllowed();
     const contactId = contact && contact.id;
     if (!contactId || !userId) return { applied: false };
     // Capture E1 options from the contact that started this refresh — never the live
@@ -7087,7 +7095,10 @@ function paintActiveDossierCard() {
             main.className = 'chat-todo-action-main';
             const hint = document.createElement('span');
             hint.className = 'chat-todo-action-hint';
-            if (payable) {
+            if (securePaymentsOpen === false) {
+                main.textContent = 'Paiement temporairement indisponible';
+                hint.textContent = 'La mission ne démarre pas tant que le paiement n’est pas sécurisé.';
+            } else if (payable) {
                 main.textContent = (/^Réessayer/i.test(action.label) ? 'Réessayer · ' : 'Payer ') + dossierEuros(payable.totalCents) + step;
                 hint.textContent = dossierEuros(payable.serviceCents) + ' de prestation + ' + dossierEuros(payable.feeCents) + ' de frais de protection LYANN · total confirmé avant validation';
             } else {
