@@ -2,6 +2,8 @@
 <html lang="fr">
 <head>
     <meta charset="UTF-8">
+    <script src="lyann-features.js"></script>
+    <script src="lyann-rail.js"></script>
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
     <title>LYANN — Découvrir</title>
     <meta name="description" content="Découvrez tous les artisans, professionnels et membres recommandés en Guadeloupe, Martinique, Guyane et La Réunion.">
@@ -17,7 +19,7 @@
     <link rel="stylesheet" href="vendor/fonts/lyann-fonts.css">
     
     <!-- Phosphor Icons -->
-    <link rel="stylesheet" href="vendor/phosphor/phosphor.css?v=2.1.2">
+    <link rel="stylesheet" href="vendor/phosphor/phosphor.css?v=2.1.2-lyann1">
     
     <!-- Styles -->
     <link rel="stylesheet" href="style.css?v=20261112a">
@@ -27,7 +29,7 @@
     <link rel="stylesheet" href="lyann-palette-v31b.css?v=20261114a">
     <link rel="stylesheet" href="editorial-highlights.css?v=20261111b">
     <link rel="stylesheet" href="lyann-layout.css?v=20261112a">
-    <link rel="stylesheet" href="discover-v3.css?v=20261114b">
+    <link rel="stylesheet" href="discover-v3.css?v=20261201a">
     <link rel="stylesheet" href="universe-header.css?v=20261027v28">
 <link rel="stylesheet" href="business.css">
 
@@ -262,6 +264,9 @@
             </div>
             <div id="discoverHighlightsRail" class="lyann-highlight-rail"></div>
         </section>
+        <script src="editorial-highlights-view.js?v=20261201a"></script>
+        <script src="discover-seasonal.js?v=20261123a"></script>
+        <script>window.LYANN_HIGHLIGHTS.reserve(document.getElementById('discoverHighlights'), window.LYANN_SEASONAL && window.LYANN_SEASONAL.SEASONAL_HIGHLIGHTS);</script>
 
         <a class="discover-map-promo" href="results.html?mode=annonces&amp;view=map" aria-labelledby="discoverMapTitle" aria-describedby="discoverMapDesc">
             <img class="discover-map-promo-art" src="assets/discover/map-island.svg" alt="" width="640" height="480" loading="lazy" decoding="async">
@@ -1308,9 +1313,7 @@
     <script src="commune-distance.js?v=20261019-drom5"></script>
     <script src="explorer-repository.js?v=20260922e"></script>
     <script src="lyann-skeleton.js?v=20261025skel"></script>
-    <script src="editorial-highlights-view.js?v=20261123a"></script>
-    <script src="discover-seasonal.js?v=20261123a"></script>
-    <script src="discover-page.js?v=20261123a" defer></script>
+    <script src="discover-page.js?v=20261201a" defer></script>
     <script src="script.js?v=20261019-drom5"></script>
 
     <!-- ========== BOUTON FLOTTANT SPEED-DIAL (BAS À GAUCHE) ========== -->

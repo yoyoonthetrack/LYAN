@@ -642,6 +642,22 @@ h1, h2, h3, h4 {
     background: rgba(231, 111, 81, 0.1);
 }
 
+/* Professional space: its links appear only once the server has said it is open (initProSpaceAvailability, script.js). */
+html:not([data-pro-space="available"]) a[href^="professional.html"] {
+    display: none !important;
+}
+/* Bokantaj is closed in this version (lyann-features.js): no entry point anywhere. */
+html[data-bokantaj="off"] a[href^="feed.html"],
+html[data-bokantaj="off"] a[href^="/feed"],
+html[data-bokantaj="off"] .nav-link-bokantaj,
+html[data-bokantaj="off"] #sdActionBokantaj,
+html[data-bokantaj="off"] .bokantaj-feature-section,
+html[data-bokantaj="off"] .feed-preview-section,
+html[data-bokantaj="off"] .profile-section-card:has(#accountBokantajContainer),
+html[data-bokantaj="off"] [data-bokantaj-entry] {
+    display: none !important;
+}
+
 .mobile-header-actions {
     display: flex !important;
     align-items: center !important;
@@ -1467,7 +1483,7 @@ body:has(.hero) .feed-preview-section {
 }
 
 .testimonial-slide blockquote {
-    font-family: 'Plus Jakarta Sans', sans-serif;
+    font-family: 'Outfit', sans-serif;
     font-size: 1.12rem;
     font-weight: 500;
     font-style: italic;
@@ -3691,6 +3707,83 @@ body.legal-page {
 .lyann-cancellation-simulation { margin-top: 18px; display: flex; flex-direction: column; gap: 8px; }
 .lyann-cancellation-simulation article { display: flex; flex-direction: column; gap: 8px; padding-top: 12px; border-top: 1px solid #E2E8F0; }
 .lyann-cancellation-simulation button { min-height: 44px; }
+
+/* Mouvements : filtres en pastilles (même famille que la messagerie), montants et détails sur une seule échelle de texte. */
+.lyann-finance-filters { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 12px; }
+.lyann-finance-filter {
+    min-height: 40px;
+    padding: 0 16px;
+    border-radius: 999px;
+    border: 1px solid #D4DDD2;
+    background: #EFE8D8;
+    color: #24352B;
+    font: inherit;
+    font-size: 0.88rem;
+    font-weight: 700;
+    cursor: pointer;
+}
+.lyann-finance-filter[aria-pressed="true"] { background: #3F7D52; border-color: #3F7D52; color: #FFFFFF; }
+.lyann-finance-filter:focus-visible { outline: 3px solid var(--lyann-green-action, #176640); outline-offset: 2px; }
+.lyann-finance-totals { margin: 0 0 8px; font-size: 0.9rem; line-height: 1.45; color: #17231C; }
+.lyann-finance-totals strong,
+.lyann-finance-amount { white-space: nowrap; }
+.lyann-finance-line { padding: 12px 0; border-top: 1px solid #EAE6DF; font-size: 0.92rem; color: #17231C; }
+.lyann-finance-muted { margin: 4px 0 0; font-size: 0.86rem; line-height: 1.45; color: #64748B; }
+
+/* Compte › Finances : chaque panneau est une carte comme les autres groupes du compte.
+   Tant que la pile charge, un seul squelette tient la place, puis tout apparaît d'un coup. */
+.lyann-finance-stack { display: flex; flex-direction: column; gap: 12px; margin-top: 12px; }
+.lyann-finance-stack[aria-busy="true"] > * { display: none; }
+.lyann-finance-stack[aria-busy="true"]::before {
+    content: '';
+    display: block;
+    height: max(320px, 70vh);
+    border-radius: 18px;
+    background: linear-gradient(90deg, #ECEFEA 25%, #F6F8F4 37%, #ECEFEA 63%);
+    background-size: 400% 100%;
+    animation: lyann-skel-shimmer 1.4s ease infinite;
+}
+@media (prefers-reduced-motion: reduce) {
+    .lyann-finance-stack[aria-busy="true"]::before { animation: none; background: #ECEFEA; }
+}
+.lyann-finance-stack > .lyann-unified-finance,
+.lyann-finance-stack > .lyann-fee-documents,
+.lyann-finance-stack > .lyann-dac7-panel,
+.lyann-finance-stack > .lyann-cancellation-simulation {
+    margin: 0;
+    padding: 16px 18px;
+    background: #FFFFFF;
+    border: 1px solid #EAE6DF;
+    border-radius: 18px;
+    box-sizing: border-box;
+    font-size: 0.9rem;
+    line-height: 1.45;
+    color: #3F5C49;
+}
+.lyann-finance-stack > :empty { display: none; }
+.lyann-finance-stack .account-section-heading { margin: 0 0 6px !important; }
+.lyann-finance-stack p { margin: 0 0 8px; }
+.lyann-finance-stack p:last-child { margin-bottom: 0; }
+.lyann-finance-stack .lyann-finance-muted { margin: 4px 0 0; }
+.lyann-finance-stack strong { color: #17231C; }
+.lyann-finance-stack .lyann-dac7-panel form { display: flex; flex-direction: column; gap: 10px; }
+.lyann-finance-stack .lyann-dac7-panel label { color: #17231C; font-weight: 600; font-size: 0.88rem; }
+.lyann-finance-stack .lyann-dac7-panel input {
+    width: 100%;
+    min-height: 48px;
+    padding: 12px 16px;
+    border: 1px solid #E5DFD5;
+    border-radius: 14px;
+    background: #FFFFFF;
+    color: #17231C;
+    font: inherit;
+    font-size: 16px;
+    font-weight: 400;
+    box-sizing: border-box;
+}
+.lyann-finance-stack .lyann-dac7-panel button,
+.lyann-finance-stack .lyann-cancellation-simulation button { width: 100%; }
+#userAccountModal .account-touch-row { font: inherit; text-align: left; }
 
 .lyann-cgu-accept input,
 .lyann-adult-signup input {
@@ -6246,7 +6339,21 @@ input:checked + .slider:before {
     gap: 14px;
 }
 
+/* Trois profils de 60px : la colonne ne saute pas quand ils arrivent. */
+.top-talents-list:not([data-state]),
+.top-talents-list[data-state="LOADING"] {
+    min-height: 208px;
+}
+
+/* Tant que le premier état du fil n'est pas connu, la colonne latérale et le
+   pied de page restent sous la ligne de flottaison au lieu d'être repoussés. */
+#flashFeedContainer[data-feed-pending] {
+    min-height: 100vh;
+}
+
 .top-talent-item {
+    font: inherit;
+    color: inherit;
     display: flex;
     align-items: center;
     gap: 12px;
@@ -8208,6 +8315,25 @@ input:checked + .slider:before {
     }
     #chatModal .chat-header-info strong {
         font-size: 0.88rem;
+    }
+}
+/* Très petits écrans : la pastille « Dossiers » garde l'icône et le nombre (son libellé accessible reste complet),
+   et la zone de saisie garde son invite sur une ligne. */
+@media (max-width: 360px) {
+    .chat-missions-together-label {
+        display: none;
+    }
+    .chat-missions-together::after {
+        content: attr(data-count);
+        font-weight: 800;
+    }
+    #chatModal #chatInputField {
+        padding-left: 12px !important;
+        padding-right: 12px !important;
+    }
+    #chatModal .chat-send-btn-mobile {
+        width: 44px;
+        padding: 0 !important;
     }
 }
 @media (max-width: 430px) {
@@ -12509,6 +12635,150 @@ body.is-native-app .navbar.scrolled,
 #modal-request-help .wizard-step[data-step="2"] > h4 {
     margin-top: 12px;
 }
+
+/* Titre, domaine et catégorie : l'étape tient sur un écran d'iPhone clavier fermé, et défile naturellement en dessous. */
+#modal-request-help .wizard-step-compact {
+    padding: 14px 20px 16px !important;
+}
+#modal-request-help .wizard-step-compact #wizardTitleBlock {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    column-gap: 12px;
+    row-gap: 8px;
+    margin: 0 0 14px !important;
+}
+#modal-request-help .wizard-step-compact #wizardTitleBlock > * {
+    grid-column: 1 / -1;
+}
+#modal-request-help .wizard-step-compact #wizardTitleHeading {
+    grid-column: 1;
+    grid-row: 1;
+    font-size: 1rem;
+    margin: 0 !important;
+}
+#modal-request-help .wizard-step-compact #wizardTitleSuggest {
+    grid-column: 2;
+    grid-row: 1;
+    align-self: center;
+    min-height: 40px;
+    padding: 6px 14px !important;
+    font-size: 0.82rem !important;
+}
+#modal-request-help .wizard-step-compact #wizardTitleSuggest[hidden],
+#modal-request-help .wizard-step-compact #wizardTitleBlock > p[hidden] {
+    display: none !important;
+}
+#modal-request-help .wizard-step-compact .wizard-title-status {
+    margin: -4px 0 0;
+    font-size: 0.8rem;
+    line-height: 1.3;
+}
+#modal-request-help .wizard-step-compact .wizard-title-choices {
+    gap: 6px;
+}
+#modal-request-help .wizard-step-compact .wizard-title-choice {
+    padding: 8px 12px;
+    align-items: center;
+}
+#modal-request-help .wizard-step-compact .wizard-title-choice input {
+    margin-top: 0;
+}
+#modal-request-help .wizard-step-compact #wizardTitleEdit:not([hidden]) {
+    position: relative;
+    margin-top: 2px !important;
+}
+#modal-request-help .wizard-step-compact #wizardTitleEdit label {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    white-space: nowrap;
+}
+#modal-request-help .wizard-step-compact #wizardTitleCounter {
+    position: absolute;
+    right: 14px;
+    top: 50%;
+    transform: translateY(-50%);
+    margin: 0 !important;
+    font-size: 0.76rem !important;
+    font-variant-numeric: tabular-nums;
+    pointer-events: none;
+}
+#modal-request-help .wizard-step-compact #wizardTitleInput {
+    padding-right: 64px !important;
+}
+#modal-request-help .wizard-step-compact > h4 {
+    font-size: 1rem !important;
+    margin: 0 0 8px !important;
+}
+#modal-request-help .wizard-step-compact > p[hidden] {
+    display: none !important;
+}
+#modal-request-help .wizard-step-compact > label {
+    font-size: 0.85rem;
+    margin-bottom: 3px !important;
+}
+#modal-request-help .wizard-step-compact > select {
+    min-height: 44px !important;
+    padding: 9px 14px !important;
+    margin-bottom: 10px !important;
+    font-size: 16px !important;
+}
+.wizard-class-banner {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 6px 8px;
+    width: 100%;
+    box-sizing: border-box;
+    margin: 0 0 10px;
+    padding: 7px 12px;
+    border: 1px solid rgba(74, 124, 89, 0.25);
+    border-radius: 10px;
+    background: rgba(74, 124, 89, 0.08);
+    color: #1F3827;
+    font-size: 0.86rem;
+    line-height: 1.3;
+}
+.wizard-class-banner > i {
+    flex-shrink: 0;
+    font-size: 1.05rem;
+    color: #4A7C59;
+}
+.wizard-class-banner.is-pending {
+    border-color: rgba(229, 179, 69, 0.45);
+    background: #FFF9EC;
+    color: #7A5804;
+}
+.wizard-class-banner.is-pending > i {
+    color: #C99520;
+}
+.wizard-class-banner-text {
+    flex: 1 1 0;
+    min-width: 0;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+.wizard-class-banner-picks {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    flex: 1 1 100%;
+}
+.wizard-class-pick {
+    min-height: 40px;
+    padding: 6px 14px;
+    border: 1px solid rgba(229, 179, 69, 0.6);
+    border-radius: 999px;
+    background: #fff;
+    color: #5C4303;
+    font: inherit;
+    font-weight: 600;
+    cursor: pointer;
+}
 #modal-request-help .modal-footer {
     gap: 16px;
 }
@@ -15012,9 +15282,28 @@ body.bokantaj-trim-open.keyboard-open .bokantaj-trim {
 #lyannProfileAnnonces .explorer-annonce-actions { grid-area: actions; display: flex; flex-direction: row; flex-wrap: nowrap; gap: 8px; min-width: 0; }
 #lyannProfileAnnonces .explorer-annonce-photo { width: 56px; height: 56px; border-radius: 16px; object-fit: cover; background: #f3f6f3; }
 #lyannProfileAnnonces .explorer-annonce-taxonomy {
-    align-self: start;
+    --pill-bg: #F6EEDD;
+    position: relative;
+    display: block;
+    width: fit-content;
     max-width: 100%;
+    box-sizing: border-box;
+    align-self: start;
     margin: 0 0 4px;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: clip;
+}
+/* Libellé trop long : le début reste net, la fin s'efface dans la pastille (le texte complet reste lu et au survol). */
+#lyannProfileAnnonces .explorer-annonce-taxonomy.is-clipped::after {
+    content: "";
+    position: absolute;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    width: 36px;
+    background: linear-gradient(to right, rgba(246, 238, 221, 0), var(--pill-bg) 78%);
+    pointer-events: none;
 }
 #lyannProfileAnnonces .explorer-annonce-title {
     margin: 0 0 2px;
@@ -15558,6 +15847,15 @@ html.lyann-scroll-lock .hamburger-drawer-card {
 }
 
 /* 3. UNIFIED FORM CONTROLS */
+input:not([type]),
+input[type="text"],
+input[type="email"],
+input[type="search"],
+input[type="tel"],
+input[type="url"] {
+    text-overflow: ellipsis;
+}
+
 input[type="text"],
 input[type="email"],
 input[type="password"],
@@ -16688,7 +16986,7 @@ body.capacitor-native .nav-msg-btn,
    Hierarchy: publication message first; chrome (meta, social, owner actions) quieter. */
 .flash-card .lyann-author-name,
 .flash-card .flash-author-info strong.lyann-author-name {
-    font-family: 'Plus Jakarta Sans', sans-serif !important;
+    font-family: 'Outfit', sans-serif !important;
     font-weight: 600 !important;
     font-size: 0.92rem !important;
     color: #17231C !important;
@@ -16706,7 +17004,7 @@ body.capacitor-native .nav-msg-btn,
 }
 
 .flash-card .lyann-card-title {
-    font-family: 'Outfit', 'Plus Jakarta Sans', sans-serif !important;
+    font-family: 'Outfit', sans-serif !important;
     font-weight: 650 !important;
     font-size: 1.15rem !important;
     color: #17231C !important;
@@ -16716,7 +17014,7 @@ body.capacitor-native .nav-msg-btn,
 
 .flash-card .lyann-card-description,
 .flash-card .flash-card-body {
-    font-family: 'Plus Jakarta Sans', sans-serif !important;
+    font-family: 'Outfit', sans-serif !important;
     font-weight: 450 !important;
     font-size: 1.05rem !important;
     color: #334155 !important;
@@ -16845,7 +17143,7 @@ body.is-native-app .navbar .nav-auth-btn {
     display: flex !important;
     flex-direction: column !important;
     box-shadow: 0 -8px 30px rgba(0, 0, 0, 0.12) !important;
-    font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif !important;
+    font-family: 'Outfit', -apple-system, BlinkMacSystemFont, sans-serif !important;
 }
 
 @media (min-width: 768px) {
@@ -17301,7 +17599,7 @@ body.is-native-app .navbar .nav-auth-btn {
 
 /* Mobile Hamburger Drawer Polish */
 .mobile-drawer-v3 {
-    font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif;
+    font-family: 'Outfit', -apple-system, BlinkMacSystemFont, sans-serif;
 }
 
 .mobile-drawer-profile-card {
@@ -17469,17 +17767,44 @@ body.is-native-app .navbar .nav-auth-btn {
         border-radius: 0 !important;
     }
 
+    /* Sous 1024 px, la colonne latérale devient une rangée de sections placée sous l'en-tête :
+       le <main> s'efface du rendu pour que l'en-tête, la rangée et le contenu partagent la même colonne. */
+    .account-desktop-main {
+        display: contents !important;
+    }
+
+    .account-main-header {
+        order: 0 !important;
+    }
+
     .account-desktop-sidebar {
+        order: 1 !important;
+        flex: 0 0 auto !important;
         display: flex !important;
         flex-direction: row !important;
         align-items: center !important;
         width: 100% !important;
         min-width: 0 !important;
         overflow-x: auto !important;
+        overflow-y: hidden !important;
+        scrollbar-width: none !important;
         border-right: 0 !important;
         border-bottom: 1px solid #EAE6DF !important;
-        padding: 8px 12px !important;
+        padding: 10px 16px !important;
+        background: #FFFFFF !important;
         box-sizing: border-box !important;
+    }
+
+    .account-desktop-sidebar::-webkit-scrollbar {
+        display: none;
+    }
+
+    /* Rangée des sections : le geste horizontal lui appartient, avec élan, sans tirer la page ni la fenêtre. */
+    .account-desktop-sidebar {
+        touch-action: pan-x;
+        overscroll-behavior-x: contain;
+        -webkit-overflow-scrolling: touch;
+        scroll-behavior: auto;
     }
 
     .account-desktop-sidebar .sidebar-user-profile,
@@ -17495,17 +17820,37 @@ body.is-native-app .navbar .nav-auth-btn {
     }
 
     .account-desktop-sidebar .sidebar-nav-btn {
+        display: inline-flex !important;
+        align-items: center !important;
+        gap: 6px !important;
+        flex: 0 0 auto !important;
         white-space: nowrap !important;
         min-height: 44px !important;
+        padding: 0 16px !important;
+        border-radius: 999px !important;
+        border: 1px solid #D4DDD2 !important;
+        background: #EFE8D8 !important;
+        color: #24352B !important;
+        font-family: 'Outfit', sans-serif !important;
+        font-size: 0.86rem !important;
+        font-weight: 700 !important;
+        cursor: pointer !important;
+        -webkit-tap-highlight-color: transparent;
     }
 
-    .account-desktop-main {
-        flex: 1 !important;
-        display: flex !important;
-        flex-direction: column !important;
-        width: 100% !important;
-        height: 100% !important;
-        background: #FDFCF9 !important;
+    .account-desktop-sidebar .sidebar-nav-btn i {
+        font-size: 1.05rem !important;
+    }
+
+    .account-desktop-sidebar .sidebar-nav-btn.active {
+        background: #3F7D52 !important;
+        border-color: #3F7D52 !important;
+        color: #FFFFFF !important;
+    }
+
+    .account-main-body {
+        order: 2 !important;
+        min-height: 0 !important;
     }
 
     .account-main-header {
@@ -17554,7 +17899,7 @@ body.is-native-app .navbar .nav-auth-btn {
     }
 
     .account-main-title {
-        font-family: 'Outfit', 'Plus Jakarta Sans', sans-serif !important;
+        font-family: 'Outfit', sans-serif !important;
         font-size: 1.1rem !important;
         font-weight: 700 !important;
         color: #17231C !important;
@@ -17594,7 +17939,7 @@ body.is-native-app .navbar .nav-auth-btn {
     }
 
     .account-section-heading {
-        font-family: 'Outfit', 'Plus Jakarta Sans', sans-serif !important;
+        font-family: 'Outfit', sans-serif !important;
         font-size: 0.78rem !important;
         font-weight: 800 !important;
         color: #64748B !important;
@@ -17646,7 +17991,7 @@ body.is-native-app .navbar .nav-auth-btn {
     }
 
     .identity-display-name {
-        font-family: 'Outfit', 'Plus Jakarta Sans', sans-serif !important;
+        font-family: 'Outfit', sans-serif !important;
         font-size: 1.15rem !important;
         font-weight: 700 !important;
         color: #17231C !important;
@@ -17718,7 +18063,7 @@ body.is-native-app .navbar .nav-auth-btn {
     }
 
     .account-touch-row .row-title {
-        font-family: 'Outfit', 'Plus Jakarta Sans', sans-serif !important;
+        font-family: 'Outfit', sans-serif !important;
         font-size: 0.96rem !important;
         font-weight: 700 !important;
         color: #17231C !important;
@@ -17764,17 +18109,42 @@ body.is-native-app .navbar .nav-auth-btn {
         flex-direction: column !important;
     }
 
+    #userAccountModal .account-shell-container {
+        flex: 1 1 auto !important;
+        min-height: 0 !important;
+        max-width: none !important;
+        margin: 0 !important;
+        border-radius: 0 !important;
+        box-shadow: none !important;
+    }
+
+    .account-desktop-main {
+        display: contents !important;
+    }
+
     .account-desktop-sidebar {
+        order: 1 !important;
+        flex: 0 0 auto !important;
         display: flex !important;
         flex-direction: row !important;
         align-items: center !important;
         width: 100% !important;
         min-width: 0 !important;
         overflow-x: auto !important;
+        overflow-y: hidden !important;
+        scrollbar-width: none !important;
         border-right: 0 !important;
         border-bottom: 1px solid #EAE6DF !important;
-        padding: 8px 12px !important;
+        padding: 12px 28px !important;
+        background: #FFFFFF !important;
         box-sizing: border-box !important;
+        touch-action: pan-x;
+        overscroll-behavior-x: contain;
+        -webkit-overflow-scrolling: touch;
+    }
+
+    .account-desktop-sidebar::-webkit-scrollbar {
+        display: none;
     }
 
     .account-desktop-sidebar .sidebar-user-profile,
@@ -17790,17 +18160,36 @@ body.is-native-app .navbar .nav-auth-btn {
     }
 
     .account-desktop-sidebar .sidebar-nav-btn {
+        display: inline-flex !important;
+        align-items: center !important;
+        gap: 6px !important;
+        flex: 0 0 auto !important;
         white-space: nowrap !important;
         min-height: 44px !important;
+        padding: 0 16px !important;
+        border-radius: 999px !important;
+        border: 1px solid #D4DDD2 !important;
+        background: #EFE8D8 !important;
+        color: #24352B !important;
+        font-family: 'Outfit', sans-serif !important;
+        font-size: 0.88rem !important;
+        font-weight: 700 !important;
+        cursor: pointer !important;
     }
 
-    .account-desktop-main {
-        flex: 1 !important;
-        display: flex !important;
-        flex-direction: column !important;
+    .account-desktop-sidebar .sidebar-nav-btn i {
+        font-size: 1.05rem !important;
+    }
+
+    .account-desktop-sidebar .sidebar-nav-btn.active {
+        background: #3F7D52 !important;
+        border-color: #3F7D52 !important;
+        color: #FFFFFF !important;
     }
 
     .account-main-header {
+        order: 0 !important;
+        flex: 0 0 auto !important;
         display: flex !important;
         align-items: center !important;
         justify-content: space-between !important;
@@ -17829,7 +18218,7 @@ body.is-native-app .navbar .nav-auth-btn {
     }
 
     .account-main-title {
-        font-family: 'Outfit', 'Plus Jakarta Sans', sans-serif !important;
+        font-family: 'Outfit', sans-serif !important;
         font-size: 1.25rem !important;
         font-weight: 700 !important;
         color: #17231C !important;
@@ -17844,9 +18233,11 @@ body.is-native-app .navbar .nav-auth-btn {
     }
 
     .account-main-body {
+        order: 2 !important;
+        flex: 1 1 auto !important;
+        min-height: 0 !important;
         padding: 24px 28px !important;
         box-sizing: border-box !important;
-        max-height: calc(90vh - 75px) !important;
         overflow-y: auto !important;
     }
 
@@ -17891,7 +18282,7 @@ body.is-native-app .navbar .nav-auth-btn {
     }
 
     .identity-display-name {
-        font-family: 'Outfit', 'Plus Jakarta Sans', sans-serif !important;
+        font-family: 'Outfit', sans-serif !important;
         font-size: 1.18rem !important;
         font-weight: 700 !important;
         color: #17231C !important;
@@ -17945,7 +18336,7 @@ body.is-native-app .navbar .nav-auth-btn {
     }
 
     .account-touch-row .row-title {
-        font-family: 'Outfit', 'Plus Jakarta Sans', sans-serif !important;
+        font-family: 'Outfit', sans-serif !important;
         font-size: 1rem !important;
         font-weight: 700 !important;
         color: #17231C !important;
@@ -18042,7 +18433,7 @@ body.is-native-app .navbar .nav-auth-btn {
     }
 
     .sidebar-user-name {
-        font-family: 'Outfit', 'Plus Jakarta Sans', sans-serif !important;
+        font-family: 'Outfit', sans-serif !important;
         font-size: 1.1rem !important;
         font-weight: 700 !important;
         color: #17231C !important;
@@ -18079,7 +18470,7 @@ body.is-native-app .navbar .nav-auth-btn {
         border-radius: 14px !important;
         background: transparent !important;
         border: none !important;
-        font-family: 'Outfit', 'Plus Jakarta Sans', sans-serif !important;
+        font-family: 'Outfit', sans-serif !important;
         font-size: 0.95rem !important;
         font-weight: 600 !important;
         color: #475569 !important;
@@ -18143,7 +18534,7 @@ body.is-native-app .navbar .nav-auth-btn {
     }
 
     .account-main-title {
-        font-family: 'Outfit', 'Plus Jakarta Sans', sans-serif !important;
+        font-family: 'Outfit', sans-serif !important;
         font-size: 1.35rem !important;
         font-weight: 700 !important;
         color: #17231C !important;
@@ -18207,7 +18598,7 @@ body.is-native-app .navbar .nav-auth-btn {
     }
 
     .account-section-heading {
-        font-family: 'Outfit', 'Plus Jakarta Sans', sans-serif !important;
+        font-family: 'Outfit', sans-serif !important;
         font-size: 0.82rem !important;
         font-weight: 800 !important;
         color: #64748B !important;
@@ -18267,7 +18658,7 @@ body.is-native-app .navbar .nav-auth-btn {
     }
 
     .identity-display-name {
-        font-family: 'Outfit', 'Plus Jakarta Sans', sans-serif !important;
+        font-family: 'Outfit', sans-serif !important;
         font-size: 1.25rem !important;
         font-weight: 700 !important;
         color: #17231C !important;
@@ -18350,7 +18741,7 @@ body.is-native-app .navbar .nav-auth-btn {
     }
 
     .account-touch-row .row-title {
-        font-family: 'Outfit', 'Plus Jakarta Sans', sans-serif !important;
+        font-family: 'Outfit', sans-serif !important;
         font-size: 1.02rem !important;
         font-weight: 700 !important;
         color: #17231C !important;
@@ -18382,7 +18773,7 @@ body.is-native-app .navbar .nav-auth-btn {
         background: rgba(225, 29, 72, 0.06) !important;
         border: 1px solid rgba(225, 29, 72, 0.15) !important;
         color: #E11D48 !important;
-        font-family: 'Outfit', 'Plus Jakarta Sans', sans-serif !important;
+        font-family: 'Outfit', sans-serif !important;
         font-size: 0.88rem !important;
         font-weight: 700 !important;
         cursor: pointer !important;
@@ -18419,7 +18810,7 @@ body.is-native-app .navbar .nav-auth-btn {
     background: #FFFFFF !important;
     border: 1px solid #CBD5E1 !important;
     color: #475569 !important;
-    font-family: 'Outfit', 'Plus Jakarta Sans', sans-serif !important;
+    font-family: 'Outfit', sans-serif !important;
     font-size: 0.78rem !important;
     font-weight: 600 !important;
     cursor: pointer !important;
@@ -18912,6 +19303,15 @@ body.lyann-messaging-transition #chatModal { visibility: hidden !important; poin
   html body.keyboard-open.lyann-messaging-open.chat-list-open:not(.chat-conversation-open) #chatModal.modal-overlay.active {
     bottom: 0 !important;
     height: auto !important;
+  }
+
+  /* The bottom nav only exists in the app shell (has-member-nav); the web list runs to the edge. */
+  body.lyann-messaging-open.chat-list-open:not(.chat-conversation-open):not(.has-member-nav) #chatModal.modal-overlay {
+    bottom: 0 !important;
+  }
+
+  body.lyann-messaging-open.chat-list-open:not(.has-member-nav) #chatModal .lyann-inbox-compose {
+    bottom: calc(18px + env(safe-area-inset-bottom, 0px));
   }
 
   /* The list keeps the same navbar as the other tabs: logo, menu, notifications. */
@@ -22806,6 +23206,9 @@ select,
         flex: 0 0 auto;
     }
 }
+#chatMessagesContainer[data-dossier-pending] {
+    visibility: hidden;
+}
 body.keyboard-open.chat-conversation-open #chatDossierDock {
     max-height: 11rem;
 }
@@ -22980,7 +23383,8 @@ html body.is-native-app #userAccountModal.modal-overlay.active .modal-close-btn 
     right: 16px !important;
 }
 html body.is-native-app #modal-request-help .modal-footer {
-    padding-bottom: calc(16px + env(safe-area-inset-bottom, 0px)) !important;
+    padding-top: 12px !important;
+    padding-bottom: calc(10px + env(safe-area-inset-bottom, 0px)) !important;
     position: relative !important;
     z-index: 2 !important;
 }

@@ -172,7 +172,8 @@
         button.hidden = false;
         // Un dossier est un fil rattaché à une annonce (discussion, devis, mission). Seuls ceux qui portent une mission sont des missions.
         const missions = dossiers.filter((row) => row && row.missionId).length;
-        button.innerHTML = '<i class="ph ph-briefcase" aria-hidden="true"></i> Dossiers (' + count + ')';
+        button.dataset.count = String(count);
+        button.innerHTML = '<i class="ph ph-briefcase" aria-hidden="true"></i> <span class="chat-missions-together-label">Dossiers (' + count + ')</span>';
         button.setAttribute('aria-label', 'Dossiers, ' + count + (missions ? ', dont ' + missions + (missions > 1 ? ' missions' : ' mission') : ', aucune mission'));
         return count;
     }

@@ -11,6 +11,25 @@
         const cleanGroups = value => String(value || '').split(',').map(g => g.trim()).filter(g => /^[a-z0-9_]+$/.test(g)).join(',');
         /** Référentiel V2 chargé en lecture ; null tant qu'il n'est pas disponible (lignes historiques : pont minimal). */
         let v2Index = null;
+        // Recherche non comprise localement (faute, verbe) : relue une fois par le serveur, le résultat (ou null) reste en mémoire.
+        const serverQueryMatches = new Map();
+        function serverQueryMatch(query) {
+            const key = String(query || '').trim().toLowerCase();
+            if (serverQueryMatches.has(key)) return serverQueryMatches.get(key);
+            if (!key || key.length < 3 || !window.LyanAI?.searchTaxonomyNodes || !V2()?.resolveFreeText) return null;
+            serverQueryMatches.set(key, null);
+            V2().resolveFreeText(key, async (q) => {
+                const found = await window.LyanAI.searchTaxonomyNodes(q);
+                if (!found) throw new Error('taxonomy search unavailable');
+                return found.hits;
+            }).then((plan) => {
+                const match = V2().matchFromFreeText(v2Index, plan, key);
+                if (!match) return;
+                serverQueryMatches.set(key, match);
+                if (String(filters.query || '').trim().toLowerCase() === key) render();
+            }).catch(() => serverQueryMatches.delete(key));
+            return null;
+        }
         let mode = params.get('mode') === 'annonces' ? 'annonces' : 'lyanneurs';
         let filters = { query: params.get('query') || params.get('searchInput') || '',
             category: params.get('category') || '', service: params.get('service') || '',
@@ -549,7 +568,12 @@
             if (focused) host.querySelector(`[data-family="${focused}"]`)?.focus({ preventScroll: true });
             // Mobile : la rangée défile ; la famille choisie reste visible (rien à faire quand la grille tient en largeur).
             const activeTile = host.querySelector('.lyann-family.is-active');
-            if (activeTile && host.scrollWidth > host.clientWidth + 1) {
+            const firstPaint = host.dataset.railReady !== '1';
+            host.dataset.railReady = '1';
+            if (window.LYANN_RAIL) {
+                if (activeTile) window.LYANN_RAIL.center(host, activeTile, { instant: firstPaint });
+                else window.LYANN_RAIL.hint(host, `families-${mode}`);
+            } else if (activeTile && host.scrollWidth > host.clientWidth + 1) {
                 const left = activeTile.offsetLeft - (host.clientWidth - activeTile.offsetWidth) / 2;
                 host.scrollLeft = Math.max(0, left);
             }
@@ -829,7 +853,8 @@
             applyMapViewLayout();
             // Non-enumerable: read by the Lyanneurs ordering only, never written to the URL or the stored filters.
             Object.defineProperty(filters, 'viewerTerritory', { value: viewerTerritory, enumerable: false, writable: true, configurable: true });
-            const queryMatch = filters.query && v2Index ? V2().matchQuery(v2Index, filters.query) : null;
+            const localMatch = filters.query && v2Index ? V2().matchQuery(v2Index, filters.query) : null;
+            const queryMatch = localMatch && localMatch.level === 'text' ? (serverQueryMatch(filters.query) || localMatch) : localMatch;
             const discoverFilters = queryMatch && queryMatch.level !== 'none' ? { ...filters, query: '' } : filters;
             // La copie ne reprend pas les propriétés non énumérables : sans ceci, l'ordre des Lyanneurs par territoire du visiteur
             // serait perdu dès qu'une recherche correspond à la taxonomie.
@@ -837,7 +862,9 @@
             let results = repo.discover(records, leaves, discoverFilters, mode);
             if (taxonomyActive()) results = results.filter(record => recordMatchesTaxonomy(record));
             if (queryMatch && queryMatch.level !== 'none') {
-                results = results.filter(record => V2().rowMatchesQuery(recordRows(record), queryMatch, v2Ctx()));
+                const textMatch = queryMatch !== localMatch ? localMatch : null;
+                results = results.filter(record => V2().rowMatchesQuery(recordRows(record), queryMatch, v2Ctx())
+                    || (textMatch && V2().rowMatchesQuery(recordRows(record), textMatch, v2Ctx())));
             }
             if (mode === 'annonces' && filters.territory) results = results.filter(annonceInTerritory);
             if (mode === 'annonces' && filters.commune) {

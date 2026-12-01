@@ -1,6 +1,7 @@
 /* Espace professionnel : styles limités à cette page. */
 body.professional-page {
     background: #F7F4EE;
+    font-family: 'Outfit', sans-serif;
 }
 
 body.professional-page .business-wrap {

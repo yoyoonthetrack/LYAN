@@ -61,5 +61,19 @@
         return `<${tag} class="lyann-highlight-card${row.image_url ? '' : ' is-plain'}"${attrs}>${media}<span class="lyann-highlight-body"><strong class="lyann-highlight-title">${escapeText(row.title)}</strong><span class="lyann-highlight-teaser">${escapeText(row.teaser)}</span></span><i class="ph ph-arrow-right lyann-highlight-chevron" aria-hidden="true"></i></${tag}>`;
     }
 
-    return Object.freeze({ TARGETS, TERRITORY_LABEL, hrefFor, isLive, select, renderCard, escapeText });
+    /** A live card valid for every territory guarantees the section will show (published cards or seasonal fallback):
+     *  reserve its room with placeholders before the first paint so the rest of the page does not jump. */
+    function reserve(section, rows, now = new Date()) {
+        const rail = section && section.querySelector('.lyann-highlight-rail');
+        if (!rail || !section.hidden) return 0;
+        const count = select((Array.isArray(rows) ? rows : []).filter((row) => row && row.territory === 'all'), '', 3, now).length;
+        if (!count) return 0;
+        rail.classList.toggle('is-few', count < 3);
+        rail.innerHTML = '<span class="lyann-highlight-card is-skeleton" aria-hidden="true"></span>'.repeat(count);
+        section.setAttribute('aria-busy', 'true');
+        section.hidden = false;
+        return count;
+    }
+
+    return Object.freeze({ TARGETS, TERRITORY_LABEL, hrefFor, isLive, select, renderCard, reserve, escapeText });
 });

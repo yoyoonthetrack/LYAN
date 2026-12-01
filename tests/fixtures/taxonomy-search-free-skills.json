@@ -1,0 +1,446 @@
+{
+ "bricollage": [
+  {
+   "node_code": "bricolage",
+   "kind": "trade",
+   "label_fr": "Bricolage & petits travaux",
+   "trade_code": "bricolage",
+   "selectable": true,
+   "score": 30,
+   "matched_term": "bricolage",
+   "needs_clarification": false
+  },
+  {
+   "node_code": "bricolage_homme_a_tout_faire",
+   "kind": "specialty",
+   "label_fr": "Homme à tout faire (travaux divers)",
+   "trade_code": "bricolage",
+   "selectable": true,
+   "score": 18.9,
+   "matched_term": "aide au bricolage",
+   "needs_clarification": false
+  }
+ ],
+ "babysiting": [
+  {
+   "node_code": "garde_enfants",
+   "kind": "trade",
+   "label_fr": "Garde d'enfants & babysitting",
+   "trade_code": "garde_enfants",
+   "selectable": true,
+   "score": 30.8,
+   "matched_term": "babysitting",
+   "needs_clarification": false
+  },
+  {
+   "node_code": "garde_enfants_babysitting_soiree",
+   "kind": "specialty",
+   "label_fr": "Babysitting ponctuel (soirée, week-end)",
+   "trade_code": "garde_enfants",
+   "selectable": true,
+   "score": 30.8,
+   "matched_term": "babysitting",
+   "needs_clarification": false
+  }
+ ],
+ "garde denfan": [
+  {
+   "node_code": "garde_enfants",
+   "kind": "trade",
+   "label_fr": "Garde d'enfants & babysitting",
+   "trade_code": "garde_enfants",
+   "selectable": true,
+   "score": 21.2,
+   "matched_term": "garde enfant",
+   "needs_clarification": false
+  }
+ ],
+ "réparation de robinets": [
+  {
+   "node_code": "bricolage_petites_reparations",
+   "kind": "specialty",
+   "label_fr": "Petites réparations & ajustements",
+   "trade_code": "bricolage",
+   "selectable": true,
+   "score": 65,
+   "matched_term": "reparation",
+   "needs_clarification": false
+  },
+  {
+   "node_code": "maconnerie_reparation",
+   "kind": "specialty",
+   "label_fr": "Fissures & petites réparations",
+   "trade_code": "maconnerie",
+   "selectable": true,
+   "score": 21.5,
+   "matched_term": "reparation de mur",
+   "needs_clarification": false
+  },
+  {
+   "node_code": "cuisine_domicile",
+   "kind": "trade",
+   "label_fr": "Cuisine à domicile & plats préparés",
+   "trade_code": "cuisine_domicile",
+   "selectable": true,
+   "score": 20.7,
+   "matched_term": "preparation de repas",
+   "needs_clarification": false
+  },
+  {
+   "node_code": "cuisine_domicile_preparation_repas",
+   "kind": "specialty",
+   "label_fr": "Préparation de repas (semaine, régimes)",
+   "trade_code": "cuisine_domicile",
+   "selectable": true,
+   "score": 20.7,
+   "matched_term": "preparation de repas",
+   "needs_clarification": false
+  }
+ ],
+ "reparation": [
+  {
+   "node_code": "bricolage_petites_reparations",
+   "kind": "specialty",
+   "label_fr": "Petites réparations & ajustements",
+   "trade_code": "bricolage",
+   "selectable": true,
+   "score": 100,
+   "matched_term": "reparation",
+   "needs_clarification": true
+  },
+  {
+   "node_code": "electromenager",
+   "kind": "trade",
+   "label_fr": "Électroménager",
+   "trade_code": "electromenager",
+   "selectable": true,
+   "score": 80,
+   "matched_term": "reparation electromenager",
+   "needs_clarification": true
+  },
+  {
+   "node_code": "bateau_mecanique_marine",
+   "kind": "trade",
+   "label_fr": "Bateau, hors-bord & entretien nautique",
+   "trade_code": "bateau_mecanique_marine",
+   "selectable": true,
+   "score": 80,
+   "matched_term": "reparation pirogue",
+   "needs_clarification": true
+  },
+  {
+   "node_code": "carrosserie_auto_rayures_chocs",
+   "kind": "specialty",
+   "label_fr": "Rayures, bosses & chocs",
+   "trade_code": "carrosserie_auto",
+   "selectable": true,
+   "score": 80,
+   "matched_term": "reparation carrosserie",
+   "needs_clarification": true
+  }
+ ],
+ "robinets": [
+  {
+   "node_code": "plomberie",
+   "kind": "trade",
+   "label_fr": "Plomberie",
+   "trade_code": "plomberie",
+   "selectable": true,
+   "score": 28,
+   "matched_term": "robinet",
+   "needs_clarification": false
+  },
+  {
+   "node_code": "plomberie_robinetterie",
+   "kind": "specialty",
+   "label_fr": "Robinetterie & joints",
+   "trade_code": "plomberie",
+   "selectable": true,
+   "score": 18.7,
+   "matched_term": "robinetterie",
+   "needs_clarification": false
+  }
+ ],
+ "tondre la pelouse": [
+  {
+   "node_code": "jardinage_entretien",
+   "kind": "trade",
+   "label_fr": "Entretien de jardin",
+   "trade_code": "jardinage_entretien",
+   "selectable": true,
+   "score": 63.5,
+   "matched_term": "pelouse",
+   "needs_clarification": false
+  },
+  {
+   "node_code": "jardinage_entretien_tonte",
+   "kind": "specialty",
+   "label_fr": "Tonte de pelouse",
+   "trade_code": "jardinage_entretien",
+   "selectable": true,
+   "score": 63.5,
+   "matched_term": "pelouse",
+   "needs_clarification": false
+  }
+ ],
+ "tondre": [
+  {
+   "node_code": "jardinage_entretien",
+   "kind": "trade",
+   "label_fr": "Entretien de jardin",
+   "trade_code": "jardinage_entretien",
+   "selectable": true,
+   "score": 100,
+   "matched_term": "tondre",
+   "needs_clarification": false
+  },
+  {
+   "node_code": "jardinage_entretien_tonte",
+   "kind": "specialty",
+   "label_fr": "Tonte de pelouse",
+   "trade_code": "jardinage_entretien",
+   "selectable": true,
+   "score": 100,
+   "matched_term": "tondre",
+   "needs_clarification": false
+  }
+ ],
+ "pelouse": [
+  {
+   "node_code": "jardinage_entretien",
+   "kind": "trade",
+   "label_fr": "Entretien de jardin",
+   "trade_code": "jardinage_entretien",
+   "selectable": true,
+   "score": 100,
+   "matched_term": "pelouse",
+   "needs_clarification": false
+  },
+  {
+   "node_code": "jardinage_entretien_tonte",
+   "kind": "specialty",
+   "label_fr": "Tonte de pelouse",
+   "trade_code": "jardinage_entretien",
+   "selectable": true,
+   "score": 100,
+   "matched_term": "pelouse",
+   "needs_clarification": false
+  },
+  {
+   "node_code": "paysagisme_gazon",
+   "kind": "specialty",
+   "label_fr": "Gazon & engazonnement",
+   "trade_code": "paysagisme",
+   "selectable": true,
+   "score": 80,
+   "matched_term": "pelouse a refaire",
+   "needs_clarification": false
+  }
+ ],
+ "disc jokey": [
+  {
+   "node_code": "dj_sonorisation",
+   "kind": "trade",
+   "label_fr": "DJ, sonorisation & éclairage",
+   "trade_code": "dj_sonorisation",
+   "selectable": true,
+   "score": 25.7,
+   "matched_term": "disc jockey",
+   "needs_clarification": false
+  },
+  {
+   "node_code": "dj_sonorisation_dj_soiree",
+   "kind": "specialty",
+   "label_fr": "DJ de soirée & mariage",
+   "trade_code": "dj_sonorisation",
+   "selectable": true,
+   "score": 25.7,
+   "matched_term": "disc jockey",
+   "needs_clarification": false
+  }
+ ],
+ "disc": [
+  {
+   "node_code": "dj_sonorisation",
+   "kind": "trade",
+   "label_fr": "DJ, sonorisation & éclairage",
+   "trade_code": "dj_sonorisation",
+   "selectable": true,
+   "score": 80,
+   "matched_term": "disc jockey",
+   "needs_clarification": false
+  },
+  {
+   "node_code": "cv_redaction",
+   "kind": "trade",
+   "label_fr": "CV, lettres & rédaction",
+   "trade_code": "cv_redaction",
+   "selectable": true,
+   "score": 80,
+   "matched_term": "discours",
+   "needs_clarification": false
+  },
+  {
+   "node_code": "aide_personnes_agees_compagnie_presence",
+   "kind": "specialty",
+   "label_fr": "Compagnie & présence",
+   "trade_code": "aide_personnes_agees",
+   "selectable": true,
+   "score": 80,
+   "matched_term": "discussion",
+   "needs_clarification": false
+  },
+  {
+   "node_code": "dj_sonorisation_dj_soiree",
+   "kind": "specialty",
+   "label_fr": "DJ de soirée & mariage",
+   "trade_code": "dj_sonorisation",
+   "selectable": true,
+   "score": 80,
+   "matched_term": "disc jockey",
+   "needs_clarification": false
+  }
+ ],
+ "jokey": [],
+ "accordeur de piano": [
+  {
+   "node_code": "cours_musique",
+   "kind": "trade",
+   "label_fr": "Cours de musique & chant",
+   "trade_code": "cours_musique",
+   "selectable": true,
+   "score": 62.5,
+   "matched_term": "piano",
+   "needs_clarification": false
+  },
+  {
+   "node_code": "cours_musique_instruments",
+   "kind": "specialty",
+   "label_fr": "Piano, guitare, batterie & instruments",
+   "trade_code": "cours_musique",
+   "selectable": true,
+   "score": 62.5,
+   "matched_term": "piano",
+   "needs_clarification": false
+  }
+ ],
+ "accordeur": [
+  {
+   "node_code": "cours_musique",
+   "kind": "trade",
+   "label_fr": "Cours de musique & chant",
+   "trade_code": "cours_musique",
+   "selectable": true,
+   "score": 21.5,
+   "matched_term": "accordeon",
+   "needs_clarification": false
+  },
+  {
+   "node_code": "cours_musique_instruments",
+   "kind": "specialty",
+   "label_fr": "Piano, guitare, batterie & instruments",
+   "trade_code": "cours_musique",
+   "selectable": true,
+   "score": 21.5,
+   "matched_term": "accordeon",
+   "needs_clarification": false
+  }
+ ],
+ "piano": [
+  {
+   "node_code": "cours_musique",
+   "kind": "trade",
+   "label_fr": "Cours de musique & chant",
+   "trade_code": "cours_musique",
+   "selectable": true,
+   "score": 100,
+   "matched_term": "piano",
+   "needs_clarification": false
+  },
+  {
+   "node_code": "cours_musique_instruments",
+   "kind": "specialty",
+   "label_fr": "Piano, guitare, batterie & instruments",
+   "trade_code": "cours_musique",
+   "selectable": true,
+   "score": 100,
+   "matched_term": "piano",
+   "needs_clarification": false
+  }
+ ],
+ "taxidermie": [],
+ "garde": [
+  {
+   "node_code": "ferronnerie_soudure",
+   "kind": "trade",
+   "label_fr": "Ferronnerie, soudure & métallerie",
+   "trade_code": "ferronnerie_soudure",
+   "selectable": true,
+   "score": 80,
+   "matched_term": "garde corps",
+   "needs_clarification": false
+  },
+  {
+   "node_code": "gardiennage_maison",
+   "kind": "trade",
+   "label_fr": "Gardiennage & surveillance de logement",
+   "trade_code": "gardiennage_maison",
+   "selectable": true,
+   "score": 80,
+   "matched_term": "garder ma maison",
+   "needs_clarification": false
+  },
+  {
+   "node_code": "garde_enfants",
+   "kind": "trade",
+   "label_fr": "Garde d'enfants & babysitting",
+   "trade_code": "garde_enfants",
+   "selectable": true,
+   "score": 80,
+   "matched_term": "Garde d'enfants & babysitting",
+   "needs_clarification": false
+  },
+  {
+   "node_code": "garde_animaux",
+   "kind": "trade",
+   "label_fr": "Garde & promenade d'animaux",
+   "trade_code": "garde_animaux",
+   "selectable": true,
+   "score": 80,
+   "matched_term": "Garde & promenade d'animaux",
+   "needs_clarification": false
+  }
+ ],
+ "robinet": [
+  {
+   "node_code": "plomberie",
+   "kind": "trade",
+   "label_fr": "Plomberie",
+   "trade_code": "plomberie",
+   "selectable": true,
+   "score": 100,
+   "matched_term": "robinet",
+   "needs_clarification": false
+  },
+  {
+   "node_code": "plomberie_robinetterie",
+   "kind": "specialty",
+   "label_fr": "Robinetterie & joints",
+   "trade_code": "plomberie",
+   "selectable": true,
+   "score": 80,
+   "matched_term": "Robinetterie & joints",
+   "needs_clarification": false
+  },
+  {
+   "node_code": "plomberie_fuite",
+   "kind": "specialty",
+   "label_fr": "Fuite & recherche de fuite",
+   "trade_code": "plomberie",
+   "selectable": true,
+   "score": 18.8,
+   "matched_term": "goutte a goutte robinet",
+   "needs_clarification": false
+  }
+ ]
+}

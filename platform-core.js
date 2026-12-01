@@ -359,7 +359,10 @@ async function setupNativePushNotifications() {
     try {
         let perm = await push.checkPermissions();
         if (perm.receive === 'denied') return;
-        if (perm.receive !== 'granted') perm = await push.requestPermissions();
+        if (perm.receive !== 'granted') {
+            await waitForSignedInCalm();
+            perm = await push.requestPermissions();
+        }
         if (perm.receive !== 'granted') return;
         await ensureAndroidPushChannel(push);
         await push.addListener('registration', (event) => {
@@ -385,6 +388,31 @@ async function setupNativePushNotifications() {
     } catch (error) {
         console.warn('Push setup failed');
     }
+}
+
+// The system prompt is shown once, to a signed-in member, after the welcome screen and the terms gate,
+// steady for PUSH_PROMPT_CALM_MS so that a terms check still in flight can raise its gate first.
+const PUSH_PROMPT_CALM_MS = 1500;
+
+function pushPromptAllowed() {
+    const body = document.body;
+    return !!currentPushSessionUser()
+        && !!body
+        && !document.getElementById('lyannLoginCurtain')
+        && !body.classList.contains('lyann-cgu-blocking');
+}
+
+function waitForSignedInCalm() {
+    return new Promise((resolve) => {
+        let calmSince = 0;
+        const timer = setInterval(() => {
+            if (!pushPromptAllowed()) { calmSince = 0; return; }
+            if (!calmSince) { calmSince = Date.now(); return; }
+            if (Date.now() - calmSince < PUSH_PROMPT_CALM_MS) return;
+            clearInterval(timer);
+            resolve();
+        }, 250);
+    });
 }
 
 let latestPushToken = '';

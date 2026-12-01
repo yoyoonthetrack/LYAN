@@ -276,6 +276,7 @@ test('the feed route reveals the publication and keeps a feed without an id', as
         clearTimeout() {},
         addEventListener() {},
         dispatchEvent() {},
+        LYANN_FLAGS: { bokantajEnabled: () => bokantajOpen },
         LYANN_BOKANTAJ_FEED: {
             revealPost(id) {
                 revealed.push(id);
@@ -283,6 +284,7 @@ test('the feed route reveals the publication and keeps a feed without an id', as
             }
         }
     };
+    let bokantajOpen = true;
     vm.runInNewContext(fs.readFileSync(path.join(__dirname, '..', 'app-router.js'), 'utf8'), {
         window, document, URL, URLSearchParams, console, setTimeout: window.setTimeout, clearTimeout: window.clearTimeout
     });
@@ -298,4 +300,9 @@ test('the feed route reveals the publication and keeps a feed without an id', as
     await new Promise((resolve) => setTimeout(resolve, 500));
     assert.equal(await window.LYANN_ROUTER.go('bokantaj', {}), true);
     assert.equal(calls.at(-1), 'feed.html');
+
+    bokantajOpen = false;
+    await new Promise((resolve) => setTimeout(resolve, 500));
+    assert.equal(await window.LYANN_ROUTER.go('bokantaj', { postId: POST }), true);
+    assert.equal(calls.at(-1), 'discover.html');
 });

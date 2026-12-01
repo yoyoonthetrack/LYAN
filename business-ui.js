@@ -14,14 +14,18 @@
   const res=await fetch(origin+path,{method:body?'POST':'GET',headers:{Authorization:'Bearer '+token,...(body?{'Content-Type':'application/json'}:{})},body:body?JSON.stringify(body):undefined});
   if(blob&&res.ok)return res.blob();
   const data=await res.json();
-  if(!res.ok)throw Error(data.error||'Opération indisponible.');
+  if(!res.ok){
+   const error=Error(data.error||'Opération indisponible.');
+   if(res.status===403&&/Staging/.test(data.error||'')&&document.body.classList.contains('professional-page')){error.message='Votre espace professionnel ouvrira prochainement.';error.unavailable=true;}
+   throw error;
+  }
   return data;
  }
  function notice(message,error=false){const el=$('businessDialog')?.querySelector('#businessNotice')||$('businessNotice');if(el){el.textContent=message;el.dataset.error=String(error);}}
  async function action(button,fn){
   if(button.disabled)return;
   button.disabled=true;
-  try{await fn();}catch(e){notice(e.message,true);}finally{button.disabled=false;}
+  try{await fn();}catch(e){notice(e.message,!e.unavailable);}finally{button.disabled=false;}
  }
  function formData(form){return Object.fromEntries(new FormData(form));}
  function renderDossier(data){
@@ -145,7 +149,8 @@
  function init(){
   loadDeclaredIdentity().catch(()=>{});
   if($('plansComparison')){
-   const rows=window.LYANN_PLANS.FEATURES;
+   const bokantajOpen=Boolean(window.LYANN_FLAGS&&window.LYANN_FLAGS.bokantajEnabled());
+   const rows=window.LYANN_PLANS.FEATURES.filter((row)=>bokantajOpen||!/Bokantaj/.test(row[0]));
    const names=['Gratuit','Plus','Pro'];
    const summary=$('plansComparison').querySelector('summary');
    const body=document.createElement('div');
@@ -267,7 +272,7 @@
    });
   });
   if($('proIdentity')){
-   loadMe().catch(e=>{notice(e.message,true);applyPlanDisclosure({plan:{code:'FREE'}});});
+   loadMe().catch(e=>{notice(e.message,!e.unavailable);if($('businessPlan'))$('businessPlan').textContent='indisponible pour le moment';applyPlanDisclosure({plan:{code:'FREE'}});});
    $('proIdentity').onsubmit=e=>{e.preventDefault();action(e.submitter,async()=>{
     await request('/v1/business/dossier',{...formData(e.target),version:current?.version});await loadMe();notice('Informations enregistrées.');
    });};
@@ -331,7 +336,7 @@
     $('businessRights').innerHTML='<p>'+esc(r.enforced?'Limites de test actives.':'Plafonds prévus, pas encore appliqués.')+(over?' Un compteur dépasse déjà le plafond.':'')+'</p><ul><li>Missions : '+count('missions')+'</li><li>Photos : '+count('photos')+'</li><li>Catégories : '+count('categories')+'</li></ul><p>Renouvellement missions : '+esc(new Date(r.resets_at).toLocaleDateString('fr-FR',{timeZone:'UTC'}))+' à 00 h UTC.</p>';
    };
    $('refreshRights').onclick=e=>action(e.target,loadRights);
-   loadRights().catch(e=>{$('businessRights').textContent=e.message;});
+   loadRights().catch(e=>{$('businessRights').textContent=e.unavailable?'Vos droits s’afficheront ici à l’ouverture.':e.message;});
   }
   if($('testQuota'))$('testQuota').onsubmit=e=>{e.preventDefault();action(e.submitter,async()=>{
    const b=formData(e.target);b.enabled=b.enabled==='true';notice((await request('/v1/admin/business/quota-test',b)).message);

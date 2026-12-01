@@ -114,10 +114,23 @@
     return null;
   }
 
+  // A horizontal rail (account sections, trade families) owns its gesture: a thumb never swipes perfectly flat,
+  // and blocking the first slightly vertical move would freeze the whole horizontal swipe on iOS.
+  function insideHorizontalScroller(target) {
+    let node = eventTargetElement(target);
+    while (node && node !== document.body && node !== document.documentElement) {
+      const overflowX = getComputedStyle(node).overflowX;
+      if ((overflowX === 'auto' || overflowX === 'scroll') && node.scrollWidth > node.clientWidth + 1) return true;
+      node = node.parentElement;
+    }
+    return false;
+  }
+
   function shouldBlockBackgroundScroll(target, deltaY) {
     if (!scrollHeld || !deltaY) return false;
     const el = eventTargetElement(target);
     if (el?.closest?.('input, textarea, select, [contenteditable="true"]')) return false;
+    if (insideHorizontalScroller(target)) return false;
     // Body is already position:fixed while messaging/modals are open. Never steal
     // touchmove from the chat thread / inbox list — iOS nested overflow needs it.
     if (el?.closest?.(

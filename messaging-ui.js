@@ -230,7 +230,7 @@
         const date = new Date(value);
         if (Number.isNaN(date.getTime())) return '';
         const now = new Date();
-        if (date.toDateString() === now.toDateString()) return date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+        if (date.toDateString() === now.toDateString()) return date.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
         return date.toLocaleDateString('fr-FR', { day: 'numeric', month: 'short' });
     }
 
@@ -401,7 +401,6 @@
         const unreadCount = Number(conversation.unreadCount) || (conversation.unread ? 1 : 0);
         dot.hidden = unreadCount < 1;
         if (unreadCount) dot.textContent = String(unreadCount);
-        if (conversation.unread) paintInboxNewMark(row, true);
         const dossierCount = (conversation.dossiers || []).filter((dossier) => dossier && dossier.requestId).length;
         if (dossierCount > 1) {
             const choice = document.createElement('div');
@@ -425,6 +424,7 @@
             row.setAttribute('aria-label', 'Ouvrir la conversation avec ' + (conversation.name || 'ce membre'));
         }
         row.append(avatarWrap, info, dot);
+        if (conversation.unread) paintInboxNewMark(row, true);
         row.addEventListener('click', () => openInboxRow(row, conversation));
         return row;
     }

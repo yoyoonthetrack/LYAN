@@ -1011,7 +1011,7 @@ function scrollThreadToBottom(container, smooth) {
 function chatTimeLabel(value) {
     if (typeof value === 'number') {
         const date = new Date(value);
-        return Number.isNaN(date.getTime()) ? '' : date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+        return Number.isNaN(date.getTime()) ? '' : date.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
     }
     return typeof value === 'string' ? value : '';
 }
@@ -1202,6 +1202,42 @@ function buildChatActionBar(msgId, isMe, authorName, text) {
     return bar;
 }
 
+function chatDayKey(value) {
+    const date = value == null || value === '' ? null : new Date(value);
+    if (!date || Number.isNaN(date.getTime())) return '';
+    return date.getFullYear() + '-' + (date.getMonth() + 1) + '-' + date.getDate();
+}
+
+function chatDayLabel(value) {
+    const date = new Date(value);
+    const today = new Date();
+    if (chatDayKey(date) === chatDayKey(today)) return "Aujourd'hui";
+    if (chatDayKey(date) === chatDayKey(new Date(today.getFullYear(), today.getMonth(), today.getDate() - 1))) return 'Hier';
+    const options = { weekday: 'long', day: 'numeric', month: 'long' };
+    if (date.getFullYear() !== today.getFullYear()) options.year = 'numeric';
+    return date.toLocaleDateString('fr-FR', options);
+}
+
+// Un séparateur par jour réel, devant le premier élément daté de ce jour ; jamais de séparateur sans message dessous.
+// Un envoi encore sans date serveur appartient à aujourd'hui.
+function paintChatDaySeparators(container) {
+    if (!container) return;
+    container.querySelectorAll(':scope > .chat-date-separator').forEach((node) => node.remove());
+    let day = '';
+    [...container.children].forEach((node) => {
+        const stamp = node.dataset.createdAt || (node.dataset.optimisticMessageId !== undefined ? Date.now() : '');
+        const key = chatDayKey(stamp);
+        if (!key || key === day) return;
+        day = key;
+        const separator = document.createElement('div');
+        separator.className = 'chat-date-separator';
+        const label = document.createElement('span');
+        label.textContent = chatDayLabel(stamp);
+        separator.appendChild(label);
+        container.insertBefore(separator, node);
+    });
+}
+
 function renderOptimisticChatMessage(msgObj) {
     const container = document.getElementById('chatMessagesContainer');
     if (!container || !msgObj || msgObj.type !== 'text' || !currentChatContact) return null;
@@ -1214,6 +1250,7 @@ function renderOptimisticChatMessage(msgObj) {
         card.dataset.optimisticMessageId = msgObj.id || '';
         if (msgObj.id) card.dataset.messageId = String(msgObj.id);
         container.appendChild(card);
+        paintChatDaySeparators(container);
         trackOptimistic(currentChatContact.id, card, msgObj.text || '', msgObj.id || '');
         scrollThreadToBottom(container, false);
         return card;
@@ -1221,15 +1258,6 @@ function renderOptimisticChatMessage(msgObj) {
 
     const empty = container.querySelector('.chat-empty-state');
     if (empty) empty.remove();
-
-    if (!container.querySelector('.chat-date-separator')) {
-        const dateSep = document.createElement('div');
-        dateSep.className = 'chat-date-separator';
-        const span = document.createElement('span');
-        span.textContent = "Aujourd'hui";
-        dateSep.appendChild(span);
-        container.appendChild(dateSep);
-    }
 
     const wrapper = document.createElement('div');
     wrapper.className = 'chat-msg-bubble-wrap sent';
@@ -1253,6 +1281,7 @@ function renderOptimisticChatMessage(msgObj) {
 
     wrapper.appendChild(bubble);
     container.appendChild(wrapper);
+    paintChatDaySeparators(container);
     trackOptimistic(currentChatContact.id, wrapper, msgObj.text || '', msgObj.id || '');
     scrollThreadToBottom(container, false);
     return wrapper;
@@ -1597,7 +1626,7 @@ window.__LYANN_CHAT_CORE_OPEN = async function (name, avatar, contactId = name, 
         initChatCloseBtn();
     }
 
-    await refreshChatUI();
+    await refreshChatUI({ opening: true });
     if (generation === threadGeneration) noteThreadTiming('interactive', openedAt);
 };
 
@@ -1700,7 +1729,7 @@ window.reloadPairDossiers = function () {
     return loadPairDossiers(currentChatContact);
 };
 
-window.refreshChatUI = async function () {
+window.refreshChatUI = async function (options = {}) {
     if (!currentChatContact) return;
     const token = ++chatRefreshToken;
     const contactId = currentChatContact.id;
@@ -1753,6 +1782,7 @@ window.refreshChatUI = async function () {
         void bindChatFanout(sharedConvId);
     }
 
+    const revealThread = supportThread || options.opening !== true ? () => {} : holdThreadForDossier();
     const messagesPromise = renderMessages(null, { fresh: true });
     const scopedDossierFirst = !supportThread && !!(currentChatContact.requestId || currentChatContact.invitationId);
     if (scopedDossierFirst) noteDealContextConversation(currentChatContact);
@@ -1765,6 +1795,7 @@ window.refreshChatUI = async function () {
         if (token !== chatRefreshToken || currentChatContact?.id !== contactId) return;
         noteThreadTiming('context');
         paintActiveDossierCard();
+        revealThread();
     }
 
     // The pair catalog is the mission picker. It must not run ahead of a known dossier.
@@ -1924,13 +1955,14 @@ window.refreshChatUI = async function () {
         if (token !== chatRefreshToken || currentChatContact?.id !== contactId) return;
         noteThreadTiming('context');
         paintActiveDossierCard();
+        revealThread();
     }
     if (token !== chatRefreshToken || currentChatContact?.id !== contactId) return;
     // E5.1: always rebuild ActionPanel from explicit E1 scope + server quote state.
     // A scoped dossier already started this refresh before the pair catalog.
     if (!supportThread && !earlyDeal) {
         noteDealContextConversation(currentChatContact);
-        void refreshDealContext('thread-open');
+        refreshDealContext('thread-open').then(revealThread, revealThread);
     }
     if (currentChatContact && currentChatContact.conversationId) void bindChatFanout(currentChatContact.conversationId);
     } finally {
@@ -3330,7 +3362,7 @@ async function handleChatAction(actionId, missionOrExtra = null, extraDataInput 
                 type: 'text',
                 sender: getMyId(),
                 text: `📅 Proposition de rendez-vous : ${dateStr}`,
-                timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+                timestamp: new Date().toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })
             });
             refreshOpenBusinessCards();
         }
@@ -3785,7 +3817,7 @@ async function handleChatAction(actionId, missionOrExtra = null, extraDataInput 
             type: 'text',
             sender: getMyId(),
             text: `⭐ Je recommande vivement ${currentChatContact ? currentChatContact.name : 'ce membre'} pour son professionnalisme sur LYANN !`,
-            timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+            timestamp: new Date().toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })
         });
         if (window.lyannAlert) window.lyannAlert("Recommandation publiée dans la discussion !");
     }
@@ -6878,6 +6910,25 @@ function buildDossierMoney(quote, liveMilestones, policy) {
     return section;
 }
 
+// The dossier dock sits above the thread and only exists once the deal context
+// answers. The thread stays invisible (still laid out and scrolled) until then,
+// so both appear together instead of the messages jumping under the dock.
+const THREAD_DOSSIER_HOLD_MS = 450;
+let revealHeldThread = () => {};
+function holdThreadForDossier() {
+    const thread = document.getElementById('chatMessagesContainer');
+    if (!thread) return () => {};
+    thread.dataset.dossierPending = '1';
+    let timer = 0;
+    const reveal = () => {
+        window.clearTimeout(timer);
+        delete thread.dataset.dossierPending;
+    };
+    timer = window.setTimeout(reveal, THREAD_DOSSIER_HOLD_MS);
+    revealHeldThread = reveal;
+    return reveal;
+}
+
 function ensureChatDossierDock() {
     const thread = document.getElementById('chatMessagesContainer');
     if (!thread || !thread.parentNode) return null;
@@ -6896,6 +6947,7 @@ function parkActiveDossier(card) {
     if (!dock || !card) return;
     if (card.parentNode !== dock) dock.appendChild(card);
     dock.hidden = false;
+    revealHeldThread();
 }
 
 function paintActiveDossierCard() {
@@ -6921,6 +6973,7 @@ function paintActiveDossierCard() {
         if (existing) existing.remove();
         const dock = document.getElementById('chatDossierDock');
         if (dock && !dock.querySelector('#chatActiveDossier')) dock.hidden = true;
+        if (currentChatContact && (currentChatContact.dealContextReady === true || currentChatContact.dealLookupFailed === true)) revealHeldThread();
         paintChatPairButtons();
         return;
     }
@@ -7222,12 +7275,8 @@ async function renderMessages(passedMessages = null, options = {}) {
         return;
     }
 
-    // Add Date Separator at top. Quote buttons stay above it, outside the scroller.
+    // Quote buttons stay above the thread, outside the scroller. Day separators are painted once the thread is built.
     paintChatPairButtons();
-    const dateSep = document.createElement('div');
-    dateSep.className = 'chat-date-separator';
-    dateSep.innerHTML = `<span>Aujourd'hui</span>`;
-    container.appendChild(dateSep);
 
     msgs.forEach(msg => {
         // Skip legacy local PRICE_PROPOSAL cards if we have real Supabase quotes
@@ -7241,7 +7290,7 @@ async function renderMessages(passedMessages = null, options = {}) {
         let timeStr = msg.timestamp;
         if (typeof msg.timestamp === 'number') {
             const d = new Date(msg.timestamp);
-            timeStr = isNaN(d.getTime()) ? '' : d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+            timeStr = isNaN(d.getTime()) ? '' : d.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
         }
 
         const authorName = isMe ? 'Vous' : (currentChatContact ? currentChatContact.name : 'Membre');
@@ -7508,6 +7557,7 @@ async function renderMessages(passedMessages = null, options = {}) {
     pendingOptimistic.forEach((node) => {
         if (!node.isConnected) container.appendChild(node);
     });
+    paintChatDaySeparators(container);
     paintInlineReview();
     armThreadHistory(Array.isArray(msgs) ? msgs.length : 0);
     container.dataset.renderedContact = String(currentChatContact.id);
@@ -8446,6 +8496,7 @@ async function loadOlderMessages() {
             if (node) fragment.appendChild(node);
         });
         container.insertBefore(fragment, loader.nextSibling);
+        paintChatDaySeparators(container);
         compensateScroll(container, beforeHeight, beforeTop);
     } catch (error) {
         console.warn('[CHAT] older history', error?.message || error);
@@ -8493,7 +8544,7 @@ function initChatSubmitAndContacts() {
                 type: 'text',
                 sender: getMyId(),
                 text: text,
-                timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+                timestamp: new Date().toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })
             });
 
             if (input) {
@@ -9107,7 +9158,7 @@ document.addEventListener('touchstart', (e) => {
                 metadata: { label: formattedDate, slot: slotVal, note: noteVal },
                 sender: getMyId(),
                 text: msgText,
-                timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+                timestamp: new Date().toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })
             });
 
             if (dateInput) dateInput.value = '';
@@ -9156,7 +9207,7 @@ document.addEventListener('touchstart', (e) => {
                 type: 'text',
                 sender: getMyId(),
                 text: msgText,
-                timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+                timestamp: new Date().toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })
             });
 
             if (window.lyannAlert) window.lyannAlert("Merci ! Votre avis a été publié.");
@@ -10170,14 +10221,6 @@ function appendLiveChatMessage(row, options = {}) {
         return false;
     }
     container.querySelector('.chat-empty-state')?.remove();
-    if (!container.querySelector('.chat-date-separator')) {
-        const dateSep = document.createElement('div');
-        dateSep.className = 'chat-date-separator';
-        const span = document.createElement('span');
-        span.textContent = "Aujourd'hui";
-        dateSep.appendChild(span);
-        container.appendChild(dateSep);
-    }
     const mapped = {
         id: row.id,
         text: text,
@@ -10200,7 +10243,10 @@ function appendLiveChatMessage(row, options = {}) {
     if (!node) return false;
     if (node.dataset.messageId && container.querySelector(chatMessageSelector(node.dataset.messageId))) return true;
     placeThreadNode(container, node);
-    const followed = !node.nextElementSibling || !node.nextElementSibling.dataset || !node.nextElementSibling.dataset.messageId;
+    paintChatDaySeparators(container);
+    let after = node.nextElementSibling;
+    while (after && after.classList.contains('chat-date-separator')) after = after.nextElementSibling;
+    const followed = !after || !after.dataset || !after.dataset.messageId;
     if (stick && followed) scrollThreadToBottom(container, !options.quiet);
     return true;
 }

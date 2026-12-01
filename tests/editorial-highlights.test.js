@@ -108,6 +108,28 @@ test('card rendering escapes everything and links only to known routes', () => {
     assert.doesNotMatch(view.renderCard({ title: 'abc', teaser: 'def', cta_target: 'lyanneurs' }, { asLink: false }), /<a /);
 });
 
+test('room is reserved only when a live card valid everywhere guarantees the section', () => {
+    const fakeSection = () => {
+        const rail = { innerHTML: '', classes: new Set(), classList: { toggle(name, on) { if (on) rail.classes.add(name); else rail.classes.delete(name); } } };
+        return { hidden: true, attrs: {}, rail, querySelector: () => rail, setAttribute(name, value) { this.attrs[name] = value; } };
+    };
+    const now = new Date('2026-12-01T12:00:00Z');
+    const card = { title: 'Fêtes', teaser: 'Préparer la maison', cta_target: 'lyanneurs', starts_at: '2026-11-15T00:00:00Z', ends_at: '2026-12-27T00:00:00Z' };
+
+    const live = fakeSection();
+    assert.equal(view.reserve(live, [{ ...card, territory: 'all' }, { ...card, territory: 'all' }], now), 2);
+    assert.equal(live.hidden, false);
+    assert.equal(live.attrs['aria-busy'], 'true');
+    assert.equal((live.rail.innerHTML.match(/is-skeleton/g) || []).length, 2);
+    assert.doesNotMatch(live.rail.innerHTML, /Fêtes|href=/, 'placeholders only, never card content');
+
+    for (const rows of [[{ ...card, territory: 'guadeloupe' }], [{ ...card, territory: 'all', ends_at: '2026-11-30T00:00:00Z' }], [], null]) {
+        const section = fakeSection();
+        assert.equal(view.reserve(section, rows, now), 0);
+        assert.equal(section.hidden, true, 'the section stays hidden when it might not show');
+    }
+});
+
 test('migration 93 and its rollback keep the security model', () => {
     const sql = fs.readFileSync('93_editorial_highlights_staging.sql', 'utf8');
     const rollback = fs.readFileSync('93_editorial_highlights_rollback.sql', 'utf8');

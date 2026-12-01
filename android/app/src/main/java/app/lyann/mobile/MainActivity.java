@@ -1,6 +1,7 @@
 package app.lyann.mobile;
 
 import android.content.Context;
+import android.content.pm.ActivityInfo;
 import android.util.AttributeSet;
 import android.view.LayoutInflater;
 import android.view.View;
@@ -13,6 +14,10 @@ public class MainActivity extends BridgeActivity {
 
     @Override
     protected void onCreate(android.os.Bundle savedInstanceState) {
+        // Smartphones in portrait only, like the iPhone (Info.plist). Tablets (600 dp and more) keep every orientation.
+        if (getResources().getConfiguration().smallestScreenWidthDp < 600) {
+            setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_PORTRAIT);
+        }
         registerPlugin(LyannStripeConnectPlugin.class);
         LayoutInflater inflater = getLayoutInflater();
         inflater.setFactory2(new LayoutInflater.Factory2() {

@@ -104,11 +104,21 @@
 
     function initProfileCompletion() {
         if (['tdktfbtqceldlaeqjtow','bmbmdnytctdxktwjmmqn'].includes(window.LYANN_SUPABASE_LOCK) && !document.querySelector('script[data-lyann-skills-v2]')) {
-            const loader = document.createElement('script');
-            loader.src = 'profile-skills-v2.js?v=20261115b';
-            loader.dataset.lyannSkillsV2 = '1';
-            loader.onload = () => window.LYANN_PROFILE_SKILLS_V2 && window.LYANN_PROFILE_SKILLS_V2.mount();
-            document.head.appendChild(loader);
+            // L'éditeur V2 a besoin du référentiel et de son vocabulaire, absents des pages hors Explorer.
+            const chain = [
+                !window.LYANN_MARKETPLACE_TAXONOMY && 'marketplace-taxonomy.js?v=20261201a',
+                !window.LYANN_TAXONOMY_UX && 'taxonomy-ux.js?v=20261111a',
+                'profile-skills-v2.js?v=20261201b'
+            ].filter(Boolean);
+            const loadNext = () => {
+                const src = chain.shift();
+                const loader = document.createElement('script');
+                loader.src = src;
+                if (!chain.length) loader.dataset.lyannSkillsV2 = '1';
+                loader.onload = chain.length ? loadNext : () => window.LYANN_PROFILE_SKILLS_V2 && window.LYANN_PROFILE_SKILLS_V2.mount();
+                document.head.appendChild(loader);
+            };
+            loadNext();
         }
         const modal = document.getElementById('modalCompleteProfile');
         if (!modal) return;
@@ -211,6 +221,7 @@
         }
 
         let preservedRetiredTerritory = '';
+        let storedIdentityAndPlace = false;
 
         function setupLocationCascading(initialTerritory, initialIsland, initialCity) {
             const terr = initialTerritory || (terrSelect ? terrSelect.value : '');
@@ -272,6 +283,7 @@
                 const headline = dbProfile?.bio || localProf?.headline || localProf?.bio || '';
                 const territory = dbProfile?.territory || localProf?.territory || '';
                 const rawCity = dbProfile?.city || localProf?.city || '';
+                storedIdentityAndPlace = !!String(fn).trim() && !!String(territory).trim() && !!String(rawCity).trim();
                 preservedRetiredTerritory = /mayotte|m[eé]tropolitaine/i.test(territory) ? territory : '';
                 if (terrSelect && preservedRetiredTerritory && ![...terrSelect.options].some((option) => option.value === preservedRetiredTerritory)) {
                     const kept = document.createElement('option');
@@ -308,11 +320,11 @@
                 if (prev) prev.src = currentAvatar;
 
                 // Infer Territorial Hierarchy for Commune
-                const locMatch = findTerritoryAndIslandForCommune(rawCity);
+                const locMatch = findTerritoryAndIslandForCommune(rawCity, territory);
                 if (locMatch) {
                     setupLocationCascading(locMatch.territory, locMatch.island, locMatch.commune);
                 } else {
-                    setupLocationCascading(territory, null, rawCity);
+                    setupLocationCascading(territoryKeyFromHint(territory) || territory, null, rawCity);
                 }
 
                 // Fetch canonical skills from public.services table in Supabase
@@ -637,10 +649,19 @@
             });
         });
 
-        // Open wizard function
+        // Mêmes exigences que les étapes 1 et 2 et que l'enregistrement final, sur les données déjà enregistrées :
+        // une commune présélectionnée par défaut dans la liste ne compte pas.
+        function identityAndPlaceComplete() {
+            const territory = terrSelect?.value || '';
+            const city = (citySelect?.value || cityInput?.value || '').trim();
+            return storedIdentityAndPlace && !!city && (!!LYANN_TERRITORY_DATASET[territory] || (!!preservedRetiredTerritory && territory === preservedRetiredTerritory));
+        }
+
+        // Open wizard function. 'skills' : étape 3 directement si l'identité et la commune sont déjà renseignées.
         window.openCompleteProfileModal = async function(step) {
+            storedIdentityAndPlace = false;
             await loadExistingProfile();
-            const asked = Number(step);
+            const asked = step === 'skills' ? (identityAndPlaceComplete() ? 2 : 0) : Number(step);
             currentStep = Number.isInteger(asked) && asked >= 0 && asked <= 3 ? asked : 0;
             updateWizardUI();
             if (modal) {

@@ -84,9 +84,12 @@ main#explorer .explorer-tools .lyann-category-native { display: none !important;
 main#explorer .explorer-category-rail-wrap { margin: 0; }
 main#explorer .explorer-category-rail-wrap::after { display: none; }
 /* Mobile : une seule rangée qui défile (comme la maquette OPTION 3) — les résultats restent visibles sous les familles. La tuile suivante dépasse pour signaler le défilement. */
-main#explorer .explorer-family-grid { position: relative; display: flex; flex-wrap: nowrap; gap: 6px; margin: 0 -6px; padding: 7px 6px 9px; overflow-x: auto; overflow-y: hidden; scroll-snap-type: x proximity; scroll-padding: 0 6px; scrollbar-width: none; -webkit-overflow-scrolling: touch; overscroll-behavior-x: contain; -webkit-mask-image: none; mask-image: none; }
+main#explorer .explorer-family-grid { position: relative; display: flex; flex-wrap: nowrap; gap: 6px; margin: 0 -6px; padding: 7px 6px 9px; overflow-x: auto; overflow-y: hidden; scroll-snap-type: x proximity; scroll-padding: 0 6px; scrollbar-width: none; -webkit-overflow-scrolling: touch; overscroll-behavior-x: contain; -webkit-mask-image: none; mask-image: none; container-type: inline-size; }
 main#explorer .explorer-family-grid::-webkit-scrollbar { display: none; }
-main#explorer .explorer-family-grid > .lyann-family { flex: 0 0 78px; scroll-snap-align: start; }
+/* Largeur réglée sur la rangée : quatre tuiles et demie visibles, la suivante dépasse sur tous les iPhone (360 à 430 px). */
+main#explorer .explorer-family-grid > .lyann-family { flex: 0 0 78px; flex-basis: clamp(66px, calc((100cqi - 24px) / 4.45), 86px); scroll-snap-align: start; }
+/* Les familles arrivent avec la taxonomie : leur rangée garde sa place pour que les annonces ne descendent pas. */
+main#explorer .explorer-family-grid:empty { min-height: 103px; }
 main#explorer .lyann-family { display: flex; flex-direction: column; align-items: center; gap: 7px; min-width: 0; padding: 2px 0; border: 0; background: none; color: var(--r3-ink); font-family: Outfit, sans-serif; cursor: pointer; }
 main#explorer .lyann-family-disc { display: grid; place-items: center; width: 56px; height: 56px; border-radius: 50%; background: var(--fam-disc); color: var(--fam-ink); transition: box-shadow 0.15s ease; }
 main#explorer .lyann-family-icon { width: 27px; height: 27px; fill: none; stroke: var(--fam-ink); stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
@@ -241,7 +244,7 @@ body.results-page.explorer-annonces-map-view .needs-map-summary { margin: 0 2px 
 
 /* ≤ 380 px : disques un peu plus petits, libellés entiers. */
 @media (max-width: 380px) {
-    main#explorer .explorer-family-grid > .lyann-family { flex-basis: 72px; }
+    main#explorer .explorer-family-grid > .lyann-family { flex-basis: 72px; flex-basis: clamp(62px, calc((100cqi - 24px) / 4.4), 74px); }
     main#explorer .lyann-family-disc { width: 50px; height: 50px; }
     main#explorer .lyann-family-icon { width: 24px; height: 24px; }
     main#explorer .lyann-family-label { font-size: 0.66rem; }

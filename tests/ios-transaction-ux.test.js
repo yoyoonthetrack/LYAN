@@ -20,8 +20,8 @@ test('a request cannot be published without a commune, and the stored place uses
 
 test('the first valid title suggestion is selected and can still be edited', () => {
     assert.match(script, /first\.checked = true;\s*applyWizardTitle\(choices\[0\], \{ picked: true \}\);/);
-    assert.match(script, /Ce titre est proposé\. Vous pouvez le modifier\./);
-    assert.match(script, /Ce titre reprend vos mots\. Vous pouvez le modifier\./);
+    assert.match(script, /Titres proposés, modifiables\./);
+    assert.match(script, /Repris de vos mots, modifiable\./);
     assert.doesNotMatch(script, /Les propositions de titre sont indisponibles/);
     assert.doesNotMatch(script, /LYANN organise\.\.\./);
     assert.match(script, /Nous préparons le titre et la catégorie\./);

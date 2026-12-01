@@ -1382,10 +1382,15 @@ const LYANN_API_CLIENT = {
     async getSupportUserId() {
         if (window.LYANN_SUPPORT_USER_ID) return window.LYANN_SUPPORT_USER_ID;
         if (!this.supabase) return null;
-        const { data, error } = await this.supabase.rpc('lyann_support_user_id');
-        if (error || !data) return null;
-        window.LYANN_SUPPORT_USER_ID = data;
-        return data;
+        // Inbox, notifications and the thread ask at the same time during boot: one request serves them all.
+        if (!this.supportUserIdPending) {
+            this.supportUserIdPending = this.supabase.rpc('lyann_support_user_id').then(({ data, error }) => {
+                if (error || !data) return null;
+                window.LYANN_SUPPORT_USER_ID = data;
+                return data;
+            }).finally(() => { this.supportUserIdPending = null; });
+        }
+        return this.supportUserIdPending;
     },
 
     async memberHelpdeskRequest(path, options = {}) {
@@ -1436,12 +1441,15 @@ const LYANN_API_CLIENT = {
         if (!this.supabase) return { data: [] };
         const user = await this.getCurrentUser();
         if (!user?.id) return { data: [] };
-        return await this.supabase
+        let query = this.supabase
             .from('notifications')
             .select('*')
-            .eq('user_id', user.id)
-            .order('created_at', { ascending: false })
-            .limit(80);
+            .eq('user_id', user.id);
+        const flags = window.LYANN_FLAGS;
+        if (!(flags && flags.bokantajEnabled())) {
+            query = query.not('type', 'in', `(${(flags ? flags.BOKANTAJ_NOTIFICATION_TYPES : ['BOKANTAJ', 'BOKANTAJ_LIKE', 'BOKANTAJ_COMMENT']).join(',')})`);
+        }
+        return await query.order('created_at', { ascending: false }).limit(80);
     },
 
     async markNotificationRead(notificationId) {
@@ -1577,12 +1585,13 @@ const LYANN_API_CLIENT = {
         return data || null;
     },
 
-    async getUserProfile(userId) {
+    async getUserProfile(userId, options = {}) {
         if (!this.supabase || !userId || !isUUID(userId)) return null;
         const columns = [
             'id, first_name, last_name, avatar_url, bio, city, territory, is_pro',
             'id, first_name, last_name, avatar_url, city, territory'
         ];
+        if (options.withLegalStatus) columns.unshift(columns[0] + ', legal_status');
         for (const select of columns) {
             try {
                 const { data, error } = await this.supabase
@@ -3640,7 +3649,9 @@ window.LyannFavoritesService = {
         if (!rawFavs || rawFavs.length === 0) return [];
 
         const hydrated = [];
+        const bokantajOpen = Boolean(window.LYANN_FLAGS && window.LYANN_FLAGS.bokantajEnabled());
         for (const fav of rawFavs) {
+            if (fav.entity_type === 'BOKANTAJ_POST' && !bokantajOpen) continue;
             try {
                 if (fav.entity_type === 'PROFILE') {
                     // La table profiles n'est lisible que par son propriétaire (RLS) : un autre membre doit passer par la vue publique.

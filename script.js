@@ -33,6 +33,34 @@ function isLegacyHomePath(path) {
         window.setTimeout(() => { window.location.href = url.href; }, 160);
     }, true);
 })();
+// The server closes the professional space outside Staging, before any authentication: 403 « Staging » when closed,
+// 401 when open. Its links stay hidden (style.css) until the server has said it is open.
+(function initProSpaceAvailability() {
+    const root = document.documentElement;
+    const origin = typeof getLyannBackendOrigin === 'function' ? getLyannBackendOrigin() : (window.LYANN_BACKEND_ORIGIN || '');
+    const cacheKey = 'lyann_pro_space:' + origin;
+    const apply = (value) => {
+        root.dataset.proSpace = value;
+        window.LYANN_PRO_SPACE_AVAILABLE = value === 'available';
+    };
+    window.LYANN_PRO_SPACE_AVAILABLE = false;
+    let cached = null;
+    try { cached = sessionStorage.getItem(cacheKey); } catch (_) {}
+    if (cached === 'available' || cached === 'unavailable') return apply(cached);
+    fetch(origin + '/v1/business/me', { credentials: 'omit', cache: 'no-store' })
+        .then(async (res) => {
+            if (res.status === 401) return 'available';
+            if (res.status !== 403) return null;
+            const body = await res.json().catch(() => ({}));
+            return /Staging/.test(String(body.error || '')) ? 'unavailable' : null;
+        })
+        .then((value) => {
+            if (!value) return;
+            apply(value);
+            try { sessionStorage.setItem(cacheKey, value); } catch (_) {}
+        })
+        .catch(() => {});
+})();
 console.log("[AUTH_REAL] app boot");
 window.__LYANN_AUTH_REAL__ = window.__LYANN_AUTH_REAL__ || {
     hasSession: false,
@@ -1489,7 +1517,7 @@ safeDomReady(() => {
         if (isSelf) {
             let missingPrompts = [];
             if (!pData.bio || pData.bio.trim().length === 0) missingPrompts.push('<button type="button" class="lyann-completion-chip" onclick="if(typeof window.openCompleteProfileModal===\'function\') window.openCompleteProfileModal();"><i class="ph ph-plus" aria-hidden="true"></i> Présentation</button>');
-            if (!userServices || userServices.length === 0) missingPrompts.push('<button type="button" class="lyann-completion-chip" onclick="if(typeof window.openCompleteProfileModal===\'function\') window.openCompleteProfileModal();"><i class="ph ph-plus" aria-hidden="true"></i> Compétences</button>');
+            if (!userServices || userServices.length === 0) missingPrompts.push('<button type="button" class="lyann-completion-chip" onclick="if(typeof window.openCompleteProfileModal===\'function\') window.openCompleteProfileModal(\'skills\');"><i class="ph ph-plus" aria-hidden="true"></i> Compétences</button>');
             if (!portfolioItems || portfolioItems.length === 0) missingPrompts.push('<button type="button" class="lyann-completion-chip" onclick="window.lyannOpenAddPortfolioModal()"><i class="ph ph-plus" aria-hidden="true"></i> Réalisation</button>');
 
             if (missingPrompts.length > 0) {
@@ -1529,7 +1557,7 @@ safeDomReady(() => {
                         <h4 class="lyann-section-title"><i class="ph ph-hand-waving" aria-hidden="true"></i> Je peux aider pour</h4>
                         <button type="button" class="lyann-profile-action" id="btnAddSkill">Ajouter une compétence</button>
                     </div>
-                    <div class="lyann-zero-data" onclick="if(typeof window.openCompleteProfileModal==='function') window.openCompleteProfileModal();" style="cursor:pointer; background: #FAF7F2; border: 1px dashed #E4DDD2; border-radius: 14px; padding: 16px; text-align: center;">
+                    <div class="lyann-zero-data" onclick="if(typeof window.openCompleteProfileModal==='function') window.openCompleteProfileModal('skills');" style="cursor:pointer; background: #FAF7F2; border: 1px dashed #E4DDD2; border-radius: 14px; padding: 16px; text-align: center;">
                         <span class="lyann-zero-data-title" style="font-size: 0.88rem; color: #475569; font-weight: 600;"><i class="ph ph-plus-circle"></i> Ajoute les compétences pour lesquelles tu peux aider</span>
                     </div>
                 </div>
@@ -4879,6 +4907,7 @@ safeDomReady(() => {
             return;
         }
         window.LYANN_SKELETON?.clear(feedContainer);
+        feedContainer.removeAttribute('data-feed-pending');
 
         if (bokantajFeedState === 'ERROR') {
             feedContainer.innerHTML = `
@@ -5005,8 +5034,10 @@ safeDomReady(() => {
                     if (cleanCat.includes(' — ')) cleanCat = cleanCat.split(' — ')[0].trim();
                     if (cleanCat.includes(' > ')) cleanCat = cleanCat.split(' > ')[0].trim();
 
-                    const badgeIcon = !isLyann && /^ph-[a-z-]+$/.test(post.badgeIcon || '') ? `<i class="ph ${post.badgeIcon}" aria-hidden="true"></i> ` : '';
-                    const badgeText = badgeIcon + window.escapeHtmlAttr(isLyann ? `LYANN · ${cleanCat}` : (post.badge || 'PUBLICATION'));
+                    const badgeLabel = isLyann ? `LYANN · ${cleanCat}` : (post.badge || 'PUBLICATION');
+                    const badgeHasEmoji = /^[^\p{L}\p{N}\s]/u.test(badgeLabel);
+                    const badgeIcon = !isLyann && !badgeHasEmoji && /^ph-[a-z-]+$/.test(post.badgeIcon || '') ? `<i class="ph ${post.badgeIcon}" aria-hidden="true"></i> ` : '';
+                    const badgeText = badgeIcon + window.escapeHtmlAttr(badgeLabel);
                     
                     let authorDisplayName = post.author_name || post.authorName;
                     if ((!authorDisplayName || authorDisplayName === 'Lyanneur' || isUUID(authorDisplayName)) && authorId && isUUID(authorId) && window.LYANN_PROFILES_CACHE && window.LYANN_PROFILES_CACHE[authorId]) {
@@ -5050,8 +5081,8 @@ safeDomReady(() => {
                         cardBody = rawContent;
                     }
 
-                    const cardTitleHTML = cardHeadline ? `<div class="lyann-card-title" style="font-family: 'Outfit', 'Plus Jakarta Sans', sans-serif; font-weight: 650; font-size: 1.15rem; color: #17231C; line-height: 1.3; letter-spacing: -0.015em; margin-bottom: 4px; word-break: break-word;">${window.escapeHtmlAttr(cardHeadline)}</div>` : '';
-                    const cardBodyHTML = cardBody ? `<div class="lyann-card-description" style="font-family: 'Plus Jakarta Sans', sans-serif; font-weight: 450; font-size: 1.05rem; color: #334155; line-height: 1.5; word-break: break-word; margin-top: 2px;">${safeMentions(cardBody)}</div>` : '';
+                    const cardTitleHTML = cardHeadline ? `<div class="lyann-card-title" style="font-family: 'Outfit', sans-serif; font-weight: 650; font-size: 1.15rem; color: #17231C; line-height: 1.3; letter-spacing: -0.015em; margin-bottom: 4px; word-break: break-word;">${window.escapeHtmlAttr(cardHeadline)}</div>` : '';
+                    const cardBodyHTML = cardBody ? `<div class="lyann-card-description" style="font-family: 'Outfit', sans-serif; font-weight: 450; font-size: 1.05rem; color: #334155; line-height: 1.5; word-break: break-word; margin-top: 2px;">${safeMentions(cardBody)}</div>` : '';
                     const sourceDate = post.source_published_at ? new Date(post.source_published_at) : null;
                     const sourceDateText = sourceDate && !Number.isNaN(sourceDate.getTime()) ? sourceDate.toLocaleDateString('fr-FR', { day: 'numeric', month: 'short', year: 'numeric' }) : '';
                     const sourceHTML = post.source_url ? `<p class="lyann-post-source" style="margin:8px 0 0; font-size:0.75rem; color:#64748B;">Source · <a href="${window.escapeHtmlAttr(post.source_url)}" target="_blank" rel="noopener noreferrer">${window.escapeHtmlAttr(post.source_name || 'Publication originale')}</a>${sourceDateText ? ` · ${window.escapeHtmlAttr(sourceDateText)}` : ''}</p>` : '';
@@ -5090,7 +5121,7 @@ safeDomReady(() => {
 
                     const reportMenuHTML = (!isOwnPost && !isOwnLyann && targetId) ? `
                                     <details class="lyann-post-menu">
-                                        <summary aria-label="Plus d'actions"><i class="ph ph-dots-three-bold"></i></summary>
+                                        <summary aria-label="Plus d'actions"><i class="ph-bold ph-dots-three"></i></summary>
                                         <div class="lyann-post-menu-panel">
                                             <button type="button" class="btn-report-feed-item" data-target-id="${targetId}" data-target-type="${targetType}">Signaler</button>
                                         </div>
@@ -5105,7 +5136,7 @@ safeDomReady(() => {
                                     <div class="flash-author-block trigger-quick-profile" role="button" tabindex="0" data-member-id="${authorId}" style="cursor: pointer; display: flex; align-items: center; gap: 10px; min-width: 0; flex: 1;">
                                         <img src="${window.escapeHtmlAttr(window.resolveLyannAvatarSrc(post.author_avatar || post.authorAvatar))}" onerror="window.handleAvatarError(this)" alt="${window.escapeHtmlAttr(authorDisplayName)}" class="flash-avatar" style="width: 44px; height: 44px; border-radius: 50%; object-fit: cover; flex-shrink: 0;">
                                         <div class="flash-author-info" style="line-height: 1.25; min-width: 0; flex: 1;">
-                                            <strong class="lyann-author-name" style="font-family: 'Plus Jakarta Sans', sans-serif; color: #17231C; font-size: 0.92rem; font-weight: 600; display: flex; align-items: center; gap: 4px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">${authorDisplayNameHtml}${post.editorial ? '' : ' <i class="ph-fill ph-check-circle" style="color: #4A7C59; font-size: 0.82rem; flex-shrink: 0;"></i>'}</strong>
+                                            <strong class="lyann-author-name" style="font-family: 'Outfit', sans-serif; color: #17231C; font-size: 0.92rem; font-weight: 600; display: flex; align-items: center; gap: 4px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">${authorDisplayNameHtml}${post.editorial ? '' : ' <i class="ph-fill ph-check-circle" style="color: #4A7C59; font-size: 0.82rem; flex-shrink: 0;"></i>'}</strong>
                                             ${post.editorial ? '<span style="display:block; font-size:0.72rem; font-weight:650; color:#35583F;">Compte éditorial LYANN</span>' : ''}
                                             <span class="lyann-author-meta" style="display: block; font-size: 0.76rem; font-weight: 500; color: #64748B; margin-top: 2px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">${locationText ? `<i class="ph ph-map-pin" style="font-size: 0.74rem;"></i> ${locationText} · ` : ''}${distanceLabel ? `${window.escapeHtmlAttr(distanceLabel)} · ` : ''}${timeAgoText}${budgetHTML}</span>
                                         </div>
@@ -6410,6 +6441,8 @@ safeDomReady(() => {
     });
 
     if (loginForm) {
+        // Le champ garde le clavier jusqu'à ce que l'écran de transition couvre la page (mobile-auth-gate.js).
+        loginForm.querySelector('button[type="submit"]')?.addEventListener('mousedown', (e) => e.preventDefault());
         loginForm.addEventListener('submit', async (e) => {
             e.preventDefault();
             const submitBtn = loginForm.querySelector('button[type="submit"]');
@@ -6428,6 +6461,8 @@ safeDomReady(() => {
                 submitBtn.disabled = true;
                 submitBtn.innerHTML = '<i class="ph ph-spinner spin"></i> Connexion...';
             }
+            const transition = window.LYANN_LOGIN_TRANSITION;
+            transition?.begin();
 
             try {
                 if (!window.LYANN_API_CLIENT || !window.LYANN_API_CLIENT.supabase) {
@@ -6472,6 +6507,7 @@ safeDomReady(() => {
                 loginForm.reset();
 
                 await updateHeaderAuthState();
+                transition?.succeed();
 
                 if (await window.LYANN_ROUTER?.resumeAuthIntent?.()) return;
 
@@ -6479,6 +6515,7 @@ safeDomReady(() => {
                     window.location.replace('discover.html' + (window.location.search || '') + (window.location.hash || ''));
                 }
             } catch (err) {
+                await transition?.fail();
                 console.error('[AUTH_TRACE] Login error:', err.message || err);
                 const normErr = (window.LYANN_API_CLIENT && window.LYANN_API_CLIENT.normalizeAuthError) 
                     ? window.LYANN_API_CLIENT.normalizeAuthError(err) 
@@ -7327,9 +7364,21 @@ safeDomReady(() => {
             const desc = String(row.description || '').replace(/\s+/g, ' ').trim();
             const place = row.city || row.location || 'Lieu non précisé';
             const category = categoryOf(row);
-            return `<article class="explorer-card explorer-annonce explorer-annonce-compact"><div class="explorer-annonce-media"><img class="explorer-annonce-photo" src="${esc(avatar)}" alt="" onerror="this.onerror=null;this.src='default-avatar.svg'"></div><div class="explorer-annonce-main">${category ? `<span class="explorer-annonce-taxonomy">${esc(category)}</span>` : ''}<h3 class="explorer-annonce-title">${esc(title)}</h3><p class="explorer-annonce-excerpt">${esc(desc)}</p><p class="explorer-annonce-place">${esc(place)}</p></div><div class="explorer-card-actions explorer-annonce-actions"><button type="button" class="btn btn-primary" data-profile-request="${esc(row.id)}">Voir l'annonce</button>${isSelf ? `<button type="button" class="btn btn-outline" data-profile-delete="${esc(row.id)}">Supprimer</button>` : ''}</div></article>`;
+            return `<article class="explorer-card explorer-annonce explorer-annonce-compact"><div class="explorer-annonce-media"><img class="explorer-annonce-photo" src="${esc(avatar)}" alt="" onerror="this.onerror=null;this.src='default-avatar.svg'"></div><div class="explorer-annonce-main">${category ? `<span class="explorer-annonce-taxonomy" title="${esc(category)}">${esc(category)}</span>` : ''}<h3 class="explorer-annonce-title">${esc(title)}</h3><p class="explorer-annonce-excerpt">${esc(desc)}</p><p class="explorer-annonce-place">${esc(place)}</p></div><div class="explorer-card-actions explorer-annonce-actions"><button type="button" class="btn btn-primary" data-profile-request="${esc(row.id)}">Voir l'annonce</button>${isSelf ? `<button type="button" class="btn btn-outline" data-profile-delete="${esc(row.id)}">Supprimer</button>` : ''}</div></article>`;
         }).join('');
+        markClippedProfileCategories(box);
     };
+
+    function markClippedProfileCategories(box) {
+        const mark = () => box.querySelectorAll('.explorer-annonce-taxonomy').forEach((pill) => {
+            pill.classList.toggle('is-clipped', pill.scrollWidth > pill.clientWidth + 1);
+        });
+        requestAnimationFrame(mark);
+        if (!box.dataset.clipWatch && typeof ResizeObserver === 'function') {
+            box.dataset.clipWatch = '1';
+            new ResizeObserver(() => requestAnimationFrame(mark)).observe(box);
+        }
+    }
 
     window.deleteMyAnnouncement = async function(requestId) {
         if (!requestId) return;
@@ -7588,9 +7637,22 @@ safeDomReady(() => {
         return (n / 100).toFixed(2).replace('.', ',') + ' €';
     }
 
+    // Les panneaux de la pile Finances apparaissent ensemble (au plus tard après 2,5 s) : la page ne saute pas à chaque réponse.
     window.mountUnifiedFinance = async function () {
         const hosts = document.querySelectorAll('[data-unified-finance], #lyannUnifiedFinanceHub');
         if (!hosts.length) return;
+        const stacks = document.querySelectorAll('.lyann-finance-stack[aria-busy]');
+        const reveal = () => stacks.forEach((stack) => stack.removeAttribute('aria-busy'));
+        const safety = setTimeout(reveal, 2500);
+        try {
+            await paintFinancePanels(hosts);
+        } finally {
+            clearTimeout(safety);
+            reveal();
+        }
+    };
+
+    async function paintFinancePanels(hosts) {
         hosts.forEach((host) => { host.textContent = 'Chargement de vos mouvements…'; });
         await ensureFinancePolicy();
         const policy = window.LYANN_FINANCE_POLICY_UI;
@@ -7614,19 +7676,19 @@ safeDomReady(() => {
         }
         const lines = policy.ledgerLines(userId, data || []);
         hosts.forEach((host) => paintUnifiedFinance(host, lines, host.dataset.filter || 'all'));
-        paintFeeDocuments(userId, client);
-        paintDac7Panel(client);
-        if (!window.LYANN_CANCELLATION_SIMULATION) {
+        const cancellation = new Promise((resolve) => {
+            if (window.LYANN_CANCELLATION_SIMULATION) {
+                resolve(window.LYANN_CANCELLATION_SIMULATION.paint(client));
+                return;
+            }
             const script = document.createElement('script');
             script.src = 'cancellation-simulation.js';
-            script.onload = () => {
-                if (window.LYANN_CANCELLATION_SIMULATION) window.LYANN_CANCELLATION_SIMULATION.paint(client);
-            };
+            script.onload = () => resolve(window.LYANN_CANCELLATION_SIMULATION ? window.LYANN_CANCELLATION_SIMULATION.paint(client) : null);
+            script.onerror = () => resolve(null);
             document.head.appendChild(script);
-        } else {
-            window.LYANN_CANCELLATION_SIMULATION.paint(client);
-        }
-    };
+        });
+        await Promise.allSettled([paintFeeDocuments(userId, client), paintDac7Panel(client), cancellation]);
+    }
 
     function financeLineDetail(line) {
         if (line.detail) return line.detail;
@@ -7657,16 +7719,16 @@ safeDomReady(() => {
             ['all', 'Tout'],
             ['gains', 'Gains'],
             ['expenses', 'Dépenses']
-        ].map(([id, label]) => '<button type="button" data-finance-filter="' + id + '" class="btn ' + (filter === id ? 'btn-primary' : 'btn-outline') + '" style="min-height:36px;">' + label + '</button>').join('');
+        ].map(([id, label]) => '<button type="button" data-finance-filter="' + id + '" class="lyann-finance-filter" aria-pressed="' + (filter === id ? 'true' : 'false') + '">' + label + '</button>').join('');
         const rows = shown.length
             ? shown.map((line) => {
                 const titled = line.label === 'Remboursé' || line.label === 'Mission clôturée partiellement' || line.label === 'Règlement partiel terminé';
                 const title = titled ? line.label : (line.kind === 'gain' ? 'Gain' : 'Dépense');
-                return '<article style="padding:12px 0;border-top:1px solid #E2E8F0;"><strong>' + title + '</strong> · ' + eurosFromCents(line.cents) + '<p style="margin:4px 0 0;color:#64748B;font-size:0.85rem;">' + financeLineDetail(line) + '</p><p style="margin:2px 0 0;color:#64748B;font-size:0.85rem;">' + line.label + '</p></article>';
+                return '<article class="lyann-finance-line"><strong>' + title + '</strong> · <span class="lyann-finance-amount">' + eurosFromCents(line.cents) + '</span><p class="lyann-finance-muted">' + financeLineDetail(line) + '</p><p class="lyann-finance-muted">' + line.label + '</p></article>';
             }).join('')
-            : '<p style="color:#64748B;">' + (lines.length ? (filter === 'gains' ? 'Pas encore de gain.' : 'Pas encore de dépense.') : 'Pas encore de mouvement. Une mission payée ou réalisée apparaîtra ici, sans mélange des gains et des dépenses.') + '</p>';
-        host.innerHTML = '<div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px;">' + filters + '</div>'
-            + '<p style="font-size:0.88rem;margin:0 0 8px;">À recevoir : <strong>' + eurosFromCents(gainWaiting) + '</strong>. Dépenses sécurisées : <strong>' + eurosFromCents(spent) + '</strong>. Remboursé : <strong>' + eurosFromCents(refunded) + '</strong>. Ces montants ne se compensent pas.</p>'
+            : '<p class="lyann-finance-muted">' + (lines.length ? (filter === 'gains' ? 'Pas encore de gain.' : 'Pas encore de dépense.') : 'Pas encore de mouvement. Une mission payée ou réalisée apparaîtra ici, sans mélange des gains et des dépenses.') + '</p>';
+        host.innerHTML = '<div class="lyann-finance-filters">' + filters + '</div>'
+            + '<p class="lyann-finance-totals">À recevoir : <strong>' + eurosFromCents(gainWaiting) + '</strong>. Dépenses sécurisées : <strong>' + eurosFromCents(spent) + '</strong>. Remboursé : <strong>' + eurosFromCents(refunded) + '</strong>. Ces montants ne se compensent pas.</p>'
             + rows;
         host.dataset.filter = filter;
         host.querySelectorAll('[data-finance-filter]').forEach((button) => {
@@ -7710,10 +7772,10 @@ safeDomReady(() => {
         }
         const rows = listed.data || [];
         hosts.forEach((host) => {
-            const intro = '<h4 class="account-section-heading">DOCUMENTS LYANN</h4><p style="margin:0 0 8px;color:#3F5C49;font-size:0.88rem;">Frais et commissions des paiements de test. Ces PDF n’ont pas de valeur comptable.</p>';
+            const intro = '<h4 class="account-section-heading">DOCUMENTS LYANN</h4><p>Frais et commissions des paiements de test. Ces PDF n’ont pas de valeur comptable.</p>';
             const body = rows.length
-                ? rows.map((row) => '<article><div><strong>' + feeDocumentTitle(row.kind) + '</strong><p style="margin:4px 0 0;color:#64748B;font-size:0.85rem;">' + window.escapeHtmlAttr(row.number) + ' · ' + eurosFromCents(row.amount_cents) + ' · ' + window.escapeHtmlAttr(row.fee_policy_version) + '</p></div><button type="button" class="btn btn-outline" data-fee-pdf="' + window.escapeHtmlAttr(row.id) + '">Télécharger</button></article>').join('')
-                : '<p style="color:#64748B;">Aucun document. Une mission payée en test fera apparaître ici la facture des frais ou de la commission.</p>';
+                ? rows.map((row) => '<article><div><strong>' + feeDocumentTitle(row.kind) + '</strong><p class="lyann-finance-muted">' + window.escapeHtmlAttr(row.number) + ' · ' + eurosFromCents(row.amount_cents) + ' · ' + window.escapeHtmlAttr(row.fee_policy_version) + '</p></div><button type="button" class="btn btn-outline" data-fee-pdf="' + window.escapeHtmlAttr(row.id) + '">Télécharger</button></article>').join('')
+                : '<p class="lyann-finance-muted">Aucun document. Une mission payée en test fera apparaître ici la facture des frais ou de la commission.</p>';
             host.innerHTML = intro + body;
             host.querySelectorAll('[data-fee-pdf]').forEach((button) => {
                 button.addEventListener('click', () => {
@@ -7757,7 +7819,7 @@ safeDomReady(() => {
                 info.tax_id_present && info.tax_id_last2 ? 'Numéro fiscal enregistré, se terminant par ' + info.tax_id_last2 + '.' : ''
             ].filter(Boolean).map((line) => '<p>' + window.escapeHtmlAttr(line) + '</p>').join('');
             host.innerHTML = '<h4 class="account-section-heading">RELEVÉ FISCAL</h4>'
-                + '<p style="margin:0;color:#3F5C49;font-size:0.88rem;">Ces informations restent privées. Aucune déclaration n’est envoyée à l’administration.</p>'
+                + '<p>Ces informations restent privées. Aucune déclaration n’est envoyée à l’administration.</p>'
                 + known
                 + '<form>'
                 + field('birth_date', 'Date de naissance', 'date')
@@ -7828,9 +7890,10 @@ safeDomReady(() => {
         const currentUserId = session.user.id;
         let userProf = window.LYANN_CURRENT_USER || null;
 
-        if (!userProf && currentUserId && window.LYANN_API_CLIENT && typeof window.LYANN_API_CLIENT.getUserProfile === 'function') {
+        if ((!userProf || userProf.legal_status === undefined) && currentUserId && window.LYANN_API_CLIENT && typeof window.LYANN_API_CLIENT.getUserProfile === 'function') {
             try {
-                userProf = await window.LYANN_API_CLIENT.getUserProfile(currentUserId);
+                const fresh = await window.LYANN_API_CLIENT.getUserProfile(currentUserId, { withLegalStatus: true });
+                if (fresh) userProf = { ...(userProf || {}), ...fresh };
             } catch(e) {}
         }
 
@@ -7839,7 +7902,11 @@ safeDomReady(() => {
         const userEmail = window.escapeHtmlAttr(userProf?.email || session.user.email || (window.LYANN_CURRENT_USER ? window.LYANN_CURRENT_USER.email : ''));
         const userPhone = window.escapeHtmlAttr(userProf?.phone || '');
         const avatarSrc = window.escapeHtmlAttr(window.resolveLyannAvatarSrc(userProf?.avatar_url));
-        const userTerritory = window.escapeHtmlAttr(userProf?.territory || userProf?.city || 'Guadeloupe (971)');
+        const rawTerritory = String(userProf?.territory || '').trim();
+        const foldedTerritory = rawTerritory.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+        const territoryLabel = [['guadeloupe', 'Guadeloupe'], ['martinique', 'Martinique'], ['guyane', 'Guyane'], ['reunion', 'La Réunion'], ['mayotte', 'Mayotte'], ['saint-martin', 'Saint-Martin']]
+            .find(([key]) => foldedTerritory.includes(key))?.[1] || rawTerritory;
+        const userTerritory = window.escapeHtmlAttr(territoryLabel || userProf?.city || 'Guadeloupe (971)');
 
         let titleText = 'Mon compte';
         let subtitleText = 'Gérez votre profil, votre sécurité et vos préférences.';
@@ -7863,7 +7930,7 @@ safeDomReady(() => {
                                 <button type="button" class="fav-tab-btn active" data-fav-filter="ALL" style="padding: 4px 12px; border-radius: 20px; border: 1px solid #CBD5E1; background: #1E293B; color: #FFF; font-weight: 600; cursor: pointer;">Tout</button>
                                 <button type="button" class="fav-tab-btn" data-fav-filter="PROFILE" style="padding: 4px 12px; border-radius: 20px; border: 1px solid #CBD5E1; background: #FFF; color: #475569; font-weight: 600; cursor: pointer;">Lyanneurs</button>
                                 <button type="button" class="fav-tab-btn" data-fav-filter="REQUEST" style="padding: 4px 12px; border-radius: 20px; border: 1px solid #CBD5E1; background: #FFF; color: #475569; font-weight: 600; cursor: pointer;">Lyanns</button>
-                                <button type="button" class="fav-tab-btn" data-fav-filter="BOKANTAJ_POST" style="padding: 4px 12px; border-radius: 20px; border: 1px solid #CBD5E1; background: #FFF; color: #475569; font-weight: 600; cursor: pointer;">Publications</button>
+                                <button type="button" class="fav-tab-btn" data-fav-filter="BOKANTAJ_POST" data-bokantaj-entry style="padding: 4px 12px; border-radius: 20px; border: 1px solid #CBD5E1; background: #FFF; color: #475569; font-weight: 600; cursor: pointer;">Publications</button>
                             </div>
                         </div>
                         <div id="favSubViewContainer" class="account-v3-desktop-grid" style="display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 12px;">
@@ -7890,10 +7957,12 @@ safeDomReady(() => {
                             </div>
                             <p style="margin:0; font-size:0.9rem; line-height:1.5; color:rgba(255,255,255,0.88);">Même compte pour demander et réaliser. Les gains et les dépenses restent séparés : rien n’est présenté comme un solde disponible.</p>
                         </div>
-                        <div class="lyann-unified-finance" data-unified-finance style="margin-top:12px;"></div>
-                        <div class="lyann-fee-documents" data-fee-documents></div>
-                        <div class="lyann-dac7-panel" data-dac7-panel></div>
-                        <div class="lyann-cancellation-simulation" data-cancellation-simulation></div>
+                        <div class="lyann-finance-stack" aria-busy="true">
+                            <div class="lyann-unified-finance" data-unified-finance></div>
+                            <div class="lyann-fee-documents" data-fee-documents></div>
+                            <div class="lyann-dac7-panel" data-dac7-panel></div>
+                            <div class="lyann-cancellation-simulation" data-cancellation-simulation></div>
+                        </div>
                         <div class="account-group-box" style="margin-top:12px;">
                             <button type="button" class="account-touch-row" style="width:100%;text-align:left;background:transparent;border:0;cursor:pointer;" onclick="window.openAccountModalSubView('activity').then(() => window.switchActivityTab('missions', window.CURRENT_USER_ID || window.LYANN_AUTH_STATE?.getSnapshot?.()?.userId));">
                                 <div class="row-icon"><i class="ph ph-briefcase"></i></div>
@@ -8149,7 +8218,7 @@ safeDomReady(() => {
                             <label><input type="radio" name="lyannLegalStatus" value="individual" ${userProf?.legal_status === 'individual' ? 'checked' : ''}> Particulier</label>
                             <label><input type="radio" name="lyannLegalStatus" value="professional" ${userProf?.legal_status === 'professional' ? 'checked' : ''}> Professionnel</label>
                             <button type="button" class="btn btn-primary btn-sm" onclick="if(typeof window.lyannSaveLegalStatusFromAccount==='function') window.lyannSaveLegalStatusFromAccount();">Enregistrer mon statut</button>
-                            <p id="lyannLegalStatusNote" class="row-subtitle">${userProf?.legal_status === 'professional' ? 'Les informations légales se renseignent dans Mon activité professionnelle, sans abonnement.' : ''}</p>
+                            <p id="lyannLegalStatusNote" class="row-subtitle">${userProf?.legal_status === 'professional' && window.LYANN_PRO_SPACE_AVAILABLE ? 'Les informations légales se renseignent dans Mon activité professionnelle, sans abonnement.' : ''}</p>
                             ${userProf?.legal_status === 'professional' ? '<a href="professional.html">Renseigner mes informations légales</a>' : ''}
                         </div>
                     </section>
@@ -8166,7 +8235,7 @@ safeDomReady(() => {
                                 </div>
                             </div>
                             ${showProVerify ? `<div class="account-divider"></div>
-                            <div class="account-touch-row" onclick="window.closeUserAccountModal(); if(['tdktfbtqceldlaeqjtow','bmbmdnytctdxktwjmmqn'].includes(window.LYANN_SUPABASE_LOCK)) { location.href='professional.html'; } else if(typeof window.openCompleteProfileModal==='function') window.openCompleteProfileModal();">
+                            <div class="account-touch-row" onclick="window.closeUserAccountModal(); if(window.LYANN_PRO_SPACE_AVAILABLE === true) { location.href='professional.html'; } else if(typeof window.openCompleteProfileModal==='function') window.openCompleteProfileModal();">
                                 <div class="row-icon"><i class="ph ph-shield-check"></i></div>
                                 <div class="row-content">
                                     <strong class="row-title">${verifRowTitle}</strong>
@@ -8221,6 +8290,9 @@ safeDomReady(() => {
             `;
         }
 
+        const previousRail = modal.classList.contains('active') ? modalCard.querySelector('.account-desktop-sidebar') : null;
+        const railFrom = previousRail ? previousRail.scrollLeft : null;
+        const railHeld = Boolean(previousRail && window.LYANN_RAIL && window.LYANN_RAIL.busy(previousRail));
         modalCard.innerHTML = `
             <div class="account-desktop-shell account-shell-container">
                 <!-- DESKTOP SIDEBAR (Left Pane) -->
@@ -8291,6 +8363,23 @@ safeDomReady(() => {
         } else {
             modal.classList.add('active');
             document.body.style.overflow = 'hidden';
+        }
+        const activeSection = modalCard.querySelector('.sidebar-nav-btn.active');
+        if (activeSection) {
+            activeSection.setAttribute('aria-current', 'page');
+            const rail = activeSection.closest('.account-desktop-sidebar');
+            if (rail && railFrom !== null) rail.scrollLeft = railFrom;
+            requestAnimationFrame(() => {
+                if (!rail || rail.scrollWidth <= rail.clientWidth || railHeld) return;
+                if (window.LYANN_RAIL) {
+                    window.LYANN_RAIL.center(rail, activeSection, { instant: railFrom === null });
+                    window.LYANN_RAIL.hint(rail, 'account-sections');
+                    return;
+                }
+                const railBox = rail.getBoundingClientRect();
+                const box = activeSection.getBoundingClientRect();
+                rail.scrollLeft += box.left - railBox.left - (railBox.width - box.width) / 2;
+            });
         }
         if (typeof window.paintMyMissionsList === 'function' && document.getElementById('myMissionsResults')) {
             window.paintMyMissionsList(currentUserId);
@@ -8525,7 +8614,7 @@ safeDomReady(() => {
         const skillAdd = e.target.closest && e.target.closest('#btnAddSkill');
         if (skillAdd) {
             e.preventDefault();
-            if (typeof window.openCompleteProfileModal === 'function') window.openCompleteProfileModal(2);
+            if (typeof window.openCompleteProfileModal === 'function') window.openCompleteProfileModal('skills');
             return;
         }
         const zone = e.target.closest && e.target.closest('[data-edit-zone]');
@@ -11266,6 +11355,8 @@ safeDomReady(() => {
     let titlePicked = false;
     let titleSuggestedFor = '';
     let titleRequestSeq = 0;
+    let titlesFromOwnWords = false;
+    let titleChosenByUser = false;
 
     function placeWizardTitleOnNextStep() {
         const step2 = document.querySelector('#modal-request-help .wizard-step[data-step="2"]');
@@ -11275,8 +11366,25 @@ safeDomReady(() => {
             if (heading) step2.insertBefore(titleBlock, heading);
             else step2.prepend(titleBlock);
         }
-        const helper = titleBlock.querySelector('p:not(#wizardTitleHeading)');
-        if (helper) helper.textContent = 'Trois titres proposés d’après votre besoin. Vous pouvez en corriger un. 60 caractères maximum.';
+        const helper = titleBlock.querySelector('p:not(#wizardTitleHeading):not(#wizardTitleStatus)');
+        if (helper) helper.hidden = true;
+        const heading2 = document.getElementById('wizardTitleHeading');
+        if (heading2) heading2.textContent = 'Titre de l’annonce';
+        const editLabel = titleEdit && titleEdit.querySelector('label');
+        if (editLabel) editLabel.textContent = 'Modifier le titre';
+        if (titleSuggestBtn) titleSuggestBtn.textContent = 'Autres titres';
+        if (heading) heading.textContent = 'Domaine et catégorie';
+        const intro = heading && heading.nextElementSibling;
+        if (intro && intro.tagName === 'P') intro.hidden = true;
+        const labels = { wizardDomain: 'Domaine', wizardCategory: 'Catégorie', wizardSubCat: 'Précision' };
+        Object.keys(labels).forEach((id) => {
+            const select = document.getElementById(id);
+            const label = select && select.previousElementSibling;
+            if (!label || label.tagName !== 'LABEL') return;
+            label.textContent = labels[id];
+            label.htmlFor = id;
+        });
+        step2.classList.add('wizard-step-compact');
     }
     placeWizardTitleOnNextStep();
 
@@ -11301,6 +11409,7 @@ safeDomReady(() => {
         let raw = String(text || '').replace(/\s+/g, ' ').trim();
         raw = raw.replace(/^(bonjour|salut|hello|coucou)[,!.\s]+/i, '');
         raw = raw.replace(/^(?:j['’]ai besoin d['’]|il me faudrait|je cherche|je voudrais|je souhaite|je veux)\s+/i, '');
+        raw = raw.replace(/^j['’]ai\s+(?:(?:un|une|des)\s+)?(?:(?:problème|probleme|souci)\s+(?:de|d['’]|avec)\s*)?/i, '');
         raw = raw.replace(/^(?:besoin de)\s+/i, '');
         raw = raw.replace(/^(?:quelqu['’]un|une personne|un artisan|un professionnel)\s+pour\s+/i, '');
         return raw.trim();
@@ -11389,6 +11498,7 @@ safeDomReady(() => {
                 if (!radio.checked || !titleInput) return;
                 titleInput.value = text;
                 titlePicked = true;
+                titleChosenByUser = true;
                 titleTouched = false;
                 if (titleEdit) titleEdit.hidden = false;
                 syncWizardTitleCounter();
@@ -11407,6 +11517,7 @@ safeDomReady(() => {
             return;
         }
         titleSuggestedFor = description;
+        titleChosenByUser = false;
         if (titleBlock) titleBlock.hidden = false;
         const seq = ++titleRequestSeq;
         renderWizardTitleChoices([]);
@@ -11414,13 +11525,14 @@ safeDomReady(() => {
             titleSuggestBtn.hidden = true;
             titleSuggestBtn.disabled = true;
         }
-        setWizardTitleStatus('Recherche de 3 titres…');
+        setWizardTitleStatus('Recherche de titres…');
         const result = await window.LYANN_API_CLIENT?.suggestRequestTitles?.(description);
         if (seq !== titleRequestSeq) return;
         if (titleSuggestBtn) titleSuggestBtn.disabled = false;
         if (!force && (titlePicked || titleTouched)) return;
 
         const proposed = distinctWizardTitles([].concat(result?.titles || [], threeTitlesFromNeed(description)), description);
+        if (!proposed.length && description.length <= TITLE_MAX / 2) proposed.push(titleFromNeed(description));
         if (proposed.length) {
             const choices = proposed.slice(0, 3);
             renderWizardTitleChoices(choices);
@@ -11430,20 +11542,43 @@ safeDomReady(() => {
                 applyWizardTitle(choices[0], { picked: true });
             }
             // Sans service de propositions, le titre ne vient que des mots de l'auteur : on le dit au lieu de le faire passer pour une suggestion.
+            titlesFromOwnWords = Boolean(result?.error);
             setWizardTitleStatus(result?.error === 'RATE'
-                ? 'Trop de propositions demandées. Le premier titre est retenu : vous pouvez le modifier.'
-                : (result?.error
-                    ? 'Ce titre reprend vos mots. Vous pouvez le modifier.'
-                    : 'Ce titre est proposé. Vous pouvez le modifier.'));
+                ? 'Trop de demandes : le premier titre est retenu.'
+                : (result?.error ? 'Repris de vos mots, modifiable.' : 'Titres proposés, modifiables.'));
             if (titleSuggestBtn) titleSuggestBtn.hidden = false;
             return;
         }
         renderWizardTitleChoices([]);
+        titlesFromOwnWords = true;
         if (titleEdit) titleEdit.hidden = false;
         if (titleSuggestBtn) titleSuggestBtn.hidden = false;
-        setWizardTitleStatus('Écrivez un titre, ou reformulez le besoin pour obtenir des propositions.');
+        setWizardTitleStatus('Écrivez un titre ou précisez votre besoin.');
     }
     window.suggestWizardTitle = suggestWizardTitle;
+
+    // Besoin très court (« J'ai une fuite ») : la catégorie reconnue complète les titres tirés des mots de l'auteur.
+    function addWizardCategoryTitle(result) {
+        if (!titleInput || !titleChoices || titleTouched || !result || result.classification_status !== 'CLASSIFIED') return;
+        const description = descriptionInput ? descriptionInput.value.trim() : '';
+        const core = titleFromNeed(stripNeedLead(description));
+        const category = String(result.category || '').trim();
+        if (!core || !category || core.length > 20) return;
+        const words = (s) => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().split(/[^a-z0-9]+/).filter((w) => w.length >= 4);
+        const coreWords = words(core);
+        if (words(category).some((w) => coreWords.some((c) => c.startsWith(w.slice(0, 5))))) return;
+        const candidate = titleFromNeed(`${category} : ${core.charAt(0).toLowerCase()}${core.slice(1)}`);
+        const current = Array.from(titleChoices.querySelectorAll('.wizard-title-choice span')).map((span) => span.textContent);
+        if (!candidate || current.some((title) => title.toLowerCase() === candidate.toLowerCase())) return;
+        const list = [candidate].concat(current).slice(0, 3);
+        const selected = titleChosenByUser ? list.indexOf(titleInput.value.trim()) : 0;
+        renderWizardTitleChoices(list);
+        const radio = titleChoices.querySelectorAll('input[name="wizardTitleChoice"]')[Math.max(selected, 0)];
+        if (radio) radio.checked = true;
+        if (selected <= 0) applyWizardTitle(list[0], { picked: true });
+        if (titlesFromOwnWords) setWizardTitleStatus('Repris de vos mots, modifiable.');
+    }
+    window.addWizardCategoryTitle = addWizardCategoryTitle;
 
     if (descriptionInput) {
         descriptionInput.addEventListener('input', () => {
@@ -11590,6 +11725,45 @@ safeDomReady(() => {
     });
     setTimeout(fillWizardCommunes, 0);
 
+    // Une ligne au-dessus des listes : la catégorie proposée, ou les métiers plausibles à confirmer d'un geste.
+    function renderWizardClassificationBanner(result) {
+        const step2 = document.querySelector('#modal-request-help .wizard-step[data-step="2"]');
+        const domainSelect = document.getElementById('wizardDomain');
+        if (!step2) return;
+        let banner = document.getElementById('ai-classification-banner');
+        if (!banner) {
+            banner = document.createElement('div');
+            banner.id = 'ai-classification-banner';
+            banner.setAttribute('role', 'status');
+        }
+        const anchor = domainSelect && domainSelect.previousElementSibling && domainSelect.previousElementSibling.tagName === 'LABEL'
+            ? domainSelect.previousElementSibling : step2.firstChild;
+        if (banner.nextSibling !== anchor) step2.insertBefore(banner, anchor);
+        const esc = window.escapeSearchHtml;
+        const classified = Boolean(result && result.classification_status === 'CLASSIFIED');
+        const candidates = !classified && result && Array.isArray(result.candidates) ? result.candidates.slice(0, 3) : [];
+        banner.className = `wizard-class-banner ${classified ? 'is-classified' : 'is-pending'}`;
+        if (classified) {
+            const understood = [result.category, result.subcategory].filter((v) => v && v !== 'Demande libre').join(' · ');
+            banner.title = understood;
+            banner.innerHTML = `<i class="ph-fill ph-check-circle" aria-hidden="true"></i><span class="wizard-class-banner-text"><b>Proposée :</b> ${esc(understood || result.category)}</span>`;
+            return;
+        }
+        banner.removeAttribute('title');
+        banner.innerHTML = candidates.length > 1
+            ? `<i class="ph-fill ph-info" aria-hidden="true"></i><span class="wizard-class-banner-text"><b>À confirmer :</b></span><span class="wizard-class-banner-picks">${candidates.map((c, i) => `<button type="button" class="wizard-class-pick" data-pick="${i}">${esc(c.category)}</button>`).join('')}</span>`
+            : `<i class="ph-fill ph-info" aria-hidden="true"></i><span class="wizard-class-banner-text"><b>Catégorie à préciser</b> ci-dessous</span>`;
+        banner.querySelectorAll('.wizard-class-pick').forEach((button) => {
+            button.addEventListener('click', async () => {
+                const pick = candidates[Number(button.dataset.pick)];
+                if (!pick) return;
+                const confirmed = { classification_status: 'CLASSIFIED', universe: pick.universe, category: pick.category, subcategory: 'Demande libre' };
+                await window.syncWizardTaxonomyDropdowns(confirmed);
+                renderWizardClassificationBanner(confirmed);
+            });
+        });
+    }
+
     if(btnNext) {
         btnNext.addEventListener('click', async () => {
             if (currentStep === 1) {
@@ -11671,31 +11845,8 @@ safeDomReady(() => {
                         subcategory: subCatSelect ? subCatSelect.value : null
                     });
 
-                    // Show Step 10 classification banner (WITHOUT PUBLIC CONFIDENCE PERCENTAGE)
-                    const step2 = document.querySelector('#modal-request-help .wizard-step[data-step="2"]');
-                    if (step2) {
-                        const bannerId = 'ai-classification-banner';
-                        let banner = document.getElementById(bannerId);
-                        if (!banner) {
-                            banner = document.createElement('div');
-                            banner.id = bannerId;
-                            banner.style.cssText = "background: rgba(74, 124, 89, 0.08); border: 1px solid rgba(74, 124, 89, 0.3); padding: 14px 16px; border-radius: 12px; margin-bottom: 20px; font-size: 0.92rem; color: #1F3827; display: flex; align-items: flex-start; gap: 10px; width: 100%; box-sizing: border-box;";
-                            step2.insertBefore(banner, step2.firstChild);
-                        }
-
-                        if (result && result.classification_status === 'CLASSIFIED') {
-                            banner.style.background = "rgba(74, 124, 89, 0.08)";
-                            banner.style.borderColor = "rgba(74, 124, 89, 0.3)";
-                            banner.style.color = "#1F3827";
-                            const understood = [result.category, result.subcategory].filter(Boolean).join(' · ');
-                            banner.innerHTML = `<i class="ph-fill ph-check-circle" style="color: #4A7C59; font-size: 1.25rem; flex-shrink: 0; margin-top: 2px;"></i> <div style="flex: 1; min-width: 0; white-space: normal; word-break: break-word; overflow-wrap: anywhere;"><b>Nous avons compris :</b> ${window.escapeSearchHtml(understood || result.title)}</div>`;
-                        } else {
-                            banner.style.background = "#FFF9EC";
-                            banner.style.borderColor = "rgba(229, 179, 69, 0.4)";
-                            banner.style.color = "#8A6405";
-                            banner.innerHTML = `<i class="ph-fill ph-info" style="color: #E5B345; font-size: 1.25rem; flex-shrink: 0; margin-top: 2px;"></i> <div style="flex: 1; min-width: 0; white-space: normal; word-break: break-word; overflow-wrap: anywhere;"><b>Catégorie à préciser :</b> ${window.escapeSearchHtml(result ? result.title : desc)} <span style="font-size:0.85rem; color: var(--text-muted); font-weight:400; display: block; margin-top:2px;">Nous n'avons pas pu classer cette demande automatiquement. Choisissez le domaine qui convient ci-dessous ; sinon elle sera publiée comme « Autre besoin · Demande à classer ».</span></div>`;
-                        }
-                    }
+                    renderWizardClassificationBanner(result);
+                    if (typeof window.addWizardCategoryTitle === 'function') window.addWizardCategoryTitle(result);
 
                     window._lyannWizardClassification = result || null;
                     restoreNext();

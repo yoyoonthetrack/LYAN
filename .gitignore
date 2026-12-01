@@ -43,3 +43,6 @@ scratch/
 
 # Sorties horodatées des exécutions P4/P5 (générées, non versionnées)
 artifacts/p45-staging/run-*.json
+
+# Captures brutes du banc de finition (scripts/qa/polish-audit.js)
+artifacts/premium-polish/

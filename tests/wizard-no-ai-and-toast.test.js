@@ -32,9 +32,8 @@ for (const engine of ['chromium', 'webkit']) {
                 category: document.getElementById('wizardCategory')?.value,
                 title: document.getElementById('wizardTitleInput')?.value || ''
             }));
-            assert.match(seen.status, /indisponibles\. Ce titre reprend vos mots/);
+            assert.match(seen.status, /Repris de vos mots/);
             assert.match(seen.banner, /Catégorie à préciser/);
-            assert.match(seen.banner, /Autre besoin · Demande à classer/);
             assert.equal(seen.domain, 'Autres Besoins');
             assert.equal(seen.category, 'Autre / Je ne trouve pas');
             assert.ok(seen.title.length >= 3 && 'besoin d\'aide pour un truc particulier chez moi, je ne sais pas comment le décrire'.includes(seen.title.toLowerCase().replace(/…$/, '').slice(0, 20)), 'le titre vient du texte saisi');

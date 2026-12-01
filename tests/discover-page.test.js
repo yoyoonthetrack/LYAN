@@ -100,4 +100,13 @@ assert.match(v3, /\.discover-v3 \.discover-map-promo:active/, 'touch feedback');
 assert.match(v3, /@media \(min-width: 640px\)[\s\S]*\.discover-map-promo \{ flex-direction: row/, 'horizontal composition from tablet up');
 assert.match(v3, /\.discover-grid-needs > :nth-child\(n \+ 4\)/, 'the mobile home shows three announcements only');
 
+// Annonces du moment : la photo publique de l'auteur remplace l'épingle ; la commune reste écrite.
+const needCard = source.slice(source.indexOf('function requestCard(row)'), source.indexOf('const OFFER_AFTER_LOGIN_KEY'));
+assert.match(needCard, /class="discover-need-avatar" src="\$\{escapeText\(authorAvatar\(row\)\)\}" alt=""/);
+assert.doesNotMatch(needCard, /ph-map-pin/);
+assert.match(needCard, /escapeText\(placeLabel\(row\)\)/, 'the place stays as text');
+assert.match(source, /function authorAvatar\(row\) \{[\s\S]*row\.profiles\?\.avatar_url[\s\S]*\/\^https\?:\\\/\\\/\/i\.test\(raw\) \? raw : 'default-avatar\.svg'/);
+assert.match(needCard, /onerror="this\.onerror=null;this\.src='default-avatar\.svg'"/);
+assert.match(v3, /\.discover-v3 \.discover-need-avatar \{[^}]*border-radius: 50%;[^}]*object-fit: cover;/);
+
 console.log('discover page contract passed');

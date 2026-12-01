@@ -181,6 +181,85 @@
         return { level: 'node', codes: [...codes], family: top[0].family, question: '', tokens };
     }
 
+    const FREE_STOP_WORDS = new Set(['les', 'des', 'aux', 'une', 'pour', 'avec', 'sur', 'dans', 'mon', 'mes', 'ton', 'tes', 'son', 'ses', 'par', 'chez', 'qui', 'que', 'est']);
+    const freeWords = (value) => fold(value).split(' ').filter((w) => w.length >= 3 && !FREE_STOP_WORDS.has(w));
+
+    function editDistance(a, b) {
+        const row = Array.from({ length: b.length + 1 }, (_, i) => i);
+        for (let i = 1; i <= a.length; i++) {
+            let prev = row[0];
+            row[0] = i;
+            for (let j = 1; j <= b.length; j++) {
+                const keep = row[j];
+                row[j] = Math.min(row[j] + 1, row[j - 1] + 1, prev + (a[i - 1] === b[j - 1] ? 0 : 1));
+                prev = keep;
+            }
+        }
+        return row[b.length];
+    }
+
+    // « denfan » se lit « d'enfan » : l'élision sans apostrophe compte aussi.
+    function closeWord(word, other) {
+        const variants = /^[dl][aeiouyh]/.test(word) && word.length > 4 ? [word, word.slice(1)] : [word];
+        return variants.some((w) => w === other
+            || (w.length >= 4 && other.length >= 4 && editDistance(w, other) <= (Math.max(w.length, other.length) >= 8 ? 2 : 1)));
+    }
+    const hitCovers = (hit, word) => freeWords(`${hit.matched_term || ''} ${hit.label_fr || ''}`).some((w) => closeWord(word, w));
+    const usableHit = (hit) => hit && hit.selectable !== false && hit.node_code && !/^autres(_|$)/.test(hit.node_code);
+
+    /**
+     * Texte libre (fautes, verbes, élisions) lu avec la recherche serveur lyann_taxonomy_search.
+     * add : un seul métier couvre chaque mot ; confirm : plusieurs métiers ou un mot inconnu ; free : rien de fiable.
+     */
+    async function resolveFreeText(text, search) {
+        const hits = ((await search(text)) || []).filter(usableHit);
+        if (!hits.length) return { kind: 'free' };
+        const top = hits[0];
+        const words = freeWords(text);
+        const rivals = new Map();
+        let unknown = false;
+        for (const word of words) {
+            if (hitCovers(top, word)) continue;
+            const best = ((await search(word)) || []).filter(usableHit)[0];
+            if (!best || Number(best.score) < 25 || !hitCovers(best, word)) { unknown = true; continue; }
+            if (best.trade_code !== top.trade_code) rivals.set(best.trade_code, best);
+        }
+        hits.slice(1).forEach((hit) => {
+            if (hit.trade_code !== top.trade_code && Number(hit.score) >= Number(top.score) - 5 && !rivals.has(hit.trade_code)) rivals.set(hit.trade_code, hit);
+        });
+        if (!unknown && !rivals.size && !top.needs_clarification) {
+            // Une spécialité n'est retenue que si son libellé reprend chaque mot ; sinon le métier, plus large, est mieux trouvé.
+            const precise = hits.find((hit) => hit.kind === 'specialty' && hit.trade_code === top.trade_code && Number(hit.score) >= Number(top.score)
+                && words.every((word) => freeWords(hit.label_fr).some((w) => closeWord(word, w))));
+            return { kind: 'add', hit: precise || top };
+        }
+        const seen = new Set();
+        const candidates = [top, ...rivals.values()].filter((hit) => !seen.has(hit.trade_code) && seen.add(hit.trade_code)).slice(0, 4);
+        return { kind: 'confirm', candidates, unknown };
+    }
+
+    /** Résolution serveur → filtre de recherche, mêmes règles d'élargissement que matchQuery. Null si rien de sûr. */
+    function matchFromFreeText(index, plan, query) {
+        if (!index || !index.byCode || !plan) return null;
+        const tokens = fold(query).split(' ').filter(Boolean);
+        const expand = (code) => {
+            const node = index.byCode.get(code);
+            if (!node) return [];
+            if (node.kind === 'trade') return [code, ...[...index.byCode.values()].filter((n) => n.parent_code === code).map((n) => n.code)];
+            return node.parent_code ? [code, node.parent_code] : [code];
+        };
+        if (plan.kind === 'add') {
+            const codes = expand(plan.hit.node_code);
+            const node = index.byCode.get(plan.hit.node_code);
+            return codes.length ? { level: 'node', codes, family: (node && node.family_code) || '', question: '', tokens } : null;
+        }
+        if (plan.kind === 'confirm' && !plan.unknown && plan.candidates.length > 1) {
+            const codes = [...new Set(plan.candidates.flatMap((hit) => expand(hit.trade_code || hit.node_code)))];
+            return codes.length ? { level: 'clarify', codes, family: '', question: 'Plusieurs métiers correspondent. Choisissez-en un.', tokens } : null;
+        }
+        return null;
+    }
+
     /** Mots entiers après normalisation. « ménage » n'est pas trouvé dans « déménagement ». */
     function wordsOf(value) {
         return fold(value).split(' ').filter(Boolean);
@@ -366,6 +445,7 @@
         ICONS, FAMILIES, FAMILY_CODES, TILES, LEGACY_FAMILY_BRIDGE,
         iconSvg, familyMeta, tileByCode, isFamilyCode, normalizeFamilyParam, tileHref,
         buildIndex, nodeCodeOf, categoryLabel, familyOf, tradeOfNode, rowMatches, countByTrade, load,
-        matchQuery, rowMatchesQuery, filtersAcrossModes, fold, containsPhrase, placeLabel
+        matchQuery, rowMatchesQuery, filtersAcrossModes, fold, containsPhrase, placeLabel,
+        resolveFreeText, matchFromFreeText
     });
 });

@@ -2,6 +2,8 @@
 <html lang="fr">
 <head>
     <meta charset="UTF-8">
+    <script src="lyann-features.js"></script>
+    <script src="lyann-rail.js"></script>
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
     <title>LYANN — Bokantaj • Espace d'Échange du Quartier</title>
     <meta name="description" content="Échangez des idées, conseils, recommandations et informations locales dans Bokantaj, la communauté LYANN.">
@@ -23,7 +25,7 @@
     <link rel="stylesheet" href="vendor/leaflet/leaflet.css?v=1.9.4">
     
     <!-- Phosphor Icons -->
-    <link rel="stylesheet" href="vendor/phosphor/phosphor.css?v=2.1.2">
+    <link rel="stylesheet" href="vendor/phosphor/phosphor.css?v=2.1.2-lyann1">
     
     <!-- Voile d'arrivée. Posé avant le premier rendu, sinon la page surgit d'un coup. -->
     <script>
@@ -299,7 +301,7 @@
                     <p class="bokantaj-nearby-hint" id="bokantajNearbyHint" hidden>Les publications les plus proches de vous</p>
 
                     <!-- FLUX BOKANTAJ UNIFIÉ (INJECTÉ DYNAMIQUEMENT) -->
-                    <div class="flash-feed-list" id="flashFeedContainer">
+                    <div class="flash-feed-list" id="flashFeedContainer" data-feed-pending>
                         <!-- Injected dynamic cards -->
                     </div>
                     </div>

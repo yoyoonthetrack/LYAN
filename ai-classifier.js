@@ -6,6 +6,17 @@
 
 const STOPWORDS_SET = new Set(['le','la','les','l','un','une','des','du','de','d','au','aux','en','pour','avec','dans','sur','par','ce','cet','cette','ces','mon','ton','son','ma','ta','sa','mes','tes','ses','nos','vos','leurs','je','tu','il','elle','nous','vous','ils','elles','qui','que','quoi','dont','ou','et','ne','pas','car','sur','aux']);
 
+// Feuilles de lyann_taxonomy sans node_code : nœud v2 repris de lyann_taxonomy_legacy_map (table réservée aux administrateurs).
+const LEAF_NODE_CODES = {
+    'Auto & Mobilité|Mécanique Automobile|Diagnostic & Démarrage': 'mecanique_auto_diagnostic_panne',
+    'Événementiel|DJ & Son|Animation musicale': 'dj_sonorisation_dj_soiree',
+    'Jardin & Extérieur|Entretien Jardin|Débroussaillage': 'debroussaillage_terrain',
+    'Aide du Quotidien|Accompagnement|Courses & Présence': 'aide_quotidienne_accompagnement_quotidien',
+    'Mer & Nautisme|Bateau|Entretien & Sortie': 'bateau_mecanique_marine',
+    'Transport & Livraison|Courses|Livraison courses': 'courses_commissions_courses_alimentaires',
+    'Transport & Livraison|Livraison & Manutention|Transport de meuble': 'transport_objets_meubles_electromenager'
+};
+
 class LyanAIClassifier {
     constructor() {
         this.cachedTaxonomy = null;
@@ -117,6 +128,50 @@ class LyanAIClassifier {
         return items;
     }
 
+    // Recherche v2 (lyann_taxonomy_search : synonymes, fautes, formulations) ; null hors ligne ou si la RPC est absente.
+    async searchTaxonomyNodes(text) {
+        const client = (typeof window !== 'undefined' && window.LYANN_API_CLIENT && window.LYANN_API_CLIENT.supabase) || this.searchClient || null;
+        if (!client || typeof client.rpc !== 'function' || String(text || '').trim().length < 3) return null;
+        try {
+            const { data, error } = await client.rpc('lyann_taxonomy_search', { p_query: String(text).slice(0, 160), p_limit: 4 });
+            return error || !Array.isArray(data) ? null : { hits: data };
+        } catch (_) {
+            return null;
+        }
+    }
+
+    // Rattache le métier désigné par la recherche v2 à une feuille de la taxonomie affichée.
+    // { item } quand un seul métier est désigné (sous-catégorie « Demande libre » si la spécialité n'est pas certaine),
+    // { candidates } quand plusieurs métiers sont plausibles, null sinon.
+    matchFromNodeSearch(search, taxonomy) {
+        const usable = ((search && search.hits) || []).filter(h => h && h.selectable !== false && Number(h.score) >= 20);
+        const top = usable[0];
+        if (!top) return null;
+        const codesOf = (row) => [row.node_code, LEAF_NODE_CODES[[row.universe, row.category, row.subcategory].join('|')]].filter(Boolean);
+        const inTrade = (code, trade) => code === trade || code.startsWith(trade + '_');
+        const rowsFor = (trade) => taxonomy.filter(row => codesOf(row).some(code => inTrade(code, trade)));
+
+        const rival = usable.find(h => h.trade_code !== top.trade_code && Number(h.score) >= Number(top.score) - 5);
+        if (top.needs_clarification || rival) {
+            const candidates = [];
+            for (const hit of usable.filter(h => Number(h.score) >= Number(top.score) - 10)) {
+                const row = rowsFor(hit.trade_code)[0];
+                if (row && !candidates.some(c => c.category === row.category)) candidates.push({ universe: row.universe, category: row.category });
+            }
+            return candidates.length > 1 ? { candidates: candidates.slice(0, 3) } : null;
+        }
+
+        const rows = rowsFor(top.trade_code);
+        if (!rows.length) return null;
+        const sameTrade = usable.filter(h => h.trade_code === top.trade_code);
+        const fold = (s) => this.normalizeText(s).split(/\s+/).filter(w => w.length >= 4);
+        const exact = rows.find(row => codesOf(row).some(code => sameTrade.some(h => h.node_code === code && h.kind === 'specialty')))
+            || rows.find(row => sameTrade.some(h => h.kind === 'specialty' && fold(h.label_fr).some(w => fold(row.subcategory).includes(w))));
+        if (exact) return { item: exact, score: Number(top.score) };
+        if (!rows.every(row => row.universe === rows[0].universe && row.category === rows[0].category)) return null;
+        return { item: { ...rows[0], id: null, subcategory: 'Demande libre' }, score: Number(top.score) };
+    }
+
     async classifyNeed(description) {
         console.log("[UniversalNeedEngine] Classification de la demande :", description);
         const rawText = (description || "").trim();
@@ -157,6 +212,7 @@ class LyanAIClassifier {
 
         const words = normText.split(/\s+/).filter(w => w.length >= 3 && !STOPWORDS_SET.has(w));
         const taxonomy = this.withNeedPhrases(taxonomyList);
+        const nodeSearch = this.searchTaxonomyNodes(rawText);
 
         for (const item of taxonomy) {
             let score = 0;
@@ -196,7 +252,26 @@ class LyanAIClassifier {
             titleSnippet = "Demande d'aide";
         }
 
-        // 4. Threshold check: High match vs UNCLASSIFIED (Step 10 Rule)
+        // 4. La recherche v2 prime quand elle désigne un seul métier rattaché à la taxonomie affichée.
+        const fromNodes = this.matchFromNodeSearch(await nodeSearch, taxonomy);
+        if (fromNodes && fromNodes.item) {
+            const item = fromNodes.item;
+            return {
+                taxonomy_id: item.id || null,
+                universe: item.universe,
+                category: item.category,
+                subcategory: item.subcategory || null,
+                title: titleSnippet,
+                confidence: Math.min(0.95, 0.50 + (fromNodes.score / 200)),
+                classification_status: "CLASSIFIED",
+                safety_status: evaluatedSafetyStatus !== "SAFE" ? evaluatedSafetyStatus : (item.safety_level === "PRO_REQUIRED" ? "PRO_REQUIRED" : "SAFE"),
+                internal_tags: item.tags && item.tags.length ? item.tags : [`#${String(item.category).toUpperCase()}`],
+                needs_clarification: false,
+                clarification_question: null
+            };
+        }
+
+        // 5. Threshold check: High match vs UNCLASSIFIED (Step 10 Rule)
         if (bestMatch && bestScore >= 25) {
             const calculatedConfidence = Math.min(0.95, 0.50 + (bestScore / 100));
             return {
@@ -214,13 +289,14 @@ class LyanAIClassifier {
             };
         }
 
-        // 5. NON-BLOCKING UNCLASSIFIED FALLBACK (Step 10: Never force unknown requests into Plomberie/Bricolage)
+        // 6. NON-BLOCKING UNCLASSIFIED FALLBACK (Step 10: Never force unknown requests into Plomberie/Bricolage)
         console.log('[STEP17] FALLBACK TO DEMANDE LIBRE', {
             reason: "Score under threshold (" + bestScore + " < 25)",
             stack: new Error().stack
         });
 
         return {
+            candidates: fromNodes && fromNodes.candidates ? fromNodes.candidates : [],
             taxonomy_id: null,
             universe: "Autres Besoins",
             category: "Général",

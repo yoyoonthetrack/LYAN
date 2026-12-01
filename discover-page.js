@@ -116,12 +116,18 @@
         return `<div class="discover-state"><h3>${escapeText(title)}</h3><p>${escapeText(text)}</p>${button}</div>`;
     }
 
+    // Photo publique de l'auteur (public_profiles), comme dans la liste des annonces ; sinon l'avatar par défaut.
+    function authorAvatar(row) {
+        const raw = row.profiles?.avatar_url || row.profiles?.avatar || '';
+        return typeof raw === 'string' && /^https?:\/\//i.test(raw) ? raw : 'default-avatar.svg';
+    }
+
     function requestCard(row) {
         const format = window.LYANN_ANNONCE_FORMAT;
         const title = format?.shortTitle?.(row.title) || row.title || 'Annonce';
         const price = format?.priceLabel?.(row) || '';
         return `<button type="button" class="discover-need-row" data-request-id="${escapeText(row.id)}">
-            <span class="discover-need-icon" aria-hidden="true"><i class="ph ph-map-pin"></i></span>
+            <img class="discover-need-avatar" src="${escapeText(authorAvatar(row))}" alt="" width="44" height="44" loading="lazy" decoding="async" onerror="this.onerror=null;this.src='default-avatar.svg'">
             <span class="discover-need-text">
                 <strong>${escapeText(title)}</strong>
                 <span>${escapeText(placeLabel(row))}${price ? ` · ${escapeText(price)}` : ''}</span>
@@ -160,10 +166,10 @@
                 && !profileHasOfferSkills(profile);
             if (needsSkills) {
                 if (typeof window.openCompleteProfileModal === 'function') {
-                    window.openCompleteProfileModal();
+                    window.openCompleteProfileModal('skills');
                     return;
                 }
-                if (['tdktfbtqceldlaeqjtow','bmbmdnytctdxktwjmmqn'].includes(window.LYANN_SUPABASE_LOCK)) {
+                if (window.LYANN_PRO_SPACE_AVAILABLE === true) {
                     window.location.href = 'professional.html';
                     return;
                 }
@@ -182,6 +188,7 @@
     // Aucune carte de démonstration : sans carte réelle, ou si la table est indisponible, la section reste masquée.
     const HIGHLIGHT_COLUMNS = 'id,title,teaser,label,image_url,image_alt,territory,theme,cta_target,cta_value,starts_at,ends_at,priority,published_at';
     function showHighlights(section, rail, view, cards) {
+        section.removeAttribute('aria-busy');
         if (!cards.length) { section.hidden = true; return; }
         rail.classList.toggle('is-few', cards.length < 3);
         rail.innerHTML = cards.map((card) => view.renderCard(card)).join('');
@@ -226,6 +233,7 @@
         const root = document.getElementById('discover');
         if (!root || root.dataset.ready === '1') return;
         root.dataset.ready = '1';
+        window.LYANN_HIGHLIGHTS?.reserve?.(document.getElementById('discoverHighlights'), window.LYANN_SEASONAL?.SEASONAL_HIGHLIGHTS);
         const needs = document.getElementById('discoverNeeds');
         const form = document.getElementById('discoverSearchForm');
         const query = document.getElementById('discoverQuery');
@@ -265,7 +273,7 @@
                 const snapshot = authState.getSnapshot?.();
                 const profile = snapshot?.profile || snapshot?.user || null;
                 if (profile && !profileHasOfferSkills(profile) && typeof window.openCompleteProfileModal === 'function') {
-                    window.openCompleteProfileModal();
+                    window.openCompleteProfileModal('skills');
                     return;
                 }
                 window.location.href = next;

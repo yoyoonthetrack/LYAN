@@ -2450,6 +2450,42 @@ final class LyannSmokeUITests: XCTestCase {
         XCTAssertTrue(app.buttons["Profil"].waitForExistence(timeout: 30), "Connexion QA échouée. \(visibleLabels(app))")
     }
 
+    func testLoginFieldsReachableWithKeyboard() throws {
+        let app = XCUIApplication()
+        app.launch()
+        let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
+        for label in ["Refuser", "Don’t Allow", "Ne pas autoriser"] where springboard.buttons[label].waitForExistence(timeout: 1) {
+            springboard.buttons[label].tap()
+        }
+        let email = app.textFields["Adresse email de connexion"]
+        let deadline = Date().addingTimeInterval(30)
+        while Date() < deadline, !email.isHittable {
+            if app.buttons["Se connecter"].firstMatch.isHittable { app.buttons["Se connecter"].firstMatch.tap() }
+            _ = waitUntil(app, seconds: 2) { email.isHittable }
+        }
+        XCTAssertTrue(email.isHittable, "Champ email inaccessible. \(visibleLabels(app))")
+        email.tap()
+        let keyboard = app.keyboards.firstMatch
+        _ = keyboard.waitForExistence(timeout: 4)
+        RunLoop.current.run(until: Date().addingTimeInterval(1))
+        save(app, "login-keyboard-email")
+        let password = app.secureTextFields["Mot de passe de connexion"]
+        note("email-focus email \(state(email)) password \(state(password)) keyboard=\(keyboard.frame)")
+        // The keyboard frame leaves out its toolbar: isHittable is the reliable test of what a finger can reach.
+        XCTAssertTrue(email.isHittable, "Email sous le clavier pendant sa saisie.")
+        XCTAssertTrue(password.isHittable, "Mot de passe inaccessible clavier ouvert.")
+        password.tap()
+        XCTAssertTrue(waitUntil(app, seconds: 3) { (password.value(forKey: "hasKeyboardFocus") as? Bool) == true }, "Le mot de passe ne prend pas le focus.")
+        password.typeText("abc")
+        RunLoop.current.run(until: Date().addingTimeInterval(1))
+        save(app, "login-keyboard-password")
+        let submit = app.buttons["Valider la connexion"]
+        note("password-focus password \(state(password)) submit \(state(submit)) keyboard=\(keyboard.frame)")
+        XCTAssertTrue(password.isHittable, "Mot de passe sous le clavier pendant sa saisie.")
+        if !submit.isHittable { app.swipeUp() }
+        XCTAssertTrue(submit.isHittable, "Bouton de connexion inatteignable clavier ouvert.")
+    }
+
     private func waitForInbox(_ app: XCUIApplication, seconds: TimeInterval) -> String {
         let deadline = Date().addingTimeInterval(seconds)
         while Date() < deadline {

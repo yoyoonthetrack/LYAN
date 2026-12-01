@@ -24,7 +24,7 @@ const USER_B = '22222222-2222-4222-8222-222222222222';
 
 function notification(id, userId, read = false) {
     return {
-        id: String(id), user_id: userId, type: 'BOKANTAJ',
+        id: String(id), user_id: userId, type: 'OPPORTUNITY',
         title: 'QA', body: '', read, created_at: '2026-10-22T10:00:00Z'
     };
 }
