@@ -3688,6 +3688,9 @@ body.legal-page {
 .lyann-dac7-panel { margin-top: 18px; display: flex; flex-direction: column; gap: 8px; }
 .lyann-dac7-panel label { display: flex; flex-direction: column; gap: 4px; font-size: 0.92rem; }
 .lyann-dac7-panel input { min-height: 44px; }
+.lyann-cancellation-simulation { margin-top: 18px; display: flex; flex-direction: column; gap: 8px; }
+.lyann-cancellation-simulation article { display: flex; flex-direction: column; gap: 8px; padding-top: 12px; border-top: 1px solid #E2E8F0; }
+.lyann-cancellation-simulation button { min-height: 44px; }
 
 .lyann-cgu-accept input,
 .lyann-adult-signup input {

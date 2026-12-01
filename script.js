@@ -7616,6 +7616,16 @@ safeDomReady(() => {
         hosts.forEach((host) => paintUnifiedFinance(host, lines, host.dataset.filter || 'all'));
         paintFeeDocuments(userId, client);
         paintDac7Panel(client);
+        if (!window.LYANN_CANCELLATION_SIMULATION) {
+            const script = document.createElement('script');
+            script.src = 'cancellation-simulation.js';
+            script.onload = () => {
+                if (window.LYANN_CANCELLATION_SIMULATION) window.LYANN_CANCELLATION_SIMULATION.paint(client);
+            };
+            document.head.appendChild(script);
+        } else {
+            window.LYANN_CANCELLATION_SIMULATION.paint(client);
+        }
     };
 
     function financeLineDetail(line) {
@@ -7884,6 +7894,7 @@ safeDomReady(() => {
                         <div class="lyann-unified-finance" data-unified-finance style="margin-top:12px;"></div>
                         <div class="lyann-fee-documents" data-fee-documents></div>
                         <div class="lyann-dac7-panel" data-dac7-panel></div>
+                        <div class="lyann-cancellation-simulation" data-cancellation-simulation></div>
                         <div class="account-group-box" style="margin-top:12px;">
                             <button type="button" class="account-touch-row" style="width:100%;text-align:left;background:transparent;border:0;cursor:pointer;" onclick="window.openAccountModalSubView('activity').then(() => window.switchActivityTab('missions', window.CURRENT_USER_ID || window.LYANN_AUTH_STATE?.getSnapshot?.()?.userId));">
                                 <div class="row-icon"><i class="ph ph-briefcase"></i></div>
