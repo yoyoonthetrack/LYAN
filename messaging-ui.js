@@ -230,7 +230,7 @@
         const date = new Date(value);
         if (Number.isNaN(date.getTime())) return '';
         const now = new Date();
-        if (date.toDateString() === now.toDateString()) return date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+        if (date.toDateString() === now.toDateString()) return date.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
         return date.toLocaleDateString('fr-FR', { day: 'numeric', month: 'short' });
     }
 
