@@ -3721,7 +3721,7 @@ body.legal-page {
 .lyann-finance-stack[aria-busy="true"]::before {
     content: '';
     display: block;
-    height: 320px;
+    height: max(320px, 70vh);
     border-radius: 18px;
     background: linear-gradient(90deg, #ECEFEA 25%, #F6F8F4 37%, #ECEFEA 63%);
     background-size: 400% 100%;
