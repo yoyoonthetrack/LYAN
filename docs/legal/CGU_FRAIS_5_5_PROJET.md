@@ -1,7 +1,8 @@
 # Projet de mise à jour des CGU — frais 5 % + 5 % (NON PUBLIÉ)
 
-Statut : **brouillon préparé, rien n'est publié.** `legal.html` est volontairement inchangé (il affiche toujours 3 % + 3 %, ce qui est
-exact tant que la V2 n'est pas activée). Ce dossier est exclu du déploiement (`/docs` dans `.vercelignore`).
+Statut au 30 novembre 2026 : la politique `v2_5_5` est active en base pour les nouveaux devis. Ce brouillon d’article est dépassé par `docs/legal/CGU_V2_PROJET.md`, qui n’est pas publié. `legal.html` affiche toujours 3 % + 3 %.
+
+Statut d’origine : **brouillon préparé, rien n'est publié.** `legal.html` est volontairement inchangé. Ce dossier est exclu du déploiement (`/docs` dans `.vercelignore`).
 
 ## 1. Texte prêt à appliquer
 
