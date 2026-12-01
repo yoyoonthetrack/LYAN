@@ -1467,7 +1467,7 @@ body:has(.hero) .feed-preview-section {
 }
 
 .testimonial-slide blockquote {
-    font-family: 'Plus Jakarta Sans', sans-serif;
+    font-family: 'Outfit', sans-serif;
     font-size: 1.12rem;
     font-weight: 500;
     font-style: italic;
@@ -16798,7 +16798,7 @@ body.capacitor-native .nav-msg-btn,
    Hierarchy: publication message first; chrome (meta, social, owner actions) quieter. */
 .flash-card .lyann-author-name,
 .flash-card .flash-author-info strong.lyann-author-name {
-    font-family: 'Plus Jakarta Sans', sans-serif !important;
+    font-family: 'Outfit', sans-serif !important;
     font-weight: 600 !important;
     font-size: 0.92rem !important;
     color: #17231C !important;
@@ -16816,7 +16816,7 @@ body.capacitor-native .nav-msg-btn,
 }
 
 .flash-card .lyann-card-title {
-    font-family: 'Outfit', 'Plus Jakarta Sans', sans-serif !important;
+    font-family: 'Outfit', sans-serif !important;
     font-weight: 650 !important;
     font-size: 1.15rem !important;
     color: #17231C !important;
@@ -16826,7 +16826,7 @@ body.capacitor-native .nav-msg-btn,
 
 .flash-card .lyann-card-description,
 .flash-card .flash-card-body {
-    font-family: 'Plus Jakarta Sans', sans-serif !important;
+    font-family: 'Outfit', sans-serif !important;
     font-weight: 450 !important;
     font-size: 1.05rem !important;
     color: #334155 !important;
@@ -16955,7 +16955,7 @@ body.is-native-app .navbar .nav-auth-btn {
     display: flex !important;
     flex-direction: column !important;
     box-shadow: 0 -8px 30px rgba(0, 0, 0, 0.12) !important;
-    font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif !important;
+    font-family: 'Outfit', -apple-system, BlinkMacSystemFont, sans-serif !important;
 }
 
 @media (min-width: 768px) {
@@ -17411,7 +17411,7 @@ body.is-native-app .navbar .nav-auth-btn {
 
 /* Mobile Hamburger Drawer Polish */
 .mobile-drawer-v3 {
-    font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif;
+    font-family: 'Outfit', -apple-system, BlinkMacSystemFont, sans-serif;
 }
 
 .mobile-drawer-profile-card {
@@ -17635,7 +17635,7 @@ body.is-native-app .navbar .nav-auth-btn {
         border: 1px solid #D4DDD2 !important;
         background: #EFE8D8 !important;
         color: #24352B !important;
-        font-family: 'Outfit', 'Plus Jakarta Sans', sans-serif !important;
+        font-family: 'Outfit', sans-serif !important;
         font-size: 0.86rem !important;
         font-weight: 700 !important;
         cursor: pointer !important;
@@ -17703,7 +17703,7 @@ body.is-native-app .navbar .nav-auth-btn {
     }
 
     .account-main-title {
-        font-family: 'Outfit', 'Plus Jakarta Sans', sans-serif !important;
+        font-family: 'Outfit', sans-serif !important;
         font-size: 1.1rem !important;
         font-weight: 700 !important;
         color: #17231C !important;
@@ -17743,7 +17743,7 @@ body.is-native-app .navbar .nav-auth-btn {
     }
 
     .account-section-heading {
-        font-family: 'Outfit', 'Plus Jakarta Sans', sans-serif !important;
+        font-family: 'Outfit', sans-serif !important;
         font-size: 0.78rem !important;
         font-weight: 800 !important;
         color: #64748B !important;
@@ -17795,7 +17795,7 @@ body.is-native-app .navbar .nav-auth-btn {
     }
 
     .identity-display-name {
-        font-family: 'Outfit', 'Plus Jakarta Sans', sans-serif !important;
+        font-family: 'Outfit', sans-serif !important;
         font-size: 1.15rem !important;
         font-weight: 700 !important;
         color: #17231C !important;
@@ -17867,7 +17867,7 @@ body.is-native-app .navbar .nav-auth-btn {
     }
 
     .account-touch-row .row-title {
-        font-family: 'Outfit', 'Plus Jakarta Sans', sans-serif !important;
+        font-family: 'Outfit', sans-serif !important;
         font-size: 0.96rem !important;
         font-weight: 700 !important;
         color: #17231C !important;
@@ -17972,7 +17972,7 @@ body.is-native-app .navbar .nav-auth-btn {
         border: 1px solid #D4DDD2 !important;
         background: #EFE8D8 !important;
         color: #24352B !important;
-        font-family: 'Outfit', 'Plus Jakarta Sans', sans-serif !important;
+        font-family: 'Outfit', sans-serif !important;
         font-size: 0.88rem !important;
         font-weight: 700 !important;
         cursor: pointer !important;
@@ -18019,7 +18019,7 @@ body.is-native-app .navbar .nav-auth-btn {
     }
 
     .account-main-title {
-        font-family: 'Outfit', 'Plus Jakarta Sans', sans-serif !important;
+        font-family: 'Outfit', sans-serif !important;
         font-size: 1.25rem !important;
         font-weight: 700 !important;
         color: #17231C !important;
@@ -18083,7 +18083,7 @@ body.is-native-app .navbar .nav-auth-btn {
     }
 
     .identity-display-name {
-        font-family: 'Outfit', 'Plus Jakarta Sans', sans-serif !important;
+        font-family: 'Outfit', sans-serif !important;
         font-size: 1.18rem !important;
         font-weight: 700 !important;
         color: #17231C !important;
@@ -18137,7 +18137,7 @@ body.is-native-app .navbar .nav-auth-btn {
     }
 
     .account-touch-row .row-title {
-        font-family: 'Outfit', 'Plus Jakarta Sans', sans-serif !important;
+        font-family: 'Outfit', sans-serif !important;
         font-size: 1rem !important;
         font-weight: 700 !important;
         color: #17231C !important;
@@ -18234,7 +18234,7 @@ body.is-native-app .navbar .nav-auth-btn {
     }
 
     .sidebar-user-name {
-        font-family: 'Outfit', 'Plus Jakarta Sans', sans-serif !important;
+        font-family: 'Outfit', sans-serif !important;
         font-size: 1.1rem !important;
         font-weight: 700 !important;
         color: #17231C !important;
@@ -18271,7 +18271,7 @@ body.is-native-app .navbar .nav-auth-btn {
         border-radius: 14px !important;
         background: transparent !important;
         border: none !important;
-        font-family: 'Outfit', 'Plus Jakarta Sans', sans-serif !important;
+        font-family: 'Outfit', sans-serif !important;
         font-size: 0.95rem !important;
         font-weight: 600 !important;
         color: #475569 !important;
@@ -18335,7 +18335,7 @@ body.is-native-app .navbar .nav-auth-btn {
     }
 
     .account-main-title {
-        font-family: 'Outfit', 'Plus Jakarta Sans', sans-serif !important;
+        font-family: 'Outfit', sans-serif !important;
         font-size: 1.35rem !important;
         font-weight: 700 !important;
         color: #17231C !important;
@@ -18399,7 +18399,7 @@ body.is-native-app .navbar .nav-auth-btn {
     }
 
     .account-section-heading {
-        font-family: 'Outfit', 'Plus Jakarta Sans', sans-serif !important;
+        font-family: 'Outfit', sans-serif !important;
         font-size: 0.82rem !important;
         font-weight: 800 !important;
         color: #64748B !important;
@@ -18459,7 +18459,7 @@ body.is-native-app .navbar .nav-auth-btn {
     }
 
     .identity-display-name {
-        font-family: 'Outfit', 'Plus Jakarta Sans', sans-serif !important;
+        font-family: 'Outfit', sans-serif !important;
         font-size: 1.25rem !important;
         font-weight: 700 !important;
         color: #17231C !important;
@@ -18542,7 +18542,7 @@ body.is-native-app .navbar .nav-auth-btn {
     }
 
     .account-touch-row .row-title {
-        font-family: 'Outfit', 'Plus Jakarta Sans', sans-serif !important;
+        font-family: 'Outfit', sans-serif !important;
         font-size: 1.02rem !important;
         font-weight: 700 !important;
         color: #17231C !important;
@@ -18574,7 +18574,7 @@ body.is-native-app .navbar .nav-auth-btn {
         background: rgba(225, 29, 72, 0.06) !important;
         border: 1px solid rgba(225, 29, 72, 0.15) !important;
         color: #E11D48 !important;
-        font-family: 'Outfit', 'Plus Jakarta Sans', sans-serif !important;
+        font-family: 'Outfit', sans-serif !important;
         font-size: 0.88rem !important;
         font-weight: 700 !important;
         cursor: pointer !important;
@@ -18611,7 +18611,7 @@ body.is-native-app .navbar .nav-auth-btn {
     background: #FFFFFF !important;
     border: 1px solid #CBD5E1 !important;
     color: #475569 !important;
-    font-family: 'Outfit', 'Plus Jakarta Sans', sans-serif !important;
+    font-family: 'Outfit', sans-serif !important;
     font-size: 0.78rem !important;
     font-weight: 600 !important;
     cursor: pointer !important;
