@@ -1520,6 +1520,18 @@ async function recordMaisonAudit(adminUserId, action, targetId, details) {
 const { runModerationOnce } = require('./moderation-worker');
 const { releaseMedia, sweep: sweepBokantajMedia, isVerifiedStagingUrl } = require('./bokantaj-media-retention');
 
+// Bokantaj is closed in this version (lyann-features.js): nothing is published or collected for it.
+// Moderation, deletion and media retention on the existing posts keep working.
+app.use([
+    '/v1/admin/maison/profiles/:id/bokantaj',
+    '/v1/admin/editorial/proposals/:id/publish',
+    '/v1/admin/editorial/collect',
+    '/v1/editorial/collect/scheduled'
+], (req, res, next) => {
+    if (require('../lyann-features').bokantajEnabled(process.env)) return next();
+    return res.status(403).json({ success: false, code: 'BOKANTAJ_DISABLED', error: 'Bokantaj n’est pas disponible dans cette version de LYANN.' });
+});
+
 // No process-local timer: Vercel functions are ephemeral. A verified
 // Staging scheduler must call the guarded endpoint below with a secret.
 

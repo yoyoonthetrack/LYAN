@@ -7912,7 +7912,7 @@ safeDomReady(() => {
                                 <button type="button" class="fav-tab-btn active" data-fav-filter="ALL" style="padding: 4px 12px; border-radius: 20px; border: 1px solid #CBD5E1; background: #1E293B; color: #FFF; font-weight: 600; cursor: pointer;">Tout</button>
                                 <button type="button" class="fav-tab-btn" data-fav-filter="PROFILE" style="padding: 4px 12px; border-radius: 20px; border: 1px solid #CBD5E1; background: #FFF; color: #475569; font-weight: 600; cursor: pointer;">Lyanneurs</button>
                                 <button type="button" class="fav-tab-btn" data-fav-filter="REQUEST" style="padding: 4px 12px; border-radius: 20px; border: 1px solid #CBD5E1; background: #FFF; color: #475569; font-weight: 600; cursor: pointer;">Lyanns</button>
-                                <button type="button" class="fav-tab-btn" data-fav-filter="BOKANTAJ_POST" style="padding: 4px 12px; border-radius: 20px; border: 1px solid #CBD5E1; background: #FFF; color: #475569; font-weight: 600; cursor: pointer;">Publications</button>
+                                <button type="button" class="fav-tab-btn" data-fav-filter="BOKANTAJ_POST" data-bokantaj-entry style="padding: 4px 12px; border-radius: 20px; border: 1px solid #CBD5E1; background: #FFF; color: #475569; font-weight: 600; cursor: pointer;">Publications</button>
                             </div>
                         </div>
                         <div id="favSubViewContainer" class="account-v3-desktop-grid" style="display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 12px;">

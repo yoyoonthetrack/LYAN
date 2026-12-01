@@ -2,6 +2,7 @@
 
 const crypto = require('crypto');
 const dealNotificationPolicy = require('../deal-notification-policy');
+const features = require('../lyann-features');
 
 // Decisions for automatic APNs delivery. This module never opens a network
 // connection and never reads secrets. Sending stays behind PUSH_AUTOMATIC_ENABLED.
@@ -338,6 +339,7 @@ async function drainQueue(options) {
     const claimed = await options.claim({ workerId: options.workerId, limit: options.limit || 20, now });
     const rows = claimed || [];
     const allowlist = Array.isArray(options.allowlist) ? options.allowlist : null;
+    const bokantajOpen = typeof options.bokantajEnabled === 'boolean' ? options.bokantajEnabled : features.bokantajEnabled(process.env);
     let processed = 0;
     for (const row of rows) {
         if (isDeliveryExpired(row, now)) {
@@ -347,6 +349,11 @@ async function drainQueue(options) {
         }
         if (allowlist && !allowlist.includes(String(row.recipientId))) {
             await options.complete(row, { status: 'skipped', lastError: 'QA_EXCLUDED', nextAttemptAt: null });
+            processed += 1;
+            continue;
+        }
+        if (!bokantajOpen && features.isBokantajNotification({ type: row.eventType || row.type })) {
+            await options.complete(row, { status: 'skipped', lastError: 'FEATURE_DISABLED', nextAttemptAt: null });
             processed += 1;
             continue;
         }

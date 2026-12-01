@@ -1441,12 +1441,15 @@ const LYANN_API_CLIENT = {
         if (!this.supabase) return { data: [] };
         const user = await this.getCurrentUser();
         if (!user?.id) return { data: [] };
-        return await this.supabase
+        let query = this.supabase
             .from('notifications')
             .select('*')
-            .eq('user_id', user.id)
-            .order('created_at', { ascending: false })
-            .limit(80);
+            .eq('user_id', user.id);
+        const flags = window.LYANN_FLAGS;
+        if (!(flags && flags.bokantajEnabled())) {
+            query = query.not('type', 'in', `(${(flags ? flags.BOKANTAJ_NOTIFICATION_TYPES : ['BOKANTAJ', 'BOKANTAJ_LIKE', 'BOKANTAJ_COMMENT']).join(',')})`);
+        }
+        return await query.order('created_at', { ascending: false }).limit(80);
     },
 
     async markNotificationRead(notificationId) {
@@ -3646,7 +3649,9 @@ window.LyannFavoritesService = {
         if (!rawFavs || rawFavs.length === 0) return [];
 
         const hydrated = [];
+        const bokantajOpen = Boolean(window.LYANN_FLAGS && window.LYANN_FLAGS.bokantajEnabled());
         for (const fav of rawFavs) {
+            if (fav.entity_type === 'BOKANTAJ_POST' && !bokantajOpen) continue;
             try {
                 if (fav.entity_type === 'PROFILE') {
                     // La table profiles n'est lisible que par son propriétaire (RLS) : un autre membre doit passer par la vue publique.

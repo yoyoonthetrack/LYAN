@@ -452,6 +452,9 @@
   }
 
   register('bokantaj', async (payload = {}) => {
+    if (!(window.LYANN_FLAGS && window.LYANN_FLAGS.bokantajEnabled())) {
+      return /(?:^|\/)discover(?:\.html)?$/i.test(window.location.pathname || '') ? true : hardNavigate('discover.html');
+    }
     const postId = notificationPostId(payload.postId || payload.id);
     if (onBokantajFeed() && postId) {
       const revealed = await revealBokantajWhenReady(postId);

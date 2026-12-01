@@ -646,6 +646,17 @@ h1, h2, h3, h4 {
 html:not([data-pro-space="available"]) a[href^="professional.html"] {
     display: none !important;
 }
+/* Bokantaj is closed in this version (lyann-features.js): no entry point anywhere. */
+html[data-bokantaj="off"] a[href^="feed.html"],
+html[data-bokantaj="off"] a[href^="/feed"],
+html[data-bokantaj="off"] .nav-link-bokantaj,
+html[data-bokantaj="off"] #sdActionBokantaj,
+html[data-bokantaj="off"] .bokantaj-feature-section,
+html[data-bokantaj="off"] .feed-preview-section,
+html[data-bokantaj="off"] .profile-section-card:has(#accountBokantajContainer),
+html[data-bokantaj="off"] [data-bokantaj-entry] {
+    display: none !important;
+}
 
 .mobile-header-actions {
     display: flex !important;

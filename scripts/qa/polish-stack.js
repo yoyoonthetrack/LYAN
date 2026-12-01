@@ -275,6 +275,10 @@ async function main(argv) {
         const migrations = applyLocalMigrations(j.stack);
         console.log(`Migrations appliquées à la base jetable : ${migrations.join(', ')}`);
         seeded = await seed(j, lanOrigin || `http://127.0.0.1:${port}`);
+        // Bokantaj closes after the seed, as on a real base that already holds its history.
+        const gate = j.stack.db.applyFile(path.join(ROOT, '126_bokantaj_feature_gate.sql'));
+        if (gate.status !== 0) throw new Error(`migration locale 126 : ${String(gate.stderr || '').slice(-600)}`);
+        j.stack.reloadSchema();
     } catch (error) {
         await j.stop();
         throw error;

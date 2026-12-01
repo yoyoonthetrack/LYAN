@@ -149,7 +149,8 @@
  function init(){
   loadDeclaredIdentity().catch(()=>{});
   if($('plansComparison')){
-   const rows=window.LYANN_PLANS.FEATURES;
+   const bokantajOpen=Boolean(window.LYANN_FLAGS&&window.LYANN_FLAGS.bokantajEnabled());
+   const rows=window.LYANN_PLANS.FEATURES.filter((row)=>bokantajOpen||!/Bokantaj/.test(row[0]));
    const names=['Gratuit','Plus','Pro'];
    const summary=$('plansComparison').querySelector('summary');
    const body=document.createElement('div');

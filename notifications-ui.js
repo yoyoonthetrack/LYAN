@@ -569,7 +569,7 @@ function mountNotificationPreferenceControls() {
             <label style="display:flex;align-items:center;gap:10px;font-size:0.88rem;margin-bottom:8px;">
                 <input type="checkbox" class="lyann-pref-matching"> Besoins qui correspondent à mes compétences
             </label>
-            <label style="display:flex;align-items:center;gap:10px;font-size:0.88rem;">
+            <label data-bokantaj-entry style="display:flex;align-items:center;gap:10px;font-size:0.88rem;">
                 <input type="checkbox" class="lyann-pref-bokantaj"> Nouveaux lyann sur Bokantaj
             </label>
         `;

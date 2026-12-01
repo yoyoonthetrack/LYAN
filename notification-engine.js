@@ -220,8 +220,16 @@
         });
     }
 
+    // Bokantaj is closed in this version (lyann-features.js): its notifications are neither shown nor counted.
+    function isClosedFeatureNotification(notif) {
+        if (typeof window === 'undefined') return false;
+        const flags = window.LYANN_FLAGS;
+        if (flags) return !flags.bokantajEnabled() && flags.isBokantajNotification(notif);
+        return /^BOKANTAJ/.test(String(notif?.type || '')) || ['post', 'bokantaj_post'].includes(String(notif?.entity_type || ''));
+    }
+
     function ingestServerNotification(row, userId, { chime } = {}) {
-        if (!row) return;
+        if (!row || isClosedFeatureNotification(row)) return;
         const mapped = mapServerNotification(row, userId);
         const others = getAllNotifications().filter((n) => n.id !== mapped.id);
         saveAllNotifications([mapped, ...others].slice(0, 200));
@@ -331,7 +339,7 @@
             throw new Error("SECURITY_VIOLATION: Access denied to user notifications.");
         }
         const all = getAllNotifications();
-        return all.filter(n => n.user_id === userId);
+        return all.filter(n => n.user_id === userId && !isClosedFeatureNotification(n));
     }
 
     function getUnreadCount(userId, callerId) {
