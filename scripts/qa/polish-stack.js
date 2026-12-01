@@ -97,6 +97,8 @@ async function seed(j, origin) {
     const { stack, A, B, C, post } = j;
     const db = stack.db;
     const asService = (sql) => db.query(`SELECT set_config('request.jwt.claims', '{"role":"service_role"}', false);\n${sql}`);
+    // Le déclencheur de modération met photo et présentation en attente : on les valide comme le ferait la modération.
+    const approveProfile = (id) => asService(`UPDATE public.profiles SET avatar_moderation_status='approved', bio_moderation_status='approved' WHERE id='${id}'`);
     const allow = (email) => db.query(`INSERT INTO public.lyann_qa_signup_allowlist(email,label,expires_at) VALUES (${sqlText(email)},'qa-local', now() + interval '2 days') ON CONFLICT DO NOTHING`);
 
     const owner = stack.createUser({ email: stack.ownerEmail, password: null, provider: 'google' });
@@ -112,6 +114,7 @@ async function seed(j, origin) {
     ];
     for (const [id, first, last, territory, city, avatar, pro, bio] of people) {
         asService(`UPDATE public.profiles SET first_name=${sqlText(first)}, last_name=${sqlText(last)}, territory=${sqlText(territory)}, city=${sqlText(city)}, avatar_url=${sqlText(`${origin}/${avatar}`)}, is_pro=${pro}, professional_status=${pro ? "'ACTIVE'" : 'NULL'}, bio=${sqlText(bio)}, is_verified=true WHERE id='${id}'`);
+        approveProfile(id);
     }
     db.query(`INSERT INTO public.services(owner_id,title,slug,description,category,is_active,active,territory,taxonomy_node_code) VALUES ('${B.user.id}','Rénovation de salle de bain','renovation-sdb-cedric','Dépose, carrelage, plomberie et finitions.','Rénovation',true,true,'guadeloupe',NULL), ('${B.user.id}','Réparation de fuites','fuite-cedric','Intervention rapide sur fuites et siphons.','Plomberie',true,true,'guadeloupe','plomberie_fuite')`);
 
@@ -121,6 +124,7 @@ async function seed(j, origin) {
         allow(email);
         const row = stack.createUser({ email, password: j.PASSWORD, userMetadata: { full_name: `${first} ${last}` } });
         asService(`UPDATE public.profiles SET first_name=${sqlText(first)}, last_name=${sqlText(last)}, territory=${sqlText(territory)}, city=${sqlText(city)}, avatar_url=${sqlText(`${origin}/${avatar}`)}, is_pro=true, professional_status='ACTIVE', bio=${sqlText(bio)}, is_verified=${i % 3 !== 2} WHERE id='${row.id}'`);
+        approveProfile(row.id);
         db.query(`INSERT INTO public.services(owner_id,title,slug,description,category,is_active,active,territory,taxonomy_node_code) VALUES ('${row.id}',${sqlText(service)},${sqlText(`svc-${i + 1}`)},${sqlText(bio)},${sqlText(service)},true,true,${sqlText(territory)},${sqlText(code)})`);
         helpers.push(row);
     });
@@ -150,7 +154,41 @@ async function seed(j, origin) {
         { title: 'Pose et finitions', description: 'Carrelage, plomberie et éclairage', amount: 450, percentage: 60 }
     ]);
     j.connect(B.user.id, true);
+    await seedLife(j, admin);
     return { owner, admin, helpers, deal };
+}
+
+// Un peu de vie : publications Bokantaj modérées et quelques messages datés sur plusieurs jours entre A et B.
+async function seedLife(j, admin) {
+    const { A, B, C, post } = j;
+    const posts = [
+        [A, 'bon_plan', 'Marché de Noël au Gosier samedi matin : producteurs locaux, jus de groseille pays et pâtés salés.', 'Le Gosier', 'guadeloupe'],
+        [B, 'info', 'Coupure d’eau prévue mardi de 8 h à 12 h sur Baie-Mahault, secteur Jarry. Pensez à faire des réserves.', 'Baie-Mahault', 'guadeloupe'],
+        [C, 'evenement', 'Chanté Nwel vendredi soir sur la place du Lamentin, tout le monde est bienvenu !', 'Le Lamentin', 'martinique'],
+        [A, 'avis', 'Merci à Cédric pour la réparation de la fuite, rapide et soigné. Je recommande.', 'Le Gosier', 'guadeloupe']
+    ];
+    for (const [author, type, content, city, territory] of posts) {
+        const inserted = await author.client.from('bokantaj_posts').insert({ author_id: author.user.id, type, content, city, territory }).select('id').single();
+        if (inserted.error) throw new Error(`publication Bokantaj : ${inserted.error.message}`);
+        const approved = await post(`/v1/admin/moderation-center/content/post/${inserted.data.id}`, admin, { decision: 'approve' });
+        if (approved.status !== 200) throw new Error(`modération Bokantaj : ${approved.status}`);
+    }
+    const parts = await A.client.from('conversation_participants').select('conversation_id,user_id');
+    if (parts.error) throw new Error(`conversations : ${parts.error.message}`);
+    const mine = new Set(parts.data.filter((row) => row.user_id === A.user.id).map((row) => row.conversation_id));
+    const conversation = parts.data.find((row) => row.user_id === B.user.id && mine.has(row.conversation_id))?.conversation_id;
+    if (!conversation) throw new Error('conversation A ↔ B introuvable');
+    const at = (daysAgo, hour) => { const d = new Date(); d.setDate(d.getDate() - daysAgo); d.setHours(hour, 12, 0, 0); return d.toISOString(); };
+    const lines = [
+        [9, 10, A, 'Bonjour Cédric, la salle de bain est disponible en semaine.'],
+        [9, 11, B, 'Parfait, je passe voir jeudi en fin de matinée.'],
+        [1, 18, B, 'Je vous envoie le devis ce soir, en deux étapes.'],
+        [0, 9, A, 'Merci, bien reçu !']
+    ];
+    for (const [daysAgo, hour, author, content] of lines) {
+        const sent = await author.client.from('messages').insert({ conversation_id: conversation, sender_id: author.user.id, content, created_at: at(daysAgo, hour) });
+        if (sent.error) throw new Error(`message : ${sent.error.message}`);
+    }
 }
 
 function injectedConfig(stack) {
