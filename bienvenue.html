@@ -1007,6 +1007,16 @@
                 authSheet.hidden = true;
                 authSheet.setAttribute('aria-hidden', 'true');
             };
+            // iOS shrinks the web view only once the keyboard has finished opening, after the focus scroll:
+            // the focused field is brought back into the sheet then, otherwise it stays under the keyboard.
+            var revealFocusedAuthField = function () {
+                var field = document.activeElement;
+                if (!authSheet || authSheet.hidden || !field || !authSheet.contains(field) || !/^(INPUT|TEXTAREA)$/.test(field.tagName)) return;
+                field.scrollIntoView({ block: 'center', behavior: 'smooth' });
+            };
+            window.addEventListener('resize', revealFocusedAuthField);
+            if (window.visualViewport) window.visualViewport.addEventListener('resize', revealFocusedAuthField);
+            authSheet?.addEventListener('focusin', function () { setTimeout(revealFocusedAuthField, 400); });
             authSheet?.querySelectorAll('[data-ngp-close]').forEach(function (el) {
                 el.addEventListener('click', closeNativeGuestAuth);
             });
