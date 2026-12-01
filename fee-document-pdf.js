@@ -31,24 +31,41 @@
         return (n / 100).toFixed(2).replace('.', ',') + ' EUR';
     }
 
+    function vatLine(doc) {
+        if (doc && doc.tax_regime === 'FRANCHISE_EN_BASE') {
+            return doc.vat_mention || 'TVA non applicable, franchise en base. Ce n’est pas un taux de TVA à 0 %.';
+        }
+        if (!doc || doc.vat_rate_ppm == null || doc.vat_cents == null) {
+            return 'TVA : taux non validé par l’expert-comptable. Aucune TVA n’est calculée.';
+        }
+        return 'TVA : ' + (doc.vat_rate_ppm / 10000).toFixed(2).replace('.', ',') + ' % — ' + euros(doc.vat_cents);
+    }
+
     function linesFor(doc) {
         const issuer = doc.issuer || {};
-        const vat = doc.vat_rate_ppm == null || doc.vat_cents == null
-            ? 'TVA : taux non validé par l’expert-comptable. Aucune TVA n’est calculée.'
-            : 'TVA : ' + (doc.vat_rate_ppm / 10000).toFixed(2).replace('.', ',') + ' % — ' + euros(doc.vat_cents);
-        return [
+        const territory = doc && doc.territory;
+        const lines = [
             'DOCUMENT DE TEST — SANS VALEUR COMPTABLE',
             titles[doc.kind] || 'Document LYANN',
             doc.number || '',
             'Émetteur : ' + (issuer.name || 'YOYOOTT') + ', ' + (issuer.legal_form || 'SASU'),
             issuer.address || '34 avenue des Champs-Élysées, 75008 Paris, France',
             'SIREN ' + (issuer.siren || '914 471 040') + ' — SIRET ' + (issuer.siret || '914 471 040 00016'),
+            'Médiateur : CM2C, 49 rue de Ponthieu, 75008 Paris, www.cm2c.net',
             'Montant enregistré : ' + euros(doc.amount_cents),
             'Version tarifaire : ' + (doc.fee_policy_version || ''),
-            vat,
-            'Territoire : ' + (doc.territory || 'non renseigné'),
-            'Transaction de test. Ce document n’a pas de valeur comptable.'
+            vatLine(doc)
         ];
+        if (doc && doc.tax_regime === 'FRANCHISE_EN_BASE') {
+            lines.push('Régime conservé pour cette opération : franchise en base. Ce n’est pas un taux de TVA à 0 %.');
+        }
+        lines.push('Territoire : ' + (territory || 'non renseigné'));
+        if (territory === 'guyane' || territory === 'saint-martin') {
+            lines.push('Règle territoriale non confirmée. En attente de validation comptable.');
+        }
+        lines.push('Facturation électronique non émise.');
+        lines.push('Transaction de test. Ce document n’a pas de valeur comptable.');
+        return lines;
     }
 
     function renderFeeDocumentPdf(doc) {

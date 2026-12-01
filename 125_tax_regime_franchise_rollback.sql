@@ -1,0 +1,14 @@
+DROP FUNCTION IF EXISTS public.lyann_fee_einvoice_readiness(uuid);
+DROP FUNCTION IF EXISTS public.lyann_fee_turnover_alerts(integer);
+DROP FUNCTION IF EXISTS public.lyann_fee_vat_for_regime(text, integer);
+DROP FUNCTION IF EXISTS public.lyann_vat_mention(timestamptz, text);
+DROP FUNCTION IF EXISTS public.lyann_tax_regime_at(timestamptz);
+DROP FUNCTION IF EXISTS public.lyann_guard_tax_regime();
+DROP TABLE IF EXISTS public.lyann_fee_turnover_thresholds;
+DROP TABLE IF EXISTS public.lyann_tax_regimes;
+ALTER TABLE public.lyann_fee_documents DROP CONSTRAINT IF EXISTS lyann_fee_documents_einvoice_check;
+ALTER TABLE public.lyann_fee_documents DROP CONSTRAINT IF EXISTS lyann_fee_documents_franchise_not_zero_check;
+ALTER TABLE public.lyann_fee_documents DROP CONSTRAINT IF EXISTS lyann_fee_documents_tax_regime_check;
+ALTER TABLE public.lyann_fee_documents DROP COLUMN IF EXISTS einvoice_status;
+ALTER TABLE public.lyann_fee_documents DROP COLUMN IF EXISTS vat_mention;
+ALTER TABLE public.lyann_fee_documents DROP COLUMN IF EXISTS tax_regime;
