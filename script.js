@@ -4879,6 +4879,7 @@ safeDomReady(() => {
             return;
         }
         window.LYANN_SKELETON?.clear(feedContainer);
+        feedContainer.removeAttribute('data-feed-pending');
 
         if (bokantajFeedState === 'ERROR') {
             feedContainer.innerHTML = `
@@ -5005,8 +5006,10 @@ safeDomReady(() => {
                     if (cleanCat.includes(' — ')) cleanCat = cleanCat.split(' — ')[0].trim();
                     if (cleanCat.includes(' > ')) cleanCat = cleanCat.split(' > ')[0].trim();
 
-                    const badgeIcon = !isLyann && /^ph-[a-z-]+$/.test(post.badgeIcon || '') ? `<i class="ph ${post.badgeIcon}" aria-hidden="true"></i> ` : '';
-                    const badgeText = badgeIcon + window.escapeHtmlAttr(isLyann ? `LYANN · ${cleanCat}` : (post.badge || 'PUBLICATION'));
+                    const badgeLabel = isLyann ? `LYANN · ${cleanCat}` : (post.badge || 'PUBLICATION');
+                    const badgeHasEmoji = /^[^\p{L}\p{N}\s]/u.test(badgeLabel);
+                    const badgeIcon = !isLyann && !badgeHasEmoji && /^ph-[a-z-]+$/.test(post.badgeIcon || '') ? `<i class="ph ${post.badgeIcon}" aria-hidden="true"></i> ` : '';
+                    const badgeText = badgeIcon + window.escapeHtmlAttr(badgeLabel);
                     
                     let authorDisplayName = post.author_name || post.authorName;
                     if ((!authorDisplayName || authorDisplayName === 'Lyanneur' || isUUID(authorDisplayName)) && authorId && isUUID(authorId) && window.LYANN_PROFILES_CACHE && window.LYANN_PROFILES_CACHE[authorId]) {

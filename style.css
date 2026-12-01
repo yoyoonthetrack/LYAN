@@ -6323,7 +6323,21 @@ input:checked + .slider:before {
     gap: 14px;
 }
 
+/* Trois profils de 60px : la colonne ne saute pas quand ils arrivent. */
+.top-talents-list:not([data-state]),
+.top-talents-list[data-state="LOADING"] {
+    min-height: 208px;
+}
+
+/* Tant que le premier état du fil n'est pas connu, la colonne latérale et le
+   pied de page restent sous la ligne de flottaison au lieu d'être repoussés. */
+#flashFeedContainer[data-feed-pending] {
+    min-height: 100vh;
+}
+
 .top-talent-item {
+    font: inherit;
+    color: inherit;
     display: flex;
     align-items: center;
     gap: 12px;
