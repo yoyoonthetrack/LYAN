@@ -8292,6 +8292,17 @@ safeDomReady(() => {
             modal.classList.add('active');
             document.body.style.overflow = 'hidden';
         }
+        const activeSection = modalCard.querySelector('.sidebar-nav-btn.active');
+        if (activeSection) {
+            activeSection.setAttribute('aria-current', 'page');
+            requestAnimationFrame(() => {
+                const rail = activeSection.closest('.account-desktop-sidebar');
+                if (!rail || rail.scrollWidth <= rail.clientWidth) return;
+                const railBox = rail.getBoundingClientRect();
+                const box = activeSection.getBoundingClientRect();
+                rail.scrollLeft += box.left - railBox.left - (railBox.width - box.width) / 2;
+            });
+        }
         if (typeof window.paintMyMissionsList === 'function' && document.getElementById('myMissionsResults')) {
             window.paintMyMissionsList(currentUserId);
         }

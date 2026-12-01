@@ -17469,17 +17469,36 @@ body.is-native-app .navbar .nav-auth-btn {
         border-radius: 0 !important;
     }
 
+    /* Sous 1024 px, la colonne latérale devient une rangée de sections placée sous l'en-tête :
+       le <main> s'efface du rendu pour que l'en-tête, la rangée et le contenu partagent la même colonne. */
+    .account-desktop-main {
+        display: contents !important;
+    }
+
+    .account-main-header {
+        order: 0 !important;
+    }
+
     .account-desktop-sidebar {
+        order: 1 !important;
+        flex: 0 0 auto !important;
         display: flex !important;
         flex-direction: row !important;
         align-items: center !important;
         width: 100% !important;
         min-width: 0 !important;
         overflow-x: auto !important;
+        overflow-y: hidden !important;
+        scrollbar-width: none !important;
         border-right: 0 !important;
         border-bottom: 1px solid #EAE6DF !important;
-        padding: 8px 12px !important;
+        padding: 10px 16px !important;
+        background: #FFFFFF !important;
         box-sizing: border-box !important;
+    }
+
+    .account-desktop-sidebar::-webkit-scrollbar {
+        display: none;
     }
 
     .account-desktop-sidebar .sidebar-user-profile,
@@ -17495,17 +17514,37 @@ body.is-native-app .navbar .nav-auth-btn {
     }
 
     .account-desktop-sidebar .sidebar-nav-btn {
+        display: inline-flex !important;
+        align-items: center !important;
+        gap: 6px !important;
+        flex: 0 0 auto !important;
         white-space: nowrap !important;
         min-height: 44px !important;
+        padding: 0 16px !important;
+        border-radius: 999px !important;
+        border: 1px solid #D4DDD2 !important;
+        background: #EFE8D8 !important;
+        color: #24352B !important;
+        font-family: 'Outfit', 'Plus Jakarta Sans', sans-serif !important;
+        font-size: 0.86rem !important;
+        font-weight: 700 !important;
+        cursor: pointer !important;
+        -webkit-tap-highlight-color: transparent;
     }
 
-    .account-desktop-main {
-        flex: 1 !important;
-        display: flex !important;
-        flex-direction: column !important;
-        width: 100% !important;
-        height: 100% !important;
-        background: #FDFCF9 !important;
+    .account-desktop-sidebar .sidebar-nav-btn i {
+        font-size: 1.05rem !important;
+    }
+
+    .account-desktop-sidebar .sidebar-nav-btn.active {
+        background: #3F7D52 !important;
+        border-color: #3F7D52 !important;
+        color: #FFFFFF !important;
+    }
+
+    .account-main-body {
+        order: 2 !important;
+        min-height: 0 !important;
     }
 
     .account-main-header {
@@ -17764,17 +17803,39 @@ body.is-native-app .navbar .nav-auth-btn {
         flex-direction: column !important;
     }
 
+    #userAccountModal .account-shell-container {
+        flex: 1 1 auto !important;
+        min-height: 0 !important;
+        max-width: none !important;
+        margin: 0 !important;
+        border-radius: 0 !important;
+        box-shadow: none !important;
+    }
+
+    .account-desktop-main {
+        display: contents !important;
+    }
+
     .account-desktop-sidebar {
+        order: 1 !important;
+        flex: 0 0 auto !important;
         display: flex !important;
         flex-direction: row !important;
         align-items: center !important;
         width: 100% !important;
         min-width: 0 !important;
         overflow-x: auto !important;
+        overflow-y: hidden !important;
+        scrollbar-width: none !important;
         border-right: 0 !important;
         border-bottom: 1px solid #EAE6DF !important;
-        padding: 8px 12px !important;
+        padding: 12px 28px !important;
+        background: #FFFFFF !important;
         box-sizing: border-box !important;
+    }
+
+    .account-desktop-sidebar::-webkit-scrollbar {
+        display: none;
     }
 
     .account-desktop-sidebar .sidebar-user-profile,
@@ -17790,17 +17851,36 @@ body.is-native-app .navbar .nav-auth-btn {
     }
 
     .account-desktop-sidebar .sidebar-nav-btn {
+        display: inline-flex !important;
+        align-items: center !important;
+        gap: 6px !important;
+        flex: 0 0 auto !important;
         white-space: nowrap !important;
         min-height: 44px !important;
+        padding: 0 16px !important;
+        border-radius: 999px !important;
+        border: 1px solid #D4DDD2 !important;
+        background: #EFE8D8 !important;
+        color: #24352B !important;
+        font-family: 'Outfit', 'Plus Jakarta Sans', sans-serif !important;
+        font-size: 0.88rem !important;
+        font-weight: 700 !important;
+        cursor: pointer !important;
     }
 
-    .account-desktop-main {
-        flex: 1 !important;
-        display: flex !important;
-        flex-direction: column !important;
+    .account-desktop-sidebar .sidebar-nav-btn i {
+        font-size: 1.05rem !important;
+    }
+
+    .account-desktop-sidebar .sidebar-nav-btn.active {
+        background: #3F7D52 !important;
+        border-color: #3F7D52 !important;
+        color: #FFFFFF !important;
     }
 
     .account-main-header {
+        order: 0 !important;
+        flex: 0 0 auto !important;
         display: flex !important;
         align-items: center !important;
         justify-content: space-between !important;
@@ -17844,9 +17924,11 @@ body.is-native-app .navbar .nav-auth-btn {
     }
 
     .account-main-body {
+        order: 2 !important;
+        flex: 1 1 auto !important;
+        min-height: 0 !important;
         padding: 24px 28px !important;
         box-sizing: border-box !important;
-        max-height: calc(90vh - 75px) !important;
         overflow-y: auto !important;
     }
 
