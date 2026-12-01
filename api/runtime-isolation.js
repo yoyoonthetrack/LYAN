@@ -1,6 +1,6 @@
 'use strict';
 
-const { inspectStripeEnv, loopbackBrowserOrigin } = require('./stripe-policy');
+const { inspectStripeEnv, liveArmingComplete, loopbackBrowserOrigin } = require('./stripe-policy');
 
 const PRODUCTION_REF = 'gzispjfoywklpqatjyop';
 const STAGING_REF = 'tdktfbtqceldlaeqjtow';
@@ -109,8 +109,8 @@ function assertHostedIsolation(env) {
         return { ok: false, code: 'PRODUCTION_POINTS_AT_STAGING', message: 'Production refuse le Supabase Staging.' };
     }
     if (cutoverArmed(env) && ref === NEW_PRODUCTION_REF) {
-        if (String(env.STRIPE_LIVE_ENABLED || '') === 'true' || stripe.mode === 'live') {
-            return { ok: false, code: 'CUTOVER_STRIPE_LIVE', message: 'La bascule refuse Stripe Live.' };
+        if ((String(env.STRIPE_LIVE_ENABLED || '') === 'true' || stripe.mode === 'live') && !liveArmingComplete(env)) {
+            return { ok: false, code: 'CUTOVER_STRIPE_LIVE', message: 'La bascule refuse une activation Stripe Live incomplète.' };
         }
         if (service && (service.ref !== NEW_PRODUCTION_REF || service.role !== 'service_role')) {
             return { ok: false, code: 'SERVICE_ROLE_REF_MISMATCH', message: 'La clé service ne correspond pas à la nouvelle Production.' };

@@ -7,6 +7,8 @@ const {
     inspectStripeEnv,
     publicPaymentsClosed,
     liveActivationDecision,
+    liveArmingComplete,
+    testConnectAccountForbiddenForLive,
     connectAccountSavePlan,
     buildAccountUpdateLinkParams,
     payoutDecisionFromEvent,
@@ -166,12 +168,17 @@ test('live stays blocked until both keys, the webhook secret and the flag agree'
     const liveEnv = {
         STRIPE_SECRET_KEY: 'sk_live_unit',
         STRIPE_PUBLISHABLE_KEY: 'pk_live_unit',
-        STRIPE_WEBHOOK_SECRET: 'whsec_unit',
+        STRIPE_WEBHOOK_SECRET: 'whsec_test_kept',
+        STRIPE_LIVE_WEBHOOK_SECRET: 'whsec_live_money',
+        STRIPE_LIVE_CONNECT_WEBHOOK_SECRET: 'whsec_live_connect',
         STRIPE_LIVE_ENABLED: 'true'
     };
     assert.equal(inspectStripeEnv(liveEnv).mode, 'live');
     assert.equal(inspectStripeEnv(liveEnv).liveBlocked, false);
-    assert.equal(inspectStripeEnv({ ...liveEnv, STRIPE_WEBHOOK_SECRET: '' }).mode, 'invalid');
+    assert.equal(inspectStripeEnv({ ...liveEnv, STRIPE_LIVE_WEBHOOK_SECRET: '' }).mode, 'invalid');
+    assert.equal(inspectStripeEnv({ ...liveEnv, STRIPE_LIVE_CONNECT_WEBHOOK_SECRET: '' }).mode, 'invalid');
+    assert.equal(liveArmingComplete(liveEnv), true);
+    assert.equal(liveArmingComplete({ ...liveEnv, STRIPE_LIVE_ENABLED: 'false' }), false);
     assert.equal(inspectStripeEnv({ ...liveEnv, STRIPE_SECRET_KEY: 'sk_test_unit' }).liveBlocked, true);
     assert.equal(publicPaymentsClosed({ LYANN_PUBLIC_PAYMENTS: 'closed' }), true);
     assert.equal(publicPaymentsClosed({}), false);
@@ -517,6 +524,17 @@ test('a test Connect id is never reused as a live account', () => {
     };
     assert.equal(connectAccountIdForMode(split, 'live'), 'acct_live_ready');
     assert.equal(connectAccountIdForMode(split, 'test'), 'acct_test_historical');
+    assert.equal(testConnectAccountForbiddenForLive(historical, 'acct_test_historical'), true);
+    assert.equal(testConnectAccountForbiddenForLive(split, 'acct_test_historical'), true);
+    assert.equal(testConnectAccountForbiddenForLive(split, 'acct_live_ready'), false);
+    const shared = {
+        connect_accounts: [
+            { stripe_mode: 'test', stripe_account_id: 'acct_same' },
+            { stripe_mode: 'live', stripe_account_id: 'acct_same' }
+        ]
+    };
+    assert.equal(connectAccountIdForMode(shared, 'live'), null);
+    assert.equal(testConnectAccountForbiddenForLive(shared, 'acct_same'), true);
     assert.equal(shouldCreateConnectAccount({ stripe_account_mode: 'live', stripe_account_id: 'acct_live_only' }, 'test'), true);
 });
 
@@ -980,6 +998,18 @@ test('test webhooks cannot write production from this process and fan-out is cla
         SUPABASE_URL: 'https://tdktfbtqceldlaeqjtow.supabase.co',
         STRIPE_LIVE_ENABLED: ''
     }).code, 'LIVE_EVENT_BLOCKED');
+    assert.equal(admitStripeWebhookEvent({ livemode: true }, {
+        SUPABASE_URL: 'https://bmbmdnytctdxktwjmmqn.supabase.co',
+        STRIPE_LIVE_ENABLED: 'false'
+    }).code, 'LIVE_EVENT_BLOCKED');
+    assert.equal(admitStripeWebhookEvent({ livemode: true }, {
+        SUPABASE_URL: 'https://bmbmdnytctdxktwjmmqn.supabase.co',
+        STRIPE_LIVE_ENABLED: 'true'
+    }).code, 'ADMITTED');
+    assert.equal(admitStripeWebhookEvent({ livemode: false }, {
+        SUPABASE_URL: 'https://bmbmdnytctdxktwjmmqn.supabase.co',
+        STRIPE_LIVE_ENABLED: 'true'
+    }).code, 'ADMITTED');
     const fanout = testWebhookFanoutRisk({
         url: 'https://lyann.app/v1/payments/webhook',
         status: 'enabled',

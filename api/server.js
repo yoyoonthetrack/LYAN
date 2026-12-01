@@ -20,6 +20,8 @@ const {
     stripeTestBetaReady,
     publicPaymentAccess,
     stripeKeysForRuntime,
+    liveArmingComplete,
+    testConnectAccountForbiddenForLive,
     loadStripeTestBetaAllowlist,
     stripeTestBetaUserIds,
     stripeTestBetaPartiesAllowed,
@@ -488,6 +490,9 @@ function stripeRuntime() {
     const keys = stripeKeysForRuntime(process.env);
     const inspected = inspectStripeEnv(keys);
     const secret = String(keys.STRIPE_SECRET_KEY || '');
+    if (liveArmingComplete(process.env) && inspected.mode === 'live' && secret.startsWith('sk_live_')) {
+        return { inspected, stripe: require('stripe')(secret) };
+    }
     if (secret.startsWith('sk_live_') || inspected.mode === 'live' || process.env.STRIPE_LIVE_ENABLED === 'true') {
         return { inspected, stripe: null };
     }
@@ -882,6 +887,15 @@ async function loadConnectProfile(userId, mode) {
     const accountId = (mode === 'test' || mode === 'live')
         ? connectAccountIdForMode(profile, mode)
         : (loaded.profile.stripe_account_id || null);
+    if (mode === 'live' && testConnectAccountForbiddenForLive(profile, accountId || loaded.profile.stripe_account_id)) {
+        return {
+            profile: { ...profile, stripe_account_id: null },
+            raw: profile,
+            tableReady,
+            mode,
+            code: 'CONNECT_TEST_ACCOUNT_FORBIDDEN'
+        };
+    }
     return {
         profile: { ...profile, stripe_account_id: accountId || null },
         raw: profile,

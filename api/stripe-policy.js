@@ -34,8 +34,19 @@ function dedicatedStripeTestEnv(env = process.env) {
 }
 
 function stripeKeysForRuntime(env = process.env) {
+    // Une activation Live explicite utilise les clés principales. Elle ne retombe pas sur les clés Test.
+    if (env && env.STRIPE_LIVE_ENABLED === 'true') return env;
     if (!publicPaymentsClosed(env)) return env;
     return dedicatedStripeTestEnv(env) || env;
+}
+
+function liveArmingComplete(env = process.env) {
+    const source = env || {};
+    return source.STRIPE_LIVE_ENABLED === 'true'
+        && keyKind(source.STRIPE_SECRET_KEY, 'sk_test_', 'sk_live_') === 'live'
+        && keyKind(source.STRIPE_PUBLISHABLE_KEY, 'pk_test_', 'pk_live_') === 'live'
+        && Boolean(source.STRIPE_LIVE_WEBHOOK_SECRET)
+        && Boolean(source.STRIPE_LIVE_CONNECT_WEBHOOK_SECRET);
 }
 
 function publicPaymentsClosed(env = process.env) {
@@ -182,6 +193,13 @@ async function loadStripeTestBetaAllowlist(client) {
 }
 
 function publicPaymentAccess(env = process.env, details = {}) {
+    if (liveArmingComplete(env)) {
+        if (details.webhook === true) return { allow: true, code: 'LIVE_WEBHOOK' };
+        if (publicPaymentsClosed(env)) {
+            return { allow: false, status: 503, code: 'PAYMENTS_INTAKE_CLOSED', error: 'Les nouveaux paiements sont fermés. Aucun paiement n’a été créé.' };
+        }
+        return { allow: true, code: 'LIVE_PAYMENTS' };
+    }
     if (!publicPaymentsClosed(env)) return { allow: true, code: 'PUBLIC_PAYMENTS_OPEN' };
     const keys = stripeKeysForRuntime(env);
     const secretKind = keyKind(keys.STRIPE_SECRET_KEY, 'sk_test_', 'sk_live_');
@@ -205,7 +223,9 @@ function inspectStripeEnv(env = process.env) {
     const liveEnabled = env.STRIPE_LIVE_ENABLED === 'true';
     const secretKind = keyKind(env.STRIPE_SECRET_KEY, 'sk_test_', 'sk_live_');
     const publishableKind = keyKind(env.STRIPE_PUBLISHABLE_KEY, 'pk_test_', 'pk_live_');
-    const webhookPresent = Boolean(env && env.STRIPE_WEBHOOK_SECRET);
+    const webhookPresent = liveEnabled
+        ? Boolean(env && env.STRIPE_LIVE_WEBHOOK_SECRET && env.STRIPE_LIVE_CONNECT_WEBHOOK_SECRET)
+        : Boolean(env && env.STRIPE_WEBHOOK_SECRET);
     const livePresent = secretKind === 'live' || publishableKind === 'live';
     const livePair = secretKind === 'live' && publishableKind === 'live';
     const mismatched = secretKind !== 'missing' && publishableKind !== 'missing'
@@ -316,14 +336,29 @@ function connectAccountIdForMode(profile, mode) {
     if (mode !== 'test' && mode !== 'live') return null;
     const rows = Array.isArray(profile && profile.connect_accounts) ? profile.connect_accounts : [];
     const match = rows.find((row) => row && row.stripe_mode === mode && row.stripe_account_id);
-    if (match) return String(match.stripe_account_id);
+    if (match) {
+        const id = String(match.stripe_account_id);
+        if (mode === 'live' && testConnectAccountForbiddenForLive(profile, id)) return null;
+        return id;
+    }
     if (mode === 'test' && profile && profile.stripe_account_id && profile.stripe_account_mode !== 'live') {
         return String(profile.stripe_account_id);
     }
     if (mode === 'live' && profile && profile.stripe_account_mode === 'live' && profile.stripe_account_id) {
-        return String(profile.stripe_account_id);
+        const legacy = String(profile.stripe_account_id);
+        if (testConnectAccountForbiddenForLive(profile, legacy)) return null;
+        return legacy;
     }
     return null;
+}
+
+function testConnectAccountForbiddenForLive(profile, accountId) {
+    const id = String(accountId || '');
+    if (!id) return false;
+    const rows = Array.isArray(profile && profile.connect_accounts) ? profile.connect_accounts : [];
+    if (rows.some((row) => row && row.stripe_mode === 'test' && String(row.stripe_account_id || '') === id)) return true;
+    if (rows.some((row) => row && row.stripe_mode === 'live' && String(row.stripe_account_id || '') === id)) return false;
+    return Boolean(profile && String(profile.stripe_account_id || '') === id && profile.stripe_account_mode !== 'live');
 }
 
 function shouldCreateConnectAccount(profile, mode) {
@@ -787,9 +822,6 @@ function admitStripeWebhookEvent(event, env = process.env) {
     const ref = envSupabaseRef(env);
     const liveEvent = Boolean(event && event.livemode);
     if (liveEvent && env.STRIPE_LIVE_ENABLED !== 'true') {
-        return { ok: false, code: 'LIVE_EVENT_BLOCKED' };
-    }
-    if (liveEvent && ref === 'bmbmdnytctdxktwjmmqn') {
         return { ok: false, code: 'LIVE_EVENT_BLOCKED' };
     }
     if (!liveEvent && ref === PRODUCTION_REF) {
@@ -3228,6 +3260,8 @@ module.exports = {
     publicPaymentsClosed,
     dedicatedStripeTestEnv,
     stripeKeysForRuntime,
+    liveArmingComplete,
+    testConnectAccountForbiddenForLive,
     isStripeWebhookPath,
     isPublicPaymentPath,
     stripeTestBetaUserIds,

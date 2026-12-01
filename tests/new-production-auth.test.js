@@ -61,6 +61,15 @@ test('la bascule armée accepte uniquement la nouvelle Production, et refuse Str
     };
     assert.equal(isolation.assertHostedIsolation(armed).code, 'CUTOVER_NEW_PRODUCTION');
     assert.equal(isolation.assertHostedIsolation({ ...armed, STRIPE_LIVE_ENABLED: 'true', STRIPE_WEBHOOK_SECRET: 'whsec_example' }).code, 'CUTOVER_STRIPE_LIVE');
+    assert.equal(isolation.assertHostedIsolation({
+        ...armed,
+        STRIPE_SECRET_KEY: 'sk_live_example',
+        STRIPE_PUBLISHABLE_KEY: 'pk_live_example',
+        STRIPE_LIVE_ENABLED: 'true',
+        STRIPE_WEBHOOK_SECRET: 'whsec_test_kept',
+        STRIPE_LIVE_WEBHOOK_SECRET: 'whsec_live_money',
+        STRIPE_LIVE_CONNECT_WEBHOOK_SECRET: 'whsec_live_connect'
+    }).code, 'CUTOVER_NEW_PRODUCTION');
     assert.equal(isolation.assertHostedIsolation({ ...armed, SUPABASE_URL: `https://${OLD_PROD}.supabase.co` }).code, 'PRODUCTION_ISOLATED');
     assert.equal(isolation.assertHostedIsolation({ ...armed, LYANN_CUTOVER_NEW_PRODUCTION: '0' }).code, 'PRODUCTION_SUPABASE_UNEXPECTED');
 });

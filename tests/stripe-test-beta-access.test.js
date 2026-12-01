@@ -6,6 +6,7 @@ const fs = require('fs');
 const path = require('path');
 const {
     publicPaymentAccess,
+    liveArmingComplete,
     stripeTestBetaReady,
     stripeTestBetaUserIds,
     stripeTestBetaPartiesAllowed,
@@ -77,16 +78,28 @@ test('Stripe Live reste refusé, même pour un bêta-testeur listé', () => {
     assert.equal(publicPaymentAccess({ ...testKeys, STRIPE_PUBLISHABLE_KEY: 'pk_live_placeholder' }, listed).code, 'STRIPE_LIVE_DISABLED');
     assert.equal(publicPaymentAccess({ ...testKeys, STRIPE_LIVE_ENABLED: 'true' }, listed).code, 'STRIPE_LIVE_DISABLED');
     assert.equal(publicPaymentAccess({ ...testKeys, STRIPE_SECRET_KEY: 'sk_live_placeholder', STRIPE_LIVE_ENABLED: 'true' }, { webhook: true }).code, 'STRIPE_LIVE_DISABLED');
+    const armed = {
+        ...testKeys,
+        STRIPE_SECRET_KEY: 'sk_live_placeholder',
+        STRIPE_PUBLISHABLE_KEY: 'pk_live_placeholder',
+        STRIPE_LIVE_ENABLED: 'true',
+        STRIPE_LIVE_WEBHOOK_SECRET: 'whsec_live_money',
+        STRIPE_LIVE_CONNECT_WEBHOOK_SECRET: 'whsec_live_connect'
+    };
+    assert.equal(liveArmingComplete(armed), true);
+    assert.equal(publicPaymentAccess(armed, { webhook: true }).code, 'LIVE_WEBHOOK');
+    assert.equal(publicPaymentAccess(armed, { userId: BETA }).code, 'PAYMENTS_INTAKE_CLOSED');
+    assert.equal(publicPaymentAccess({ ...armed, LYANN_PUBLIC_PAYMENTS: '' }, { userId: BETA }).code, 'LIVE_PAYMENTS');
     assert.equal(stripeTestBetaReady({ ...testKeys, STRIPE_WEBHOOK_SECRET: '' }).open, false);
 });
 
 test('le paiement du chat ne continue que pour un bêta-testeur confirmé en Stripe Test', () => {
     const chat = fs.readFileSync(path.join(__dirname, '..', 'chat-logic.js'), 'utf8');
     const pay = chat.slice(chat.indexOf("else if (actionId === 'PAY_MISSION')"), chat.indexOf("else if (actionId === 'MARK_DONE')"));
-    assert.match(chat, /payments_audience !== 'stripe_test_beta'/);
+    assert.match(chat, /payments_audience === 'stripe_test_beta'/);
     assert.match(chat, /pk_live_/);
     assert.match(chat, /pk_test_/);
-    assert.ok(pay.indexOf('stripeTestCheckoutAllowed') < pay.indexOf('Les paiements sécurisés seront prochainement disponibles'));
+    assert.ok(pay.indexOf('stripeTestCheckoutAllowed') < pay.indexOf('PAYMENTS_PAUSED_MESSAGE'));
     assert.ok(pay.indexOf('if (!allowed)') < pay.indexOf('ensurePayoutReadiness'));
     assert.match(pay, /showStripeTestNotice\(\)/);
     assert.ok(pay.indexOf('showStripeTestNotice()') < pay.indexOf("openChatChildSurface('chatCheckoutOverlay')"));
