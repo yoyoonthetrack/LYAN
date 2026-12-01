@@ -5093,7 +5093,7 @@ safeDomReady(() => {
 
                     const reportMenuHTML = (!isOwnPost && !isOwnLyann && targetId) ? `
                                     <details class="lyann-post-menu">
-                                        <summary aria-label="Plus d'actions"><i class="ph ph-dots-three-bold"></i></summary>
+                                        <summary aria-label="Plus d'actions"><i class="ph-bold ph-dots-three"></i></summary>
                                         <div class="lyann-post-menu-panel">
                                             <button type="button" class="btn-report-feed-item" data-target-id="${targetId}" data-target-type="${targetType}">Signaler</button>
                                         </div>
