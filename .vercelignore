@@ -45,6 +45,8 @@ scripts/prepare-isolated-qa.js
 scripts/capture-pre-migration-definitions.sql
 scripts/diagnose-51-52-readonly.sql
 scripts/seed-maison-profiles.js
+# Bancs de recette, comptes QA et outils Stripe Test : jamais publiés.
+/scripts/qa
 
 # SQL migrations and diagnostics (apply via Supabase, never as static assets)
 *.sql
