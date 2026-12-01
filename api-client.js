@@ -1382,10 +1382,15 @@ const LYANN_API_CLIENT = {
     async getSupportUserId() {
         if (window.LYANN_SUPPORT_USER_ID) return window.LYANN_SUPPORT_USER_ID;
         if (!this.supabase) return null;
-        const { data, error } = await this.supabase.rpc('lyann_support_user_id');
-        if (error || !data) return null;
-        window.LYANN_SUPPORT_USER_ID = data;
-        return data;
+        // Inbox, notifications and the thread ask at the same time during boot: one request serves them all.
+        if (!this.supportUserIdPending) {
+            this.supportUserIdPending = this.supabase.rpc('lyann_support_user_id').then(({ data, error }) => {
+                if (error || !data) return null;
+                window.LYANN_SUPPORT_USER_ID = data;
+                return data;
+            }).finally(() => { this.supportUserIdPending = null; });
+        }
+        return this.supportUserIdPending;
     },
 
     async memberHelpdeskRequest(path, options = {}) {
