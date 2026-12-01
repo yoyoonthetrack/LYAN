@@ -7358,9 +7358,21 @@ safeDomReady(() => {
             const desc = String(row.description || '').replace(/\s+/g, ' ').trim();
             const place = row.city || row.location || 'Lieu non précisé';
             const category = categoryOf(row);
-            return `<article class="explorer-card explorer-annonce explorer-annonce-compact"><div class="explorer-annonce-media"><img class="explorer-annonce-photo" src="${esc(avatar)}" alt="" onerror="this.onerror=null;this.src='default-avatar.svg'"></div><div class="explorer-annonce-main">${category ? `<span class="explorer-annonce-taxonomy">${esc(category)}</span>` : ''}<h3 class="explorer-annonce-title">${esc(title)}</h3><p class="explorer-annonce-excerpt">${esc(desc)}</p><p class="explorer-annonce-place">${esc(place)}</p></div><div class="explorer-card-actions explorer-annonce-actions"><button type="button" class="btn btn-primary" data-profile-request="${esc(row.id)}">Voir l'annonce</button>${isSelf ? `<button type="button" class="btn btn-outline" data-profile-delete="${esc(row.id)}">Supprimer</button>` : ''}</div></article>`;
+            return `<article class="explorer-card explorer-annonce explorer-annonce-compact"><div class="explorer-annonce-media"><img class="explorer-annonce-photo" src="${esc(avatar)}" alt="" onerror="this.onerror=null;this.src='default-avatar.svg'"></div><div class="explorer-annonce-main">${category ? `<span class="explorer-annonce-taxonomy" title="${esc(category)}">${esc(category)}</span>` : ''}<h3 class="explorer-annonce-title">${esc(title)}</h3><p class="explorer-annonce-excerpt">${esc(desc)}</p><p class="explorer-annonce-place">${esc(place)}</p></div><div class="explorer-card-actions explorer-annonce-actions"><button type="button" class="btn btn-primary" data-profile-request="${esc(row.id)}">Voir l'annonce</button>${isSelf ? `<button type="button" class="btn btn-outline" data-profile-delete="${esc(row.id)}">Supprimer</button>` : ''}</div></article>`;
         }).join('');
+        markClippedProfileCategories(box);
     };
+
+    function markClippedProfileCategories(box) {
+        const mark = () => box.querySelectorAll('.explorer-annonce-taxonomy').forEach((pill) => {
+            pill.classList.toggle('is-clipped', pill.scrollWidth > pill.clientWidth + 1);
+        });
+        requestAnimationFrame(mark);
+        if (!box.dataset.clipWatch && typeof ResizeObserver === 'function') {
+            box.dataset.clipWatch = '1';
+            new ResizeObserver(() => requestAnimationFrame(mark)).observe(box);
+        }
+    }
 
     window.deleteMyAnnouncement = async function(requestId) {
         if (!requestId) return;

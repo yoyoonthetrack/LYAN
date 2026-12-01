@@ -15282,9 +15282,28 @@ body.bokantaj-trim-open.keyboard-open .bokantaj-trim {
 #lyannProfileAnnonces .explorer-annonce-actions { grid-area: actions; display: flex; flex-direction: row; flex-wrap: nowrap; gap: 8px; min-width: 0; }
 #lyannProfileAnnonces .explorer-annonce-photo { width: 56px; height: 56px; border-radius: 16px; object-fit: cover; background: #f3f6f3; }
 #lyannProfileAnnonces .explorer-annonce-taxonomy {
-    align-self: start;
+    --pill-bg: #F6EEDD;
+    position: relative;
+    display: block;
+    width: fit-content;
     max-width: 100%;
+    box-sizing: border-box;
+    align-self: start;
     margin: 0 0 4px;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: clip;
+}
+/* Libellé trop long : le début reste net, la fin s'efface dans la pastille (le texte complet reste lu et au survol). */
+#lyannProfileAnnonces .explorer-annonce-taxonomy.is-clipped::after {
+    content: "";
+    position: absolute;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    width: 36px;
+    background: linear-gradient(to right, rgba(246, 238, 221, 0), var(--pill-bg) 78%);
+    pointer-events: none;
 }
 #lyannProfileAnnonces .explorer-annonce-title {
     margin: 0 0 2px;
