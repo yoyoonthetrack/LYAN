@@ -87,6 +87,8 @@ main#explorer .explorer-category-rail-wrap::after { display: none; }
 main#explorer .explorer-family-grid { position: relative; display: flex; flex-wrap: nowrap; gap: 6px; margin: 0 -6px; padding: 7px 6px 9px; overflow-x: auto; overflow-y: hidden; scroll-snap-type: x proximity; scroll-padding: 0 6px; scrollbar-width: none; -webkit-overflow-scrolling: touch; overscroll-behavior-x: contain; -webkit-mask-image: none; mask-image: none; }
 main#explorer .explorer-family-grid::-webkit-scrollbar { display: none; }
 main#explorer .explorer-family-grid > .lyann-family { flex: 0 0 78px; scroll-snap-align: start; }
+/* Les familles arrivent avec la taxonomie : leur rangée garde sa place pour que les annonces ne descendent pas. */
+main#explorer .explorer-family-grid:empty { min-height: 103px; }
 main#explorer .lyann-family { display: flex; flex-direction: column; align-items: center; gap: 7px; min-width: 0; padding: 2px 0; border: 0; background: none; color: var(--r3-ink); font-family: Outfit, sans-serif; cursor: pointer; }
 main#explorer .lyann-family-disc { display: grid; place-items: center; width: 56px; height: 56px; border-radius: 50%; background: var(--fam-disc); color: var(--fam-ink); transition: box-shadow 0.15s ease; }
 main#explorer .lyann-family-icon { width: 27px; height: 27px; fill: none; stroke: var(--fam-ink); stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
