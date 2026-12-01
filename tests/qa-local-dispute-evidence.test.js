@@ -70,6 +70,31 @@ test('un tiers ne lit ni ne modifie les justificatifs d’un autre litige', { sk
         assert.equal(j.stack.db.value(`SELECT count(*) FROM storage.objects WHERE bucket_id = 'report-evidence'`), '0');
 
         const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64');
+        const validBody = { file_type: 'image/png', file_size_bytes: png.length, content_base64: png.toString('base64') };
+        const evidenceCount = () => j.stack.db.value(`SELECT count(*) FROM public.dispute_evidence WHERE dispute_id = '${disputeId}'`);
+        const anonymous = await j.post(`/v1/disputes/${disputeId}/evidence`, '', validBody);
+        assert.equal(anonymous.status, 401);
+        const wrongType = await j.post(`/v1/disputes/${disputeId}/evidence`, j.A.token, { ...validBody, file_type: 'text/plain' });
+        assert.equal(wrongType.status, 400);
+        assert.equal(wrongType.body.code, 'DISPUTE_EVIDENCE_TYPE');
+        const tooBig = await j.post(`/v1/disputes/${disputeId}/evidence`, j.A.token, { ...validBody, file_size_bytes: (8 * 1024 * 1024) + 1 });
+        assert.equal(tooBig.status, 400);
+        assert.equal(tooBig.body.code, 'DISPUTE_EVIDENCE_SIZE');
+        const mismatch = await j.post(`/v1/disputes/${disputeId}/evidence`, j.A.token, { ...validBody, file_size_bytes: png.length + 1 });
+        assert.equal(mismatch.status, 400);
+        j.stack.createUser({ email: 'qa.admin@example.test', password: j.PASSWORD, userMetadata: { full_name: 'QA Moderation' } });
+        const moderation = await j.login('qa.admin@example.test');
+        j.stack.db.query(`INSERT INTO public.admin_members (user_id, role_id, status) SELECT '${moderation.user.id}', id, 'ACTIVE' FROM public.admin_roles WHERE code = 'MODERATION'`);
+        assert.equal(j.stack.db.value(`SELECT count(*) FROM public.admin_members WHERE user_id = '${moderation.user.id}' AND status = 'ACTIVE'`), '1');
+        assert.equal(j.stack.db.value(`SELECT public.has_admin_permission('${moderation.user.id}'::uuid, 'disputes.read')`), 'f');
+        const unqualified = await j.post(`/v1/disputes/${disputeId}/evidence`, moderation.token, validBody);
+        assert.equal(unqualified.status, 403);
+        const removed = await j.call('DELETE', `/v1/disputes/${disputeId}/evidence`, j.A.token, {});
+        assert.equal(removed.status, 404);
+        const unsigned = await fetch(`${j.stack.apiUrl}/v1/disputes/${disputeId}/evidence/${crypto.randomUUID()}/file`);
+        assert.equal(unsigned.status, 403);
+        assert.equal(evidenceCount(), '0');
+
         const created = await j.post(`/v1/disputes/${disputeId}/evidence`, j.A.token, {
             file_type: 'image/png',
             file_size_bytes: png.length,
@@ -86,6 +111,14 @@ test('un tiers ne lit ni ne modifie les justificatifs d’un autre litige', { sk
             content_base64: png.toString('base64')
         });
         assert.equal(stranger.status, 403);
+        for (let extra = 0; extra < 3; extra += 1) {
+            const again = await j.post(`/v1/disputes/${disputeId}/evidence`, j.A.token, validBody);
+            assert.equal(again.status, 201, JSON.stringify(again.body));
+        }
+        const limited = await j.post(`/v1/disputes/${disputeId}/evidence`, j.A.token, validBody);
+        assert.equal(limited.status, 409);
+        assert.equal(limited.body.code, 'DISPUTE_EVIDENCE_LIMIT');
+        assert.equal(evidenceCount(), '4');
 
         const read = await fetch(j.stack.apiUrl + fileUrl);
         assert.equal(read.status, 200);
