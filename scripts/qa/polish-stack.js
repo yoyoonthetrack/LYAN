@@ -178,7 +178,10 @@ async function seedLife(j, admin) {
     const mine = new Set(parts.data.filter((row) => row.user_id === A.user.id).map((row) => row.conversation_id));
     const conversation = parts.data.find((row) => row.user_id === B.user.id && mine.has(row.conversation_id))?.conversation_id;
     if (!conversation) throw new Error('conversation A ↔ B introuvable');
-    const at = (daysAgo, hour) => { const d = new Date(); d.setDate(d.getDate() - daysAgo); d.setHours(hour, 12, 0, 0); return d.toISOString(); };
+    const at = (daysAgo, hour) => {
+        if (!daysAgo) return new Date(Date.now() - 45 * 60 * 1000).toISOString();
+        const d = new Date(); d.setDate(d.getDate() - daysAgo); d.setHours(hour, 12, 0, 0); return d.toISOString();
+    };
     const lines = [
         [9, 10, A, 'Bonjour Cédric, la salle de bain est disponible en semaine.'],
         [9, 11, B, 'Parfait, je passe voir jeudi en fin de matinée.'],
