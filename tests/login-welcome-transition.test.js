@@ -35,6 +35,17 @@ test('the welcome lasts at least 2 s, waits for the page and leaves in one fade 
     assert.match(machine, /var resume = saved && saved\.shownAt/, 'a second load during the welcome keeps the original start');
 });
 
+test('Android counts the minimum in displayed frames; iOS keeps elapsed time', () => {
+    assert.match(machine, /var paintedClock = html\.classList\.contains\('lyann-native-android'\);/);
+    assert.ok(gate.indexOf("html.classList.add('lyann-native-android')") < gate.indexOf('var paintedClock'), 'the platform class exists before it is read');
+    const tick = machine.slice(machine.indexOf('function tick()'), machine.indexOf('function countPainted('));
+    const wall = tick.indexOf('if (shown < MIN_WELCOME_MS) return;');
+    const painted = tick.indexOf('if (paintedClock && paintedMs < MIN_WELCOME_MS && shown < MAX_WELCOME_MS) return;');
+    assert.ok(wall > 0 && painted > wall, 'elapsed time still required everywhere, frames on top on Android only');
+    assert.match(machine, /paintedMs \+= Math\.min\(now - last, 100\);/, 'a frozen frame never counts for more than 100 ms');
+    assert.match(machine, /if \(paintedClock\) countPainted\(el, Date\.now\(\) - shownAt\);/);
+});
+
 test('the curtain covers everything but alerts, keeps a fixed height and skips the native page cross-fade', () => {
     assert.match(gate, /#lyannLoginCurtain\{position:fixed;[^}]*z-index:2147483050;/);
     assert.ok(2147483050 > 2147483040 && 2147483050 < 2147483600, 'above the tab bar, below LYANN alerts');

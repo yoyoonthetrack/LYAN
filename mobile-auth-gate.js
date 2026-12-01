@@ -189,6 +189,11 @@
   var ticker = null;
   var stillLogo = false;
   try { stillLogo = window.matchMedia('(prefers-reduced-motion: reduce)').matches; } catch (_) {}
+  // Android : le démarrage de la page d'arrivée peut suspendre l'affichage de la WebView (jusqu'à 2 s mesurées) et le
+  // logo animé ne commence qu'à sa première image affichée. La durée minimale y est comptée en images affichées,
+  // chaque intervalle plafonné à 100 ms. iOS reste au temps écoulé.
+  var paintedClock = html.classList.contains('lyann-native-android');
+  var paintedMs = 0;
 
   function readTransition() {
     try { var saved = JSON.parse(sessionStorage.getItem(TRANSITION_KEY) || 'null'); return saved && typeof saved === 'object' ? saved : null; } catch (_) { return null; }
@@ -271,12 +276,25 @@
     if (doc.body && doc.body.classList.contains('lyann-cgu-blocking')) { abortTransition(); return; }
     var shown = Date.now() - shownAt;
     if (shown < MIN_WELCOME_MS) return;
+    if (paintedClock && paintedMs < MIN_WELCOME_MS && shown < MAX_WELCOME_MS) return;
     if (!pageReady() && shown < MAX_WELCOME_MS) return;
     var saved = readTransition() || {};
     saved.phase = 'done';
     saved.doneAt = Date.now();
     saveTransition(saved);
     fadeOut('done');
+  }
+
+  function countPainted(el, start) {
+    paintedMs = start;
+    var last = 0;
+    var frame = function (now) {
+      if (phase !== 'welcome' || curtain !== el) return;
+      if (last) paintedMs += Math.min(now - last, 100);
+      last = now;
+      requestAnimationFrame(frame);
+    };
+    requestAnimationFrame(frame);
   }
 
   // Écran de bienvenue sur la page courante, puis attente de la page prête.
@@ -293,6 +311,7 @@
       record.phase = 'welcome';
       record.shownAt = shownAt;
       saveTransition(record);
+      if (paintedClock) countPainted(el, Date.now() - shownAt);
       if (!ticker) ticker = setInterval(tick, 100);
     };
     if (resume) show();
