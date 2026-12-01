@@ -155,8 +155,8 @@ async function publishFromSummary(page, { noticeThrows = false, holdCreate = fal
     if (moderation === 'approved') {
         assert.match(confirmation, /Votre besoin est maintenant visible dans Annonces/);
     } else {
-        assert.match(confirmation, /Votre annonce a été envoyée et attend sa validation\./);
-        assert.match(confirmation, /En attente de validation/);
+        assert.match(confirmation, /Votre annonce est dans Annonces, avec la mention Vérification\./);
+        assert.match(confirmation, /Vérification/);
         assert.doesNotMatch(confirmation, /est publié|maintenant visible/i);
     }
     const calls = await page.evaluate(() => window.__publishCalls);

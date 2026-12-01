@@ -1642,7 +1642,7 @@ safeDomReady(() => {
                             <div class="lyann-profile-location">
                                 <i class="ph ph-map-pin"></i> ${window.escapeHtmlAttr(formattedLocation)}
                             </div>
-                            ${(pData.legal_status === 'individual' || pData.legal_status === 'professional') ? `<p class="lyann-declared-status">${window.escapeHtmlAttr(window.lyannDeclaredStatusLabel ? window.lyannDeclaredStatusLabel(pData.legal_status) : '')}. Déclaré par le membre. Ce n’est pas une vérification LYANN.</p>` : ''}
+                            ${pData.legal_status === 'individual' || pData.legal_status === 'professional' ? `<p class="lyann-declared-status">${window.escapeHtmlAttr(window.lyannDeclaredStatusLabel ? window.lyannDeclaredStatusLabel(pData.legal_status) : '')}. Déclaré par le membre. Ce n’est pas une vérification LYANN.</p>` : ''}
                             ${(pData.primary_activity || pData.headline) ? `<p class="lyann-profile-activity">${window.escapeHtmlAttr(pData.primary_activity || pData.headline)}</p>` : ''}
                             ${trustLineHTML}
                             ${pData.bio ? `<p class="lyann-profile-bio" style="font-size:0.9rem; color:#3F4A42; margin:8px 0; line-height:1.45;">${window.escapeHtmlAttr(pData.bio)}</p>` : (isSelf ? '<p class="lyann-profile-bio" style="font-size:0.9rem; color:#6B7280; margin:8px 0;">Une courte présentation rassure les voisins.</p>' : '')}
@@ -7807,7 +7807,6 @@ safeDomReady(() => {
         });
     }
 
-
     document.addEventListener('DOMContentLoaded', () => {
         if (document.querySelector('[data-unified-finance]')) window.mountUnifiedFinance();
     });
@@ -9510,8 +9509,8 @@ safeDomReady(() => {
             syncDrawerAuthState(false, null);
 
             document.querySelectorAll('.app-welcome-screen').forEach((el) => el.remove());
-            // A visitor keeps Découvrir, Lyanneurs and Annonces. Only the marketing
-            // welcome and the website drop the native tab bar.
+            // Without a session the native app shows only the welcome slides, so the tab bar is removed.
+            // The website never loads the mobile gate, and a public classification no longer exists there.
             const guestPath = window.location.pathname || '';
             const guestKind = window.LYANN_MOBILE_AUTH && typeof window.LYANN_MOBILE_AUTH.classifyPath === 'function'
                 ? window.LYANN_MOBILE_AUTH.classifyPath(guestPath)
@@ -12060,7 +12059,7 @@ async function fetchCandidatesForPostPublishMatching() {
 }
 
 // --- MODÉRATION DES ANNONCES : le texte annonce l'état réel, jamais une visibilité prématurée ---
-const REQUEST_AWAITING_VALIDATION_MESSAGE = 'Votre annonce a été envoyée et attend sa validation.';
+const REQUEST_AWAITING_VALIDATION_MESSAGE = 'Votre annonce est dans Annonces, avec la mention Vérification.';
 // Seul « approved » signifie visible publiquement. Tout autre état (pending, absent) attend.
 function requestAwaitsValidation(request) {
     return !request || request.public_moderation_status !== 'approved';
@@ -12101,13 +12100,13 @@ async function showWizardPostPublishStep(createdRequest, insertedCount = 0) {
     const notificationMsg = countNum > 0
         ? `Nous l'avons également partagé à <strong>${countNum} Lyanneur${countNum > 1 ? 's' : ''}</strong> correspondant à votre besoin.`
         : (awaitingValidation
-            ? `Elle sera visible dans Annonces dès sa validation. Aucun Lyanneur n'a encore été prévenu.`
+            ? `Vous la voyez tout de suite. Les autres membres la verront à la fin de la vérification.`
             : `Votre besoin est maintenant visible dans Annonces. Aucun Lyanneur n'a encore été prévenu.`);
     const publishTitle = awaitingValidation ? 'Annonce envoyée' : 'Votre Lyann est publié !';
     const publishSubtitle = awaitingValidation
         ? REQUEST_AWAITING_VALIDATION_MESSAGE
         : 'Votre besoin est maintenant visible dans Annonces.';
-    const statusLabel = awaitingValidation ? 'En attente de validation' : (createdRequest.status || 'OPEN');
+    const statusLabel = awaitingValidation ? 'Vérification' : (createdRequest.status || 'OPEN');
 
     stepPost.innerHTML = `
         <div style="text-align: center; padding: 10px 0;">

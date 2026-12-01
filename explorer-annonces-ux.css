@@ -236,6 +236,18 @@
     overflow-wrap: anywhere;
 }
 
+.explorer-page[data-mode="annonces"] .explorer-annonce-verify {
+    flex: 0 0 auto;
+    padding: 1px 8px;
+    border-radius: 999px;
+    background: #f4ead1;
+    color: #5a4a2a;
+    font-size: 0.7rem;
+    font-weight: 800;
+    line-height: 1.4;
+    white-space: nowrap;
+}
+
 .explorer-page[data-mode="annonces"] .explorer-annonce-byline {
     display: flex;
     flex-wrap: wrap;

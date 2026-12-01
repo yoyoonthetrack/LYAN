@@ -43,6 +43,8 @@ test('annonce card header: the author name wraps (never cut, never one letter pe
     const ui = require('node:fs').readFileSync(require('node:path').join(__dirname, '..', 'explorer-ui.js'), 'utf8');
     assert.doesNotMatch(ui, /escape\(authorName\)\}\$\{own \? ' · Votre annonce'/, 'le suffixe « Votre annonce » ne s\'ajoute plus au nom');
     assert.match(ui, /explorer-annonce-own">Votre annonce/);
+    assert.match(ui, /explorer-annonce-verify">Vérification/);
+    assert.match(fs.readFileSync('explorer-repository.js', 'utf8'), /ownPending\(row\)/);
 });
 
 test('annonce card header: the stylesheet is well formed and only the small-screen media query reflows the category row', () => {

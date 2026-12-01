@@ -4717,7 +4717,7 @@ async function publishPeerReview(rating, comment) {
     const text = String(comment || '').trim();
     if (!(note >= 1 && note <= 5)) throw new Error('Choisissez une note de 1 à 5.');
     if (!text) throw new Error('Ajoutez un commentaire.');
-    const missionId = currentReviewMissionId();
+    const missionId = reviewMissionId(contact);
     const client = window.LYANN_API_CLIENT && window.LYANN_API_CLIENT.supabase;
     if (!client) throw new Error('Avis indisponible pour le moment.');
     const row = {
@@ -4740,17 +4740,62 @@ async function publishPeerReview(rating, comment) {
     });
 }
 
+function reviewCandidateQuotes(contact) {
+    const pool = [];
+    const seen = new Set();
+    const push = (quote) => {
+        if (!quote || !quote.id || seen.has(String(quote.id))) return;
+        seen.add(String(quote.id));
+        pool.push(quote);
+    };
+    collectThreadQuotes().forEach(push);
+    (contact && contact.dossiers || []).forEach((dossier) => (dossier.quotes || []).forEach(push));
+    if (contact && contact.activeDossier) (contact.activeDossier.quotes || []).forEach(push);
+    push(contact && contact.serverDossierQuote);
+    const requestId = contact && contact.requestId ? String(contact.requestId) : '';
+    if (!requestId) return pool;
+    const scoped = pool.filter((quote) => {
+        const id = quote.request_id || quote.requestId;
+        return id && String(id) === requestId;
+    });
+    return scoped.length ? scoped : pool;
+}
+
+function quoteClosedForReview(quote) {
+    if (!quote || String(quote.status || '').toUpperCase() !== 'ACCEPTED' || quoteFullyCancelled(quote)) return false;
+    return quoteIsClosedDeal(quote) || milestonesAreReleased(quote.milestones);
+}
+
+function settledReviewQuote(contact) {
+    return reviewCandidateQuotes(contact).find(quoteClosedForReview) || null;
+}
+
+function reviewMissionId(contact) {
+    const settled = settledReviewQuote(contact);
+    const fromQuote = settled && (settled.mission_id || settled.missionId);
+    if (isPersistedUuid(fromQuote)) return fromQuote;
+    return currentReviewMissionId();
+}
+
+function visibleDealStillBusy(contact, userId) {
+    const pending = pendingDossierActions(contact, userId);
+    const requestId = contact && contact.requestId ? String(contact.requestId) : '';
+    if (!requestId) return pending.length > 0;
+    return pending.some((row) => row && row.dossier && String(row.dossier.requestId || '') === requestId);
+}
+
 function paintInlineReview() {
     const box = document.getElementById('chatMessagesContainer');
     if (!box) return;
     const contact = currentChatContact;
     const support = contact && typeof isLyannSupportContact === 'function' && isLyannSupportContact(contact.id);
-    const missionId = currentReviewMissionId();
+    const missionId = reviewMissionId(contact);
     const already = contact && peerReviewsSent.has(peerReviewKey(contact.id, missionId));
     const dismissed = contact && reviewWasDismissed(contact.id, missionId);
     const userId = typeof getMyId === 'function' ? getMyId() : null;
-    const stillBusy = pendingDossierActions(contact, userId).length > 0;
-    const offer = !!(contact && !support && !already && !dismissed && !stillBusy && (window.__lyannReviewNow || threadHasSettledLyannage()));
+    // Un autre dossier encore ouvert ne doit pas empêcher de noter celui qui est déjà terminé.
+    const stillBusy = visibleDealStillBusy(contact, userId);
+    const offer = !!(contact && !support && !already && !dismissed && !stillBusy && (window.__lyannReviewNow || settledReviewQuote(contact) || threadHasSettledLyannage()));
     const existing = document.getElementById('chatInlineReview');
     if (!offer) {
         if (existing) {
@@ -6703,7 +6748,10 @@ function dossierHistoryLines(quote) {
     const repo = window.LYANN_MESSAGING_REPOSITORY;
     const userId = typeof getMyId === 'function' ? getMyId() : null;
     const contactId = currentChatContact && currentChatContact.id;
-    const rows = repo && typeof repo.peekMessages === 'function' ? repo.peekMessages(userId, contactId) : [];
+    const peeked = repo && typeof repo.peekMessages === 'function' ? repo.peekMessages(userId, contactId) : null;
+    // Cache pas encore relu : null, pour garder l'historique affiché au lieu de le faire disparaître.
+    if (!Array.isArray(peeked)) return null;
+    const rows = peeked;
     const ids = new Set([String(quote.id || '')]);
     (quote.milestones || []).forEach((milestone) => { if (milestone && milestone.id) ids.add(String(milestone.id)); });
     (quote.payments || []).forEach((payment) => { if (payment && payment.id) ids.add(String(payment.id)); });
@@ -6895,6 +6943,8 @@ function paintActiveDossierCard() {
     card.dataset.contactId = openContactId;
     card.dataset.requestId = String(quote.request_id || quote.requestId || openRequest || '');
     if (currentChatContact && quote !== saved) currentChatContact.serverDossierQuote = quote;
+    const historyWasOpen = !!card.querySelector('.chat-dossier-history[open]');
+    const previousHistory = card.dataset.historyQuote === String(quote.id || '') ? String(card.dataset.historyLines || '') : '';
     card.replaceChildren();
     const title = document.createElement('div');
     title.className = 'chat-timeline-title';
@@ -7023,10 +7073,14 @@ function paintActiveDossierCard() {
             card.appendChild(report);
         }
     }
-    const history = dossierHistoryLines(quote);
+    let history = dossierHistoryLines(quote);
+    if (!Array.isArray(history)) history = previousHistory ? previousHistory.split('\n') : [];
     if (history.length) {
+        card.dataset.historyQuote = String(quote.id || '');
+        card.dataset.historyLines = history.join('\n');
         const details = document.createElement('details');
         details.className = 'chat-dossier-history';
+        if (historyWasOpen) details.open = true;
         const summary = document.createElement('summary');
         summary.textContent = 'Historique';
         details.appendChild(summary);
@@ -7036,7 +7090,10 @@ function paintActiveDossierCard() {
             line.textContent = text;
             details.appendChild(line);
         });
-        card.appendChild(details);
+        body.appendChild(details);
+    } else {
+        delete card.dataset.historyQuote;
+        delete card.dataset.historyLines;
     }
     renderDossierActionError();
     parkActiveDossier(card);

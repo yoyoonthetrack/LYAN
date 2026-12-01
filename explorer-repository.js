@@ -100,10 +100,12 @@
                 if (client()?.decoratePlanBadges) await client().decoratePlanBadges(rows.map(r => r.profiles).filter(Boolean));
                 return rows;
             }
-            // RLS lets an author read their own announcement while it awaits moderation. The public explorer (list AND map)
-            // shows approved announcements only, exactly like the visitor endpoint; the author finds a pending one in their own space.
+            // RLS lets an author read their own announcement while it awaits moderation. Everyone else still
+            // sees approved rows only. The author sees theirs at once, with a Vérification mark on the card.
+            const userId = window.LYANN_AUTH_STATE?.getSnapshot?.().userId || '';
+            const ownPending = row => Boolean(userId) && row.requester_id === userId && row.public_moderation_status === 'pending';
             const requests = (await readAll('requests', q => q.eq('visibility', 'PUBLIC').eq('status', 'OPEN').eq('safety_status', 'SAFE').is('target_user_id', null).in('classification_status', ['CLASSIFIED', 'UNCLASSIFIED'])))
-                .filter(isPubliclyApproved);
+                .filter(row => isPubliclyApproved(row) || ownPending(row));
             const ids = [...new Set(requests.map(r => r.requester_id).filter(Boolean))];
             const profiles = new Map();
             for (let offset = 0; offset < ids.length; offset += 100) {

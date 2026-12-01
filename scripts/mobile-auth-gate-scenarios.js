@@ -146,24 +146,10 @@ async function newUnconfirmedUser(redirectTo) {
 }
 
 const scenarios = {
-    // 1. Public Marketplace stays open. Private pages still return to the welcome flow.
+    // 1. Without a session every page returns to the welcome slides.
     async 'guest-direct-links'({ browser, origin }) {
         const { context, page } = await newPhone(browser);
-        for (const url of PUBLIC_PAGES) {
-            await page.goto(`${origin}/${url}`, { waitUntil: 'domcontentloaded' });
-            await page.waitForFunction(() => document.documentElement.getAttribute('data-lyann-mobile-auth') === 'GUEST', null, { timeout: 8000 }).catch(() => {});
-            await page.waitForSelector('.mobile-bottom-nav', { timeout: 8000 }).catch(() => {});
-            const state = await page.evaluate(() => ({
-                path: location.pathname.split('/').pop() + location.search,
-                nav: document.querySelectorAll('.mobile-bottom-nav').length,
-                auth: window.LYANN_MOBILE_AUTH && window.LYANN_MOBILE_AUTH.getState()
-            }));
-            const stayed = !/bienvenue\.html/.test(state.path);
-            check('guest-direct-links', `${url} stays public`, stayed && state.auth === 'GUEST', state);
-            check('guest-direct-links', `${url} shows the five tabs`, state.nav === 1, state);
-            await page.evaluate(() => sessionStorage.removeItem('__qa_frames'));
-        }
-        for (const url of PRIVATE_PAGES) {
+        for (const url of PUBLIC_PAGES.concat(PRIVATE_PAGES)) {
             await page.goto(`${origin}/${url}`, { waitUntil: 'domcontentloaded' });
             const went = await waitPath(page, /bienvenue\.html/);
             await wait(page, 700);
@@ -250,10 +236,10 @@ const scenarios = {
         await logout(page);
         await wait(page, 800);
         const out = await page.evaluate(() => location.pathname.split('/').pop());
-        check('restore-logout-expiry', 'logout on Découvrir stays on the public home', out === 'discover.html', page.url());
+        check('restore-logout-expiry', 'logout on Découvrir returns to the slides', out === 'bienvenue.html', page.url());
         await page.goto(`${origin}/discover.html`, { waitUntil: 'domcontentloaded' });
         await wait(page, 800);
-        check('restore-logout-expiry', 'after logout, Découvrir stays open', /discover\.html/.test(page.url()), page.url());
+        check('restore-logout-expiry', 'after logout, Découvrir returns to the slides', /bienvenue\.html/.test(page.url()), page.url());
         // definitive expiry: stored token expired and refresh token refused
         await ready(page);
         await page.goto(`${origin}/bienvenue.html`, { waitUntil: 'domcontentloaded' });
@@ -266,7 +252,7 @@ const scenarios = {
         await context.route('**/auth/v1/token**', (route) => route.fulfill({ status: 400, contentType: 'application/json', body: JSON.stringify({ error: 'invalid_grant', error_description: 'Invalid Refresh Token: Refresh Token Not Found' }) }));
         await page.goto(`${origin}/discover.html`, { waitUntil: 'domcontentloaded' });
         await wait(page, 1500);
-        check('restore-logout-expiry', 'refused refresh token on Découvrir stays on the public page', /discover\.html/.test(page.url()), page.url());
+        check('restore-logout-expiry', 'refused refresh token on Découvrir returns to the slides', /bienvenue\.html/.test(page.url()), page.url());
         await context.close();
     },
 
@@ -313,7 +299,7 @@ const scenarios = {
         await guest.context.route('**/vendor/supabase/**', (route) => route.abort());
         await guest.page.goto(`${origin}/discover.html`, { waitUntil: 'domcontentloaded' });
         await wait(guest.page, 9000);
-        check('network-failure', 'SDK unreachable without any stored session: Découvrir stays open', /discover\.html/.test(guest.page.url()), guest.page.url());
+        check('network-failure', 'SDK unreachable without any stored session: returns to the slides', /bienvenue\.html/.test(guest.page.url()), guest.page.url());
         await guest.context.close();
     },
 

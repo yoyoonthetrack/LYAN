@@ -105,6 +105,7 @@
         }
         function requestCard(r, showType = false) {
             const own = Boolean(currentUserId()) && r.requester_id === currentUserId();
+            const verifying = own && r.public_moderation_status === 'pending';
             const authorName = name(r.profiles);
             const taxonomy = annonceCategory(r);
             const age = format()?.relativeAge(r.created_at);
@@ -122,7 +123,7 @@
                         <span class="explorer-annonce-media">${annonceMedia(r)}</span>
                         <span class="explorer-annonce-identity">
                             <span class="explorer-person-name">${escape(authorName)}</span>
-                            <span class="explorer-annonce-byline">${own ? '<span class="explorer-annonce-own">Votre annonce</span>' : ''}${age ? `<span class="explorer-annonce-age">${escape(age)}</span>` : ''}${badge ? `<span class="explorer-person-badge"><i class="ph-fill ph-seal-check" aria-hidden="true"></i>${escape(badge)}</span>` : ''}${rating ? `<span class="explorer-person-rating"><i class="ph-fill ph-star" aria-hidden="true"></i><span class="sr-only">Note : </span>${escape(rating)}</span>` : ''}</span>
+                            <span class="explorer-annonce-byline">${own ? '<span class="explorer-annonce-own">Votre annonce</span>' : ''}${verifying ? '<span class="explorer-annonce-verify">Vérification</span>' : ''}${age ? `<span class="explorer-annonce-age">${escape(age)}</span>` : ''}${badge ? `<span class="explorer-person-badge"><i class="ph-fill ph-seal-check" aria-hidden="true"></i>${escape(badge)}</span>` : ''}${rating ? `<span class="explorer-person-rating"><i class="ph-fill ph-star" aria-hidden="true"></i><span class="sr-only">Note : </span>${escape(rating)}</span>` : ''}</span>
                         </span>
                     </div>
                     <div class="explorer-annonce-labels">

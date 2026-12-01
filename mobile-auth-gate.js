@@ -1,17 +1,15 @@
 /*
  * LYANN mobile authentication gate (Phase 3.0A).
  *
- * Inside the Capacitor app (iOS and Android) a visitor can read the public Marketplace
- * (Découvrir, Lyanneurs, Annonces, aide, à propos, tarifs) when they are reached without a session. Messages, Profil
- * and the other private pages still require a session. bienvenue.html (the welcome slides) is the entry of a
- * visitor: index.html opens it when no session is stored, and a session that ends (logout, expiry) returns to it.
+ * Inside the Capacitor app (iOS and Android) a visitor sees only the welcome slides. Découvrir, Résultats and
+ * every other page return to bienvenue.html until a session exists. bienvenue.html is the entry of a visitor:
+ * index.html opens it when no session is stored, and a session that ends (logout, expiry) returns to it.
  * The gate is a small state machine with three exclusive states:
  *
- *   CHECKING_SESSION  the session is being resolved. A private page stays hidden. A public page
- *                     stays hidden only while a stored token makes the answer uncertain.
- *   GUEST             no session. Welcome slides shown. A public page is shown only if no session existed; a private
- *                     page (or a session that ended) returns to bienvenue.html. A private deep link is remembered
- *                     for after sign-in.
+ *   CHECKING_SESSION  the session is being resolved. The page stays hidden. Without a stored token the wait ends
+ *                     on the welcome slides.
+ *   GUEST             no session. Only the welcome slides are shown. Every other page returns to bienvenue.html.
+ *                     A deep link is remembered for after sign-in.
  *   AUTHENTICATED     a real session. Member pages are visible, the welcome page forwards to Découvrir.
  *
  * Source of truth: LYANN_AUTH_STATE, itself fed by supabase.auth.getSession() / onAuthStateChange. The legacy
@@ -40,10 +38,8 @@
     // index.html is only a redirect to discover.html.
     'index': 1
   };
-  // Readable without a session. Opening a person or an annonce is gated later, in the page.
-  var PUBLIC_PAGES = {
-    discover: 1, results: 1, about: 1, 'how-it-works': 1, pricing: 1
-  };
+  // No page of the native app is readable without a session. The website build does not load this script.
+  var PUBLIC_PAGES = {};
   var AUTH_ACTIONS = { email_confirmed: 1, open_login: 1, resend_confirmation: 1, reset_password: 1 };
 
   function pageKey(pathname) {
@@ -270,10 +266,8 @@
     } else if (state === STATES.GUEST) {
       degraded = false;
       clearRetry();
-      // The welcome slides are the entry for a visitor. A public page stays readable only when it was reached without a
-      // session. A session that was there (logout, expiry, revoked refresh token) returns to the slides, never to Découvrir.
+      // Not signed in: the only surface is the welcome slides. Every other page returns there.
       if (kind === 'guest-entry') reveal();
-      else if (kind === 'public' && !wasAuthenticated && !hadTokenAtStart) reveal();
       else toWelcome();
     }
   }
@@ -340,7 +334,7 @@
   // started. After 8 s the member gets the retry panel; the page stays closed and the session untouched.
   setTimeout(function () {
     if (state !== STATES.CHECKING) return;
-    if (kind === 'public' && !hasStoredToken()) { setState(STATES.GUEST); applyState(); return; }
+    if (!hasStoredToken()) { setState(STATES.GUEST); applyState(); return; }
     degraded = true;
     showPanel();
     var auth = window.LYANN_AUTH_STATE;

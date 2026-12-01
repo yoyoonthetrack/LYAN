@@ -61,11 +61,12 @@ test('site web : toujours Découvrir, aucun effet natif', () => {
     }
 });
 
-test('le garde : une session qui existait revient aux slides, un visiteur sans session garde les pages publiques', () => {
+test('le garde : sans session, Découvrir et les autres pages reviennent aux slides', () => {
     const gate = read('mobile-auth-gate.js');
     assert.match(gate, /var hadTokenAtStart = false;/);
-    assert.match(gate, /else if \(kind === 'public' && !wasAuthenticated && !hadTokenAtStart\) reveal\(\);\s*\n\s*else toWelcome\(\);/);
-    assert.match(gate, /if \(kind === 'guest-entry'\) reveal\(\);/);
+    assert.match(gate, /if \(kind === 'guest-entry'\) reveal\(\);\s*\n\s*else toWelcome\(\);/);
+    assert.strictEqual(require('../mobile-auth-gate').classifyPath('discover.html'), 'member');
+    assert.strictEqual(require('../mobile-auth-gate').classifyPath('results.html'), 'member');
     // Un échec réseau n'est toujours jamais une déconnexion.
     assert.match(gate, /function onSessionError\(\)[\s\S]*setState\(STATES\.CHECKING\)/);
 });
