@@ -549,7 +549,12 @@
             if (focused) host.querySelector(`[data-family="${focused}"]`)?.focus({ preventScroll: true });
             // Mobile : la rangée défile ; la famille choisie reste visible (rien à faire quand la grille tient en largeur).
             const activeTile = host.querySelector('.lyann-family.is-active');
-            if (activeTile && host.scrollWidth > host.clientWidth + 1) {
+            const firstPaint = host.dataset.railReady !== '1';
+            host.dataset.railReady = '1';
+            if (window.LYANN_RAIL) {
+                if (activeTile) window.LYANN_RAIL.center(host, activeTile, { instant: firstPaint });
+                else window.LYANN_RAIL.hint(host, `families-${mode}`);
+            } else if (activeTile && host.scrollWidth > host.clientWidth + 1) {
                 const left = activeTile.offsetLeft - (host.clientWidth - activeTile.offsetWidth) / 2;
                 host.scrollLeft = Math.max(0, left);
             }
