@@ -19115,6 +19115,15 @@ body.lyann-messaging-transition #chatModal { visibility: hidden !important; poin
     background-color: #F1F8F3 !important;
     backdrop-filter: none !important;
     -webkit-backdrop-filter: none !important;
+  /* The bottom nav only exists in the app shell (has-member-nav); the web list runs to the edge. */
+  body.lyann-messaging-open.chat-list-open:not(.chat-conversation-open):not(.has-member-nav) #chatModal.modal-overlay {
+    bottom: 0 !important;
+  }
+
+  body.lyann-messaging-open.chat-list-open:not(.has-member-nav) #chatModal .lyann-inbox-compose {
+    bottom: calc(18px + env(safe-area-inset-bottom, 0px));
+  }
+
     box-shadow: none !important;
     border-bottom-color: transparent !important;
     pointer-events: auto !important;
