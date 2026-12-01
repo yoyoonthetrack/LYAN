@@ -116,12 +116,18 @@
         return `<div class="discover-state"><h3>${escapeText(title)}</h3><p>${escapeText(text)}</p>${button}</div>`;
     }
 
+    // Photo publique de l'auteur (public_profiles), comme dans la liste des annonces ; sinon l'avatar par défaut.
+    function authorAvatar(row) {
+        const raw = row.profiles?.avatar_url || row.profiles?.avatar || '';
+        return typeof raw === 'string' && /^https?:\/\//i.test(raw) ? raw : 'default-avatar.svg';
+    }
+
     function requestCard(row) {
         const format = window.LYANN_ANNONCE_FORMAT;
         const title = format?.shortTitle?.(row.title) || row.title || 'Annonce';
         const price = format?.priceLabel?.(row) || '';
         return `<button type="button" class="discover-need-row" data-request-id="${escapeText(row.id)}">
-            <span class="discover-need-icon" aria-hidden="true"><i class="ph ph-map-pin"></i></span>
+            <img class="discover-need-avatar" src="${escapeText(authorAvatar(row))}" alt="" width="44" height="44" loading="lazy" decoding="async" onerror="this.onerror=null;this.src='default-avatar.svg'">
             <span class="discover-need-text">
                 <strong>${escapeText(title)}</strong>
                 <span>${escapeText(placeLabel(row))}${price ? ` · ${escapeText(price)}` : ''}</span>
