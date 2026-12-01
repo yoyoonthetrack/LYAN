@@ -22985,21 +22985,21 @@ select,
     #chatDossierDock {
         display: flex;
         flex-direction: column;
-        max-height: min(50vh, 420px);
+        max-height: min(58vh, 460px);
         overflow: hidden;
     }
-    /* Le dossier défile d'un bloc (récapitulatif, jalons, actions) : aucune zone écrasée ne passe sous les boutons,
-       et la première action reste épinglée en bas de la partie visible. */
     #chatDossierDock #chatActiveDossier {
         display: flex;
         flex-direction: column;
         min-height: 0;
         max-height: 100%;
-        overflow-y: auto;
-        overscroll-behavior: contain;
-        padding-bottom: 0;
+        overflow: hidden;
     }
-    #chatDossierDock #chatActiveDossier > * {
+    #chatDossierDock #chatActiveDossier .chat-timeline-body {
+        overflow-y: auto;
+        min-height: 0;
+    }
+    #chatDossierDock #chatActiveDossier .chat-todo-action {
         flex: 0 0 auto;
         width: 100%;
         min-height: 40px;
@@ -23015,21 +23015,9 @@ select,
     #chatDossierDock #chatActiveDossier .chat-dossier-history {
         flex: 0 0 auto;
     }
-    #chatDossierDock #chatActiveDossier > :last-child {
-        margin-bottom: 16px;
-    }
 }
-/* La première action du dossier reste visible en bas de la zone qui défile, quelle que soit la longueur du récapitulatif. */
 #chatMessagesContainer[data-dossier-pending] {
     visibility: hidden;
-}
-
-#chatDossierDock #chatActiveDossier > .chat-todo-action:first-of-type {
-    position: sticky;
-    bottom: 10px;
-    z-index: 1;
-    margin-bottom: 12px;
-    box-shadow: 0 30px 0 0 #fff, 0 -8px 16px 4px rgba(255, 255, 255, 0.92), 0 4px 14px rgba(74, 124, 89, 0.25) !important;
 }
 body.keyboard-open.chat-conversation-open #chatDossierDock {
     max-height: 11rem;
