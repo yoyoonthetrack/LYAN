@@ -4,7 +4,10 @@
 /*
  * Banc de recette « finition » : pile QA LOCALE (scripts/qa/lib/journey.js) + données SYNTHÉTIQUES réalistes + serveur d'application.
  *
- *   node scripts/qa/polish-stack.js [--port 4610]
+ *   node scripts/qa/polish-stack.js [--port 4610] [--lan mon-mac.local]
+ *
+ *   --lan : second point d'entrée http://<nom>.local:<port+1> sur l'adresse Wi-Fi du poste (données, API, images) pour un iPhone de
+ *   recette sur le même réseau. Les données restent synthétiques ; l'arrêt du banc ferme ce point d'entrée.
  *
  *   http://127.0.0.1:<port>/discover.html        Web (HTML construit par shared-html-build, comme le déploiement)
  *   http://127.0.0.1:<port>/native/discover.html  Bundle mobile simulé (garde d'authentification, Capacitor iOS factice, zones sûres iPhone)
@@ -212,15 +215,19 @@ function renderHtml(file, stack, native) {
     return native ? withSafeArea(html) : html;
 }
 
-function startAppServer(stack, port) {
-    const server = http.createServer((req, res) => {
+function forward(req, res, base, pathAndQuery) {
+    const target = new URL(base);
+    const upstream = http.request({ host: target.hostname, port: target.port, method: req.method, path: pathAndQuery, headers: { ...req.headers, host: target.host } }, (r) => { res.writeHead(r.statusCode, r.headers); r.pipe(res); });
+    upstream.on('error', () => { res.writeHead(502); res.end('{}'); });
+    req.pipe(upstream);
+}
+
+function startAppServer(stack, port, hosts = ['127.0.0.1']) {
+    const handle = (req, res) => {
         const url = new URL(req.url, 'http://x');
-        if (url.pathname.startsWith('/v1/') || url.pathname.startsWith('/native/v1/')) {
-            const target = new URL(stack.apiUrl);
-            const upstream = http.request({ host: target.hostname, port: target.port, method: req.method, path: req.url.replace(/^\/native/, ''), headers: { ...req.headers, host: target.host } }, (r) => { res.writeHead(r.statusCode, r.headers); r.pipe(res); });
-            upstream.on('error', () => { res.writeHead(502); res.end('{}'); });
-            return req.pipe(upstream);
-        }
+        if (url.pathname.startsWith('/v1/') || url.pathname.startsWith('/native/v1/')) return forward(req, res, stack.apiUrl, req.url.replace(/^\/native/, ''));
+        // A phone on the LAN reaches the local Supabase through this single origin.
+        if (/^\/(rest|auth)\/v1\//.test(url.pathname)) return forward(req, res, stack.url, req.url);
         const native = url.pathname === '/native' || url.pathname.startsWith('/native/');
         let rel = decodeURIComponent(native ? url.pathname.replace(/^\/native/, '') || '/' : url.pathname);
         if (rel === '/') rel = '/discover.html';
@@ -241,34 +248,50 @@ function startAppServer(stack, port) {
         }
         res.writeHead(200, headers);
         res.end(body);
-    });
-    return new Promise((resolve) => server.listen(port, '127.0.0.1', () => resolve(server)));
+    };
+    return Promise.all(hosts.map((host) => new Promise((resolve, reject) => {
+        const server = http.createServer(handle);
+        server.once('error', reject);
+        server.listen(port, host, () => resolve(server));
+    })));
+}
+
+function lanAddress() {
+    const wifi = Object.values(os.networkInterfaces()).flat().find((i) => i && i.family === 'IPv4' && !i.internal && /^(192\.168|10|172\.(1[6-9]|2\d|3[01]))\./.test(i.address));
+    if (!wifi) throw new Error('aucune adresse de réseau local privée');
+    return wifi.address;
 }
 
 async function main(argv) {
     const arg = (name, fallback) => { const i = argv.indexOf(name); return i >= 0 ? argv[i + 1] : fallback; };
     const port = Number(arg('--port', '4610'));
+    // --lan <nom.local> : second point d'entrée sur l'adresse Wi-Fi du poste (port + 1) pour un téléphone de recette.
+    const lanName = arg('--lan', '');
+    const lanPort = port + 1;
+    const lanOrigin = lanName ? `http://${lanName}:${lanPort}` : null;
     const j = await setupJourney();
     let seeded;
     try {
         const migrations = applyLocalMigrations(j.stack);
         console.log(`Migrations appliquées à la base jetable : ${migrations.join(', ')}`);
-        seeded = await seed(j, `http://127.0.0.1:${port}`);
+        seeded = await seed(j, lanOrigin || `http://127.0.0.1:${port}`);
     } catch (error) {
         await j.stop();
         throw error;
     }
-    const server = await startAppServer(j.stack, port);
+    const servers = await startAppServer(j.stack, port);
+    if (lanOrigin) servers.push(...await startAppServer(j.stack, lanPort, ['127.0.0.1', lanAddress()]));
     const origin = `http://127.0.0.1:${port}`;
     const info = {
-        origin, stackUrl: j.stack.url, apiUrl: j.stack.apiUrl, anonKey: j.stack.anonKey, password: j.PASSWORD,
+        origin, lanOrigin, stackUrl: j.stack.url, apiUrl: j.stack.apiUrl, anonKey: j.stack.anonKey, password: j.PASSWORD,
         accounts: { requester: j.emails.requester, provider: j.emails.provider, other: j.emails.other, helpers: seeded.helpers.map((h) => h.email) },
         ids: { requester: j.A.user.id, provider: j.B.user.id, other: j.C.user.id, deal: seeded.deal }
     };
     fs.writeFileSync(INFO_FILE, JSON.stringify(info, null, 2), { mode: 0o600 });
     console.log(`Banc de finition prêt : ${origin}/discover.html (Web) · ${origin}/native/discover.html (mobile simulé)`);
+    if (lanOrigin) console.log(`Point d'entrée téléphone (réseau local) : ${lanOrigin} (données, API et images du banc)`);
     console.log(`Comptes synthétiques et clés locales : ${INFO_FILE}`);
-    const stop = async () => { server.close(); try { await j.stop(); } finally { fs.rmSync(INFO_FILE, { force: true }); process.exit(0); } };
+    const stop = async () => { servers.forEach((s) => s.close()); try { await j.stop(); } finally { fs.rmSync(INFO_FILE, { force: true }); process.exit(0); } };
     process.on('SIGINT', stop);
     process.on('SIGTERM', stop);
 }
