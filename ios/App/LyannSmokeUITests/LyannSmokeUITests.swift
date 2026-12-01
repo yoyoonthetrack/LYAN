@@ -5,7 +5,586 @@ final class LyannSmokeUITests: XCTestCase {
 
     override func setUpWithError() throws {
         continueAfterFailure = true
+        XCUIDevice.shared.orientation = .portrait
         try? "".write(to: reportURL, atomically: true, encoding: .utf8)
+    }
+
+    func testQaCredentialReachable() throws {
+        let exists = FileManager.default.fileExists(atPath: "/tmp/lyann-qa-a.json")
+        note("qa-file \(exists)")
+        note("qa-mail-empty \(qaValue("LYANN_E2E_QA_A_EMAIL").isEmpty)")
+        XCTAssertFalse(qaValue("LYANN_E2E_QA_A_EMAIL").isEmpty, "Les identifiants QA ne sont pas lisibles par le test.")
+    }
+
+    func testQaRequesterOpensPublish() throws {
+        let app = XCUIApplication()
+        app.launch()
+        if app.buttons["Profil"].waitForExistence(timeout: 20) {
+            if app.buttons["Fermer"].firstMatch.exists { app.buttons["Fermer"].firstMatch.tap() }
+            _ = tapIfHittable(app.buttons["Menu Principal"].firstMatch, name: "Menu")
+            let logout = app.buttons.matching(NSPredicate(format: "label CONTAINS[c] %@", "déconnecter")).firstMatch
+            if !logout.waitForExistence(timeout: 3) {
+                app.swipeUp()
+            }
+            if logout.waitForExistence(timeout: 4) {
+                forceTap(logout)
+                note("logged-out-tap")
+            } else {
+                note("logout-absent")
+            }
+            _ = waitUntil(app, seconds: 12) { app.buttons["Se connecter"].firstMatch.exists || app.textFields["Adresse email de connexion"].exists }
+        }
+        signIn(app)
+        note("requester-in")
+        _ = tapIfHittable(app.buttons["Menu Principal"].firstMatch, name: "Menu after")
+        let qaName = app.staticTexts.matching(NSPredicate(format: "label CONTAINS[c] %@", "beta")).firstMatch
+        note(qaName.waitForExistence(timeout: 6) ? "beta-name-visible" : "beta-name-absent")
+        save(app, "qa-home")
+        XCTAssertTrue(qaName.exists, "La session n’est pas celle du compte QA.")
+        guard qaName.exists else { return }
+        if app.buttons["Fermer"].firstMatch.exists { app.buttons["Fermer"].firstMatch.tap() }
+        if !tapIfHittable(app.buttons["Publier un besoin"].firstMatch, name: "Publier") {
+            _ = tapIfHittable(app.buttons["Menu Principal"].firstMatch, name: "Menu publish")
+            _ = tapIfHittable(app.staticTexts["Publier un besoin"].firstMatch, name: "Publier texte")
+        }
+        let field = app.textViews.firstMatch
+        XCTAssertTrue(field.waitForExistence(timeout: 12), "Le formulaire de besoin ne s’est pas ouvert.")
+        field.tap()
+        field.typeText("[BETA RECETTE] Fixer une etagere a Baie-Mahault.")
+        dismissKeyboard(app)
+        let next = app.buttons["Suivant"].firstMatch
+        XCTAssertTrue(next.waitForExistence(timeout: 4))
+        forceTap(next)
+        let category = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "Catégorie")).firstMatch
+        note(category.waitForExistence(timeout: 25) ? "wizard-step-2" : "wizard-stuck")
+        XCTAssertTrue(category.exists, "La catégorie ne s’est pas affichée.")
+        forceTap(app.buttons["Suivant"].firstMatch)
+        let place = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "Commune")).firstMatch
+        note(place.waitForExistence(timeout: 8) ? "wizard-place" : "wizard-place-stuck")
+        save(app, "qa-wizard-place")
+        XCTAssertTrue(place.exists, "Le lieu de la mission ne s’est pas affiché.")
+        chooseSelect(app, opener: CGVector(dx: 0.5, dy: 0.24), value: "Guadeloupe", option: CGVector(dx: 0.5, dy: 0.29))
+        chooseSelect(app, opener: CGVector(dx: 0.5, dy: 0.33), value: "Baie-Mahault", option: CGVector(dx: 0.5, dy: 0.42))
+        save(app, "qa-place-chosen")
+        forceTap(app.buttons["Suivant"].firstMatch)
+        let review = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "Résumé")).firstMatch
+        note(review.waitForExistence(timeout: 8) ? "wizard-review" : "wizard-review-stuck")
+        save(app, "qa-wizard-review")
+        XCTAssertTrue(review.exists, "Le résumé de publication ne s’est pas affiché.")
+        let publish = app.buttons["PUBLIER"].firstMatch
+        XCTAssertTrue(publish.waitForExistence(timeout: 4))
+        forceTap(publish)
+        let published = waitUntil(app, seconds: 25) {
+            !app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "Résumé de votre demande")).firstMatch.exists
+        }
+        note(published ? "need-published" : "need-not-published")
+        save(app, "qa-published")
+        XCTAssertTrue(published, "La publication ne s’est pas terminée.")
+    }
+
+    func testQaRequesterFindsLyanneur() throws {
+        let app = XCUIApplication()
+        app.launch()
+        XCTAssertTrue(app.buttons["Profil"].waitForExistence(timeout: 20), "Session absente")
+        if app.buttons["Fermer"].firstMatch.exists { app.buttons["Fermer"].firstMatch.tap() }
+        _ = tapIfHittable(app.buttons["Menu Principal"].firstMatch, name: "Menu")
+        let qaName = app.staticTexts.matching(NSPredicate(format: "label CONTAINS[c] %@", "beta")).firstMatch
+        note(qaName.waitForExistence(timeout: 6) ? "beta-name-visible" : "beta-name-absent")
+        XCTAssertTrue(qaName.exists, "La session n’est pas celle du compte QA.")
+        if app.buttons["Fermer"].firstMatch.exists { app.buttons["Fermer"].firstMatch.tap() }
+        let tab = app.buttons["Lyanneurs"].firstMatch
+        if tab.waitForExistence(timeout: 4) { forceTap(tab) }
+        else { _ = tapIfHittable(app.staticTexts["Lyanneurs"].firstMatch, name: "Lyanneurs") }
+        let accept = app.buttons["J'accepte"].firstMatch
+        if accept.waitForExistence(timeout: 6) {
+            note("cgu-shown")
+            forceTap(accept)
+        } else {
+            note("cgu-absent")
+        }
+        let search = app.searchFields.firstMatch
+        if !search.waitForExistence(timeout: 4) {
+            _ = app.textFields["Rechercher un talent, un service…"].waitForExistence(timeout: 2)
+        }
+        let field = app.searchFields.firstMatch.exists ? app.searchFields.firstMatch : app.textFields["Rechercher un talent, un service…"]
+        if field.exists {
+            field.tap()
+            let current = (field.value as? String) ?? ""
+            let placeholder = field.placeholderValue ?? ""
+            if !current.isEmpty && current != placeholder {
+                field.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: min(current.count, 48)))
+            }
+            field.typeText("etagere")
+            app.coordinate(withNormalizedOffset: CGVector(dx: 0.20, dy: 0.07)).tap()
+        } else {
+            note("search-absent")
+        }
+        let card = app.staticTexts["Beta L."].firstMatch
+        let visible = waitUntil(app, seconds: 8) { card.exists && card.isHittable }
+        note(visible ? "lyanneur-visible" : "lyanneur-absent")
+        save(app, "qa-lyanneurs")
+        XCTAssertTrue(visible, "Le Lyanneur bêta n’apparaît pas dans la recherche.")
+        card.tap()
+        let profile = app.staticTexts["Je peux aider pour"].firstMatch
+        note(profile.waitForExistence(timeout: 8) ? "profile-open" : "profile-closed")
+        save(app, "qa-profile")
+        let contact = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Contacter")).firstMatch
+        note(contact.waitForExistence(timeout: 6) ? "contact-ready" : "contact-absent")
+        XCTAssertTrue(contact.exists, "Le bouton Contacter est absent du profil.")
+        forceTap(contact)
+        let composer = app.textViews["Écrivez un message..."].firstMatch
+        let opened = composer.waitForExistence(timeout: 10)
+        note(opened ? "conversation-open" : "conversation-closed")
+        save(app, "qa-conversation")
+        XCTAssertTrue(opened, "La conversation ne s’ouvre pas.")
+        composer.tap()
+        composer.typeText("Bonjour, quel est votre prix pour fixer cette etagere ?")
+        let send = app.buttons["Envoyer"].firstMatch
+        note(send.waitForExistence(timeout: 4) ? "send-ready" : "send-absent")
+        XCTAssertTrue(send.exists, "Le bouton Envoyer n’a pas de nom accessible.")
+        forceTap(send)
+        let empty = app.staticTexts["Aucun message"].firstMatch
+        let sent = waitUntil(app, seconds: 8) { !empty.exists }
+        note(sent ? "message-sent" : "message-unconfirmed")
+        save(app, "qa-message")
+        XCTAssertTrue(sent, "Le message reste dans le champ et n’est pas envoyé.")
+    }
+
+    func testQaProviderReadsThread() throws {
+        let app = XCUIApplication()
+        app.launch()
+        if app.buttons["Profil"].waitForExistence(timeout: 20) {
+            if app.buttons["Fermer"].firstMatch.exists { app.buttons["Fermer"].firstMatch.tap() }
+            _ = tapIfHittable(app.buttons["Menu Principal"].firstMatch, name: "Menu")
+            let logout = app.buttons.matching(NSPredicate(format: "label CONTAINS[c] %@", "déconnecter")).firstMatch
+            if !logout.waitForExistence(timeout: 3) { app.swipeUp() }
+            if logout.waitForExistence(timeout: 4) {
+                forceTap(logout)
+                note("logged-out-tap")
+            } else {
+                note("logout-absent")
+            }
+            _ = waitUntil(app, seconds: 12) { app.buttons["Se connecter"].firstMatch.exists || app.textFields["Adresse email de connexion"].exists }
+        }
+        signIn(app, emailKey: "LYANN_E2E_QA_B_EMAIL", passwordKey: "LYANN_E2E_QA_B_PASSWORD")
+        note("provider-in")
+        if app.buttons["Fermer"].firstMatch.exists { app.buttons["Fermer"].firstMatch.tap() }
+        _ = tapIfHittable(app.buttons["Menu Principal"].firstMatch, name: "Menu provider")
+        let providerName = app.staticTexts["Beta L."].firstMatch
+        note(providerName.waitForExistence(timeout: 6) ? "provider-name-visible" : "provider-name-absent")
+        save(app, "qa-provider-home")
+        XCTAssertTrue(providerName.exists, "La session n’est pas celle du Lyanneur bêta.")
+        let messages = app.links["Messages"].firstMatch
+        let messagesReady = waitUntil(app, seconds: 6) { messages.exists && messages.isHittable }
+        note(messagesReady ? "messages-ready" : "messages-absent")
+        XCTAssertTrue(messagesReady, "L’entrée Messages est absente.")
+        messages.tap()
+        let thread = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", "Beta D")).firstMatch
+        let openedList = thread.waitForExistence(timeout: 20)
+        note(openedList ? "thread-listed" : "thread-absent")
+        save(app, "qa-provider-inbox")
+        XCTAssertTrue(openedList, "La conversation du demandeur bêta n’apparaît pas.")
+        thread.tap()
+        let message = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "quel est votre prix")).firstMatch
+        note(message.waitForExistence(timeout: 10) ? "provider-sees-message" : "provider-misses-message")
+        save(app, "qa-provider-thread")
+        XCTAssertTrue(message.exists, "Le Lyanneur ne voit pas la demande de prix.")
+        let propose = app.buttons["Faire une proposition"].firstMatch
+        note(propose.waitForExistence(timeout: 6) ? "propose-ready" : "propose-absent")
+        XCTAssertTrue(propose.exists, "Le Lyanneur ne peut pas faire une proposition.")
+        forceTap(propose)
+        let direct = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Tarif Direct")).firstMatch
+        note(direct.waitForExistence(timeout: 8) ? "offer-choices" : "offer-choices-absent")
+        save(app, "qa-offer-choices")
+        XCTAssertTrue(direct.exists, "Le choix de prestation ne s’affiche pas.")
+        forceTap(direct)
+        let description = app.textFields["Ex: Réparation fuite évier cuisine"].firstMatch
+        let amount = app.textFields["Ex: 80"].firstMatch
+        note(description.waitForExistence(timeout: 8) ? "offer-form" : "offer-form-absent")
+        save(app, "qa-offer-form")
+        XCTAssertTrue(description.exists && amount.waitForExistence(timeout: 4), "Le formulaire de tarif direct est incomplet.")
+        description.tap()
+        description.typeText("[BETA RECETTE] Pose d etagere")
+        amount.tap()
+        amount.typeText("80")
+        let submitOffer = app.buttons["Envoyer l'offre"].firstMatch
+        XCTAssertTrue(submitOffer.waitForExistence(timeout: 4))
+        forceTap(submitOffer)
+        let offered = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "80")).firstMatch
+        note(offered.waitForExistence(timeout: 15) ? "offer-sent" : "offer-unconfirmed")
+        save(app, "qa-offer-sent")
+        XCTAssertTrue(offered.exists, "La proposition n’apparaît pas dans la conversation.")
+    }
+
+    func testQaProviderEditsOffer() throws {
+        let app = XCUIApplication()
+        app.launch()
+        XCUIDevice.shared.orientation = .portrait
+        let portrait = app.windows.firstMatch.frame
+        note("portrait \(Int(portrait.width))x\(Int(portrait.height))")
+        XCUIDevice.shared.orientation = .landscapeLeft
+        let turned = app.windows.firstMatch.frame
+        note("landscape-request \(Int(turned.width))x\(Int(turned.height))")
+        XCTAssertGreaterThan(turned.height, turned.width, "L’iPhone quitte le portrait alors que l’application est verrouillée en portrait.")
+        XCUIDevice.shared.orientation = .portrait
+        if app.buttons["Profil"].waitForExistence(timeout: 20) {
+            if app.buttons["Fermer"].firstMatch.exists { app.buttons["Fermer"].firstMatch.tap() }
+            _ = tapIfHittable(app.buttons["Menu Principal"].firstMatch, name: "Menu")
+            let logout = app.buttons.matching(NSPredicate(format: "label CONTAINS[c] %@", "déconnecter")).firstMatch
+            if !logout.waitForExistence(timeout: 3) { app.swipeUp() }
+            if logout.waitForExistence(timeout: 4) { forceTap(logout) }
+            _ = waitUntil(app, seconds: 12) { app.buttons["Se connecter"].firstMatch.exists || app.textFields["Adresse email de connexion"].exists }
+        }
+        signIn(app, emailKey: "LYANN_E2E_QA_B_EMAIL", passwordKey: "LYANN_E2E_QA_B_PASSWORD")
+        if app.buttons["Fermer"].firstMatch.exists { app.buttons["Fermer"].firstMatch.tap() }
+        _ = tapIfHittable(app.buttons["Menu Principal"].firstMatch, name: "Menu provider")
+        XCTAssertTrue(app.staticTexts["Beta L."].firstMatch.waitForExistence(timeout: 6))
+        let messages = app.links["Messages"].firstMatch
+        XCTAssertTrue(waitUntil(app, seconds: 6) { messages.exists && messages.isHittable })
+        messages.tap()
+        let thread = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", "Beta D")).firstMatch
+        XCTAssertTrue(thread.waitForExistence(timeout: 20), "La conversation est absente.")
+        thread.tap()
+        let waiting = app.staticTexts["En attente de la réponse du demandeur."].firstMatch
+        let edit = app.buttons["Modifier ma proposition"].firstMatch
+        let visible = edit.waitForExistence(timeout: 12)
+        note(visible ? "edit-visible" : "edit-hidden")
+        note(waiting.exists ? "waiting-visible" : "waiting-absent")
+        let busy = app.staticTexts["Un instant..."].firstMatch
+        _ = waitUntil(app, seconds: 8) { !busy.exists }
+        let frame = edit.frame
+        note("edit-frame \(Int(frame.minX)),\(Int(frame.minY)) \(Int(frame.width))x\(Int(frame.height))")
+        save(app, "qa-offer-edit")
+        XCTAssertTrue(visible, "Le Lyanneur ne peut pas modifier sa proposition depuis la conversation.")
+        edit.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+        let saveRevision = app.buttons["Enregistrer la nouvelle version"].firstMatch
+        XCTAssertTrue(saveRevision.waitForExistence(timeout: 8), "Le formulaire de modification ne s’ouvre pas.")
+        var amount = app.textFields["Montant €"].firstMatch
+        if !amount.waitForExistence(timeout: 6) {
+            amount = app.textFields.matching(NSPredicate(format: "value == %@", "903")).firstMatch
+        }
+        XCTAssertTrue(amount.waitForExistence(timeout: 4), "Le montant de la proposition n’est pas modifiable.")
+        let before = (amount.value as? String) ?? ""
+        note("amount-before \(before)")
+        if !app.keyboards.firstMatch.exists {
+            let field = amount.frame
+            app.coordinate(withNormalizedOffset: CGVector(dx: field.midX / app.frame.width, dy: field.midY / app.frame.height)).tap()
+        }
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 4), "Le clavier du montant ne s’ouvre pas.")
+        amount = app.textFields["Montant €"].firstMatch.exists ? app.textFields["Montant €"].firstMatch : app.textFields.matching(NSPredicate(format: "value == %@", "903")).firstMatch
+        amount.typeText("90")
+        let typed = (amount.value as? String) ?? ""
+        note("amount-value \(typed)")
+        save(app, "qa-revision-form")
+        XCTAssertEqual(typed, "90", "Le montant existant n’a pas été remplacé.")
+        let saveAgain = app.buttons["Enregistrer la nouvelle version"].firstMatch
+        XCTAssertTrue(saveAgain.waitForExistence(timeout: 4), "Le bouton d’enregistrement a disparu.")
+        let saveFrame = saveAgain.frame
+        note("save-frame \(Int(saveFrame.minX)),\(Int(saveFrame.minY)) \(Int(saveFrame.width))x\(Int(saveFrame.height))")
+        saveAgain.coordinate(withNormalizedOffset: CGVector(dx: 0.75, dy: 0.5)).tap()
+        let updated = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "90,00")).firstMatch
+        let wrong = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "903")).firstMatch
+        let shown = updated.waitForExistence(timeout: 15)
+        note(shown && !wrong.exists ? "revision-sent" : "revision-unconfirmed")
+        save(app, "qa-revision-sent")
+        XCTAssertTrue(shown && !wrong.exists, "Le récapitulatif ne montre pas 90,00 €.")
+    }
+
+    func testQaRequesterAcceptsOffer() throws {
+        let app = XCUIApplication()
+        app.launch()
+        XCUIDevice.shared.orientation = .portrait
+        if app.buttons["Profil"].waitForExistence(timeout: 20) {
+            if app.buttons["Fermer"].firstMatch.exists { app.buttons["Fermer"].firstMatch.tap() }
+            _ = tapIfHittable(app.buttons["Menu Principal"].firstMatch, name: "Menu")
+            let logout = app.buttons.matching(NSPredicate(format: "label CONTAINS[c] %@", "déconnecter")).firstMatch
+            if !logout.waitForExistence(timeout: 3) { app.swipeUp() }
+            if logout.waitForExistence(timeout: 4) { forceTap(logout) }
+            _ = waitUntil(app, seconds: 12) { app.buttons["Se connecter"].firstMatch.exists || app.textFields["Adresse email de connexion"].exists }
+        }
+        signIn(app)
+        if app.buttons["Fermer"].firstMatch.exists { app.buttons["Fermer"].firstMatch.tap() }
+        _ = tapIfHittable(app.buttons["Menu Principal"].firstMatch, name: "Menu demandeur")
+        XCTAssertTrue(app.staticTexts["Beta D."].firstMatch.waitForExistence(timeout: 6))
+        let messages = app.links["Messages"].firstMatch
+        XCTAssertTrue(waitUntil(app, seconds: 6) { messages.exists && messages.isHittable })
+        messages.tap()
+        let thread = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", "Beta L")).firstMatch
+        XCTAssertTrue(thread.waitForExistence(timeout: 20), "La conversation avec le Lyanneur est absente.")
+        thread.tap()
+        let payable = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "Total à payer")).firstMatch
+        XCTAssertTrue(payable.waitForExistence(timeout: 12), "Le récapitulatif du demandeur est absent.")
+        note("payer \(payable.label)")
+        let view = app.buttons["Voir la proposition"].firstMatch
+        XCTAssertTrue(view.waitForExistence(timeout: 8), "Le demandeur ne voit pas la proposition.")
+        view.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+        var accept = app.buttons["Accepter la proposition"].firstMatch
+        if !accept.waitForExistence(timeout: 4) {
+            view.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+            accept = app.buttons["Accepter la proposition"].firstMatch
+        }
+        XCTAssertTrue(accept.waitForExistence(timeout: 6), "La proposition ne s’ouvre pas.")
+        let wrong = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "903")).firstMatch
+        let amount = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "90")).firstMatch
+        note(amount.exists && !wrong.exists ? "review-90" : "review-amount-wrong")
+        save(app, "qa-review")
+        XCTAssertTrue(amount.exists && !wrong.exists, "La proposition ouverte n’affiche pas 90 €.")
+        accept.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+        let recap = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "À payer")).firstMatch
+        XCTAssertTrue(recap.waitForExistence(timeout: 8), "Le récapitulatif avant acceptation est absent.")
+        note("accept-recap \(recap.label.replacingOccurrences(of: "\n", with: " | "))")
+        let badRecap = recap.label.contains("903")
+        save(app, "qa-accept-recap")
+        XCTAssertFalse(badRecap, "Le récapitulatif reprend 903 €.")
+        app.buttons["Confirmer"].firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+        let next = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Sécuriser")).firstMatch
+        let agreed = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "accord")).firstMatch
+        let accepted = waitUntil(app, seconds: 15) { next.exists || agreed.exists }
+        note(accepted ? "accepted" : "accept-unconfirmed")
+        save(app, "qa-accepted")
+        XCTAssertTrue(accepted, "La proposition n’a pas été acceptée.")
+    }
+
+    func testQaProviderOpensPayout() throws {
+        let app = XCUIApplication()
+        app.launch()
+        XCUIDevice.shared.orientation = .portrait
+        if app.buttons["Profil"].waitForExistence(timeout: 20) {
+            if app.buttons["Fermer"].firstMatch.exists { app.buttons["Fermer"].firstMatch.tap() }
+            _ = tapIfHittable(app.buttons["Menu Principal"].firstMatch, name: "Menu")
+            let logout = app.buttons.matching(NSPredicate(format: "label CONTAINS[c] %@", "déconnecter")).firstMatch
+            if !logout.waitForExistence(timeout: 3) { app.swipeUp() }
+            if logout.waitForExistence(timeout: 4) { forceTap(logout) }
+            _ = waitUntil(app, seconds: 12) { app.buttons["Se connecter"].firstMatch.exists || app.textFields["Adresse email de connexion"].exists }
+        }
+        signIn(app, emailKey: "LYANN_E2E_QA_B_EMAIL", passwordKey: "LYANN_E2E_QA_B_PASSWORD")
+        if app.buttons["Fermer"].firstMatch.exists { app.buttons["Fermer"].firstMatch.tap() }
+        _ = tapIfHittable(app.buttons["Menu Principal"].firstMatch, name: "Menu provider")
+        XCTAssertTrue(app.staticTexts["Beta L."].firstMatch.waitForExistence(timeout: 6))
+        let messages = app.links["Messages"].firstMatch
+        XCTAssertTrue(waitUntil(app, seconds: 6) { messages.exists && messages.isHittable })
+        messages.tap()
+        let thread = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", "Beta D")).firstMatch
+        XCTAssertTrue(thread.waitForExistence(timeout: 20), "La conversation est absente.")
+        thread.tap()
+        let setup = app.buttons["Configurer mes gains"].firstMatch
+        let context = app.staticTexts.matching(NSPredicate(format: "label CONTAINS[c] %@", "versement")).firstMatch
+        let ready = waitUntil(app, seconds: 12) { setup.exists || context.exists }
+        note(ready ? "payout-visible" : "payout-hidden")
+        if context.exists { note("payout-context \(context.label.replacingOccurrences(of: "\n", with: " ").prefix(180))") }
+        let retry = app.buttons["Réessayer"].firstMatch
+        if !setup.exists && retry.exists {
+            note("payout-retry")
+            retry.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+        }
+        save(app, "qa-payout-card")
+        XCTAssertTrue(setup.waitForExistence(timeout: 12), "Le Lyanneur ne peut pas configurer ses gains.")
+        setup.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+        let stripe = app.navigationBars["Configurer mes gains"]
+        let opened = stripe.waitForExistence(timeout: 40)
+        note(opened ? "stripe-open" : "stripe-not-open")
+        save(app, "qa-stripe-onboarding")
+        XCTAssertTrue(opened, "L’écran Stripe Test ne s’est pas ouvert.")
+        let addInfo = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Ajouter des informations")).firstMatch
+        let heading = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "accepter des paiements")).firstMatch
+        let loaded = waitUntil(app, seconds: 20) { addInfo.exists || heading.exists }
+        note(loaded ? "stripe-entry" : "stripe-entry-missing")
+        note(stripe.exists ? "stripe-still-open" : "stripe-closed")
+        save(app, "qa-stripe-later")
+        XCTAssertTrue(addInfo.waitForExistence(timeout: 4), "Le bouton Stripe pour ajouter les informations est absent.")
+        addInfo.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+        let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
+        let inApp = app.buttons["Continuer"].firstMatch
+        let system = springboard.buttons["Continuer"].firstMatch
+        let auth = waitUntil(app, seconds: 10) { inApp.exists || system.exists }
+        note(auth ? "stripe-auth-prompt" : "stripe-auth-absent")
+        save(app, "qa-stripe-auth")
+        if inApp.exists {
+            inApp.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+        } else if system.exists {
+            system.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+        }
+        _ = waitUntil(app, seconds: 15) { !inApp.exists && !system.exists && (app.textFields.firstMatch.exists || !heading.exists) }
+        note(stripe.exists ? "stripe-step-open" : "stripe-step-left")
+        let step = app.staticTexts.allElementsBoundByIndex.prefix(8).map(\.label).filter { !$0.isEmpty && $0 != "Configurer mes gains" }
+        if !step.isEmpty { note("stripe-step \(step.prefix(3).joined(separator: " | ").prefix(180))") }
+        save(app, "qa-stripe-step")
+        let testPhone = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", "téléphone de test")).firstMatch
+        let sendCode = app.buttons["Envoyer"].firstMatch
+        let phonePage = waitUntil(app, seconds: 8) { testPhone.exists || sendCode.exists }
+        note(phonePage ? "stripe-phone" : "stripe-phone-absent")
+        let share = app.buttons["Ajouter à une nouvelle note rapide"].firstMatch
+        if share.exists {
+            app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.22)).tap()
+        }
+        if testPhone.exists {
+            let frame = testPhone.frame
+            note("phone-frame \(Int(frame.minX)),\(Int(frame.minY)) \(Int(frame.width))x\(Int(frame.height))")
+        }
+        let hosts = ["com.apple.SafariViewService", "com.apple.AuthenticationServicesUI", "com.apple.AuthKitUI"]
+        var hosted = false
+        for identifier in hosts {
+            let other = XCUIApplication(bundleIdentifier: identifier)
+            let button = other.buttons.matching(NSPredicate(format: "label CONTAINS %@", "téléphone de test")).firstMatch
+            if button.exists {
+                note("phone-host \(identifier)")
+                button.tap()
+                hosted = true
+                break
+            }
+        }
+        note(hosted ? "phone-host-tapped" : "phone-host-none")
+        let safari = XCUIApplication(bundleIdentifier: "com.apple.SafariViewService")
+        let passer = safari.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", "Passer")).firstMatch
+        if passer.waitForExistence(timeout: 15) {
+            note("stripe-captcha \(Int(passer.frame.width))x\(Int(passer.frame.height))")
+            save(app, "qa-stripe-captcha")
+            let images = safari.images
+            note("captcha-images \(images.count)")
+            let challenge = safari.buttons.matching(NSPredicate(format: "label CONTAINS[c] %@", "bouton")).firstMatch
+            if challenge.exists {
+                challenge.tap()
+                note("captcha-button")
+            }
+        } else {
+            note("stripe-captcha-absent")
+        }
+        let sends = safari.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", "Envoyer"))
+        var sent = false
+        let sendDeadline = Date().addingTimeInterval(8)
+        while Date() < sendDeadline && !sent {
+            for index in 0..<sends.count {
+                let item = sends.element(boundBy: index)
+                let frame = item.frame
+                if frame.width > 140 {
+                    note("send-wide \(Int(frame.minX)),\(Int(frame.minY)) \(Int(frame.width))x\(Int(frame.height))")
+                    item.tap()
+                    sent = true
+                    break
+                }
+            }
+            if !sent { RunLoop.current.run(until: Date().addingTimeInterval(1)) }
+        }
+        note(sent ? "stripe-code-sent" : "stripe-send-skipped")
+        let code = app.staticTexts.matching(NSPredicate(format: "label CONTAINS[c] %@", "code")).firstMatch
+        _ = code.waitForExistence(timeout: 8)
+        note(code.exists ? "stripe-code \(code.label.prefix(120))" : "stripe-code-absent")
+        save(app, "qa-stripe-code")
+    }
+
+    func testQaRequesterOpensPayment() throws {
+        let app = XCUIApplication()
+        app.launch()
+        XCUIDevice.shared.orientation = .portrait
+        let payNow = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Payer")).firstMatch
+        if !payNow.waitForExistence(timeout: 8) {
+            if app.buttons["Profil"].waitForExistence(timeout: 8) {
+                if app.buttons["Fermer"].firstMatch.exists { app.buttons["Fermer"].firstMatch.tap() }
+                _ = tapIfHittable(app.buttons["Menu Principal"].firstMatch, name: "Menu demandeur")
+                if !app.staticTexts["Beta D."].firstMatch.waitForExistence(timeout: 6) {
+                    let logout = app.buttons.matching(NSPredicate(format: "label CONTAINS[c] %@", "déconnecter")).firstMatch
+                    if !logout.waitForExistence(timeout: 3) { app.swipeUp() }
+                    if logout.waitForExistence(timeout: 4) { forceTap(logout) }
+                    _ = waitUntil(app, seconds: 12) { app.buttons["Se connecter"].firstMatch.exists || app.textFields["Adresse email de connexion"].exists }
+                    signIn(app)
+                    _ = tapIfHittable(app.buttons["Menu Principal"].firstMatch, name: "Menu demandeur")
+                }
+            } else {
+                signIn(app)
+            }
+            let messages = app.links["Messages"].firstMatch
+            if messages.waitForExistence(timeout: 4), messages.isHittable {
+                messages.tap()
+            } else if app.buttons["Messages"].firstMatch.exists {
+                app.buttons["Messages"].firstMatch.tap()
+            }
+            let thread = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", "Beta L")).firstMatch
+            XCTAssertTrue(thread.waitForExistence(timeout: 20), "La conversation est absente.")
+            thread.tap()
+        }
+        let pay = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Payer")).firstMatch
+        XCTAssertTrue(pay.waitForExistence(timeout: 12), "Le paiement n’est pas proposé au demandeur.")
+        note("pay \(pay.label)")
+        pay.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+        let confirm = app.buttons["Payer & Bloquer"].firstMatch
+        let opened = confirm.waitForExistence(timeout: 20)
+        note(opened ? "checkout-open" : "checkout-closed")
+        let wrong = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "903")).firstMatch
+        note(wrong.exists ? "checkout-903" : "checkout-no-903")
+        save(app, "qa-checkout")
+        XCTAssertTrue(opened && !wrong.exists, "Le récapitulatif de paiement ne s’ouvre pas.")
+    }
+
+    func testGainsReturn() throws {
+        let app = XCUIApplication()
+        app.launchArguments = ["-LYANNOpenNativeConnect"]
+        app.launch()
+        XCTAssertTrue(app.buttons["Profil"].waitForExistence(timeout: 25), "La session du téléphone est absente.")
+        if !app.links["Ouvrir Finances"].waitForExistence(timeout: 2) {
+            _ = tapIfHittable(app.buttons["Menu Principal"].firstMatch, name: "Menu")
+        }
+        XCTAssertTrue(tapIfHittable(app.links["Ouvrir Finances"].firstMatch, name: "Finances"))
+        let stripe = app.navigationBars["Configurer mes gains"]
+        let opened = stripe.waitForExistence(timeout: 40)
+        note(opened ? "stripe-open" : "stripe-not-open")
+        save(app, "gains-open")
+        XCTAssertTrue(opened, "L’écran Stripe ne s’est pas ouvert.")
+        let entryDeadline = Date().addingTimeInterval(25)
+        var tapped = false
+        while Date() < entryDeadline && !tapped {
+            let match = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", "Ajouter des informations")).firstMatch
+            if match.exists {
+                note("stripe-entry \(match.label)")
+                match.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+                tapped = true
+                break
+            }
+            RunLoop.current.run(until: Date().addingTimeInterval(0.5))
+        }
+        if !tapped {
+            note("stripe-entry-coordinate")
+            app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.38)).tap()
+        }
+        save(app, "gains-tapped")
+        let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
+        let allow = springboard.buttons["Continuer"].firstMatch
+        if allow.waitForExistence(timeout: 12) {
+            note("system-continue")
+            allow.tap()
+            let gone = Date().addingTimeInterval(8)
+            while Date() < gone && allow.exists {
+                RunLoop.current.run(until: Date().addingTimeInterval(0.3))
+            }
+        } else {
+            note("system-continue-absent")
+        }
+        let cancelHosts = [
+            springboard,
+            XCUIApplication(bundleIdentifier: "com.apple.SafariViewService"),
+            XCUIApplication(bundleIdentifier: "com.apple.AuthenticationServicesUI")
+        ]
+        let cancelDeadline = Date().addingTimeInterval(18)
+        var acted = false
+        while Date() < cancelDeadline && !acted {
+            for host in cancelHosts {
+                let cancel = host.buttons["Annuler"].firstMatch
+                if cancel.exists {
+                    note("auth-cancel")
+                    cancel.tap()
+                    acted = true
+                    break
+                }
+            }
+            if !acted { RunLoop.current.run(until: Date().addingTimeInterval(0.5)) }
+        }
+        let returned = waitUntil(app, seconds: 12) { !stripe.exists }
+        let finances = app.staticTexts["Recevoir mes gains"].firstMatch.exists
+        note(returned ? "stripe-closed" : "stripe-still-up")
+        note(finances ? "finances-visible" : "finances-not-back")
+        note(acted ? "stripe-action-sent" : "stripe-no-action")
+        save(app, "gains-after")
+        XCTAssertTrue(returned, "L’écran Stripe est resté ouvert.")
+        XCTAssertTrue(finances, "Finances n’est pas revenu.")
     }
 
     func testAllowNotificationAlert() throws {
@@ -1126,9 +1705,19 @@ final class LyannSmokeUITests: XCTestCase {
     }
 
     private func dismissKeyboard(_ app: XCUIApplication) {
-        guard app.keyboards.count > 0 else { return }
-        let done = app.keyboards.buttons["retour"].firstMatch
-        if done.exists { done.tap() }
+        guard app.keyboards.firstMatch.exists else { return }
+        for label in ["retour", "Retour", "return", "Return"] {
+            let button = app.keyboards.buttons[label]
+            if button.exists {
+                button.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+                if !app.keyboards.firstMatch.waitForExistence(timeout: 1) { return }
+            }
+        }
+        let heading = app.staticTexts["1. Décrivez votre besoin naturellement"].firstMatch
+        if heading.exists { heading.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap() }
+        if app.keyboards.firstMatch.exists {
+            app.coordinate(withNormalizedOffset: CGVector(dx: 0.91, dy: 0.56)).tap()
+        }
     }
 
     private func openComposer(_ app: XCUIApplication) {
@@ -1786,12 +2375,30 @@ final class LyannSmokeUITests: XCTestCase {
         return json[key] ?? ""
     }
 
-    private func forceTap(_ element: XCUIElement) {
-        if element.isHittable { element.tap() }
-        else { element.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap() }
+    private func chooseSelect(_ app: XCUIApplication, opener: CGVector, value: String, option: CGVector) {
+        app.coordinate(withNormalizedOffset: opener).tap()
+        let item = app.staticTexts[value].firstMatch
+        if item.waitForExistence(timeout: 2) {
+            note("menu-item \(value)")
+            item.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+            return
+        }
+        let button = app.buttons[value].firstMatch
+        if button.exists {
+            note("menu-button \(value)")
+            button.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+            return
+        }
+        note("menu-coordinate \(value)")
+        app.coordinate(withNormalizedOffset: option).tap()
     }
 
-    private func signIn(_ app: XCUIApplication) {
+    private func forceTap(_ element: XCUIElement) {
+        let point = element.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+        if element.exists { point.tap() }
+    }
+
+    private func signIn(_ app: XCUIApplication, emailKey: String = "LYANN_E2E_QA_A_EMAIL", passwordKey: String = "LYANN_E2E_QA_A_PASSWORD") {
         let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
         for label in ["Refuser", "Don’t Allow", "Ne pas autoriser"] {
             let prompt = springboard.buttons[label]
@@ -1820,12 +2427,13 @@ final class LyannSmokeUITests: XCTestCase {
             XCTFail("Formulaire de connexion absent. \(visibleLabels(app))")
             return
         }
-        let mail = qaValue("LYANN_E2E_QA_A_EMAIL")
-        let secret = qaValue("LYANN_E2E_QA_A_PASSWORD")
+        let mail = qaValue(emailKey)
+        let secret = qaValue(passwordKey)
         XCTAssertFalse(mail.isEmpty || secret.isEmpty, "Identifiants QA absents")
-        email.tap()
-        email.typeText(mail)
-        password.tap()
+        email.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+        if app.keyboards.firstMatch.waitForExistence(timeout: 3) { email.typeText(mail) }
+        password.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 3), "Le clavier de connexion ne s’ouvre pas.")
         password.typeText(secret)
         // The submit button sits under the keyboard, so it has to go down first.
         if app.keyboards.buttons["retour"].exists { app.keyboards.buttons["retour"].tap() }
