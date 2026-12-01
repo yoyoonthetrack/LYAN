@@ -1517,7 +1517,7 @@ safeDomReady(() => {
         if (isSelf) {
             let missingPrompts = [];
             if (!pData.bio || pData.bio.trim().length === 0) missingPrompts.push('<button type="button" class="lyann-completion-chip" onclick="if(typeof window.openCompleteProfileModal===\'function\') window.openCompleteProfileModal();"><i class="ph ph-plus" aria-hidden="true"></i> Présentation</button>');
-            if (!userServices || userServices.length === 0) missingPrompts.push('<button type="button" class="lyann-completion-chip" onclick="if(typeof window.openCompleteProfileModal===\'function\') window.openCompleteProfileModal();"><i class="ph ph-plus" aria-hidden="true"></i> Compétences</button>');
+            if (!userServices || userServices.length === 0) missingPrompts.push('<button type="button" class="lyann-completion-chip" onclick="if(typeof window.openCompleteProfileModal===\'function\') window.openCompleteProfileModal(\'skills\');"><i class="ph ph-plus" aria-hidden="true"></i> Compétences</button>');
             if (!portfolioItems || portfolioItems.length === 0) missingPrompts.push('<button type="button" class="lyann-completion-chip" onclick="window.lyannOpenAddPortfolioModal()"><i class="ph ph-plus" aria-hidden="true"></i> Réalisation</button>');
 
             if (missingPrompts.length > 0) {
@@ -1557,7 +1557,7 @@ safeDomReady(() => {
                         <h4 class="lyann-section-title"><i class="ph ph-hand-waving" aria-hidden="true"></i> Je peux aider pour</h4>
                         <button type="button" class="lyann-profile-action" id="btnAddSkill">Ajouter une compétence</button>
                     </div>
-                    <div class="lyann-zero-data" onclick="if(typeof window.openCompleteProfileModal==='function') window.openCompleteProfileModal();" style="cursor:pointer; background: #FAF7F2; border: 1px dashed #E4DDD2; border-radius: 14px; padding: 16px; text-align: center;">
+                    <div class="lyann-zero-data" onclick="if(typeof window.openCompleteProfileModal==='function') window.openCompleteProfileModal('skills');" style="cursor:pointer; background: #FAF7F2; border: 1px dashed #E4DDD2; border-radius: 14px; padding: 16px; text-align: center;">
                         <span class="lyann-zero-data-title" style="font-size: 0.88rem; color: #475569; font-weight: 600;"><i class="ph ph-plus-circle"></i> Ajoute les compétences pour lesquelles tu peux aider</span>
                     </div>
                 </div>
@@ -8608,7 +8608,7 @@ safeDomReady(() => {
         const skillAdd = e.target.closest && e.target.closest('#btnAddSkill');
         if (skillAdd) {
             e.preventDefault();
-            if (typeof window.openCompleteProfileModal === 'function') window.openCompleteProfileModal(2);
+            if (typeof window.openCompleteProfileModal === 'function') window.openCompleteProfileModal('skills');
             return;
         }
         const zone = e.target.closest && e.target.closest('[data-edit-zone]');

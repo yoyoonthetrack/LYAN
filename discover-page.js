@@ -160,7 +160,7 @@
                 && !profileHasOfferSkills(profile);
             if (needsSkills) {
                 if (typeof window.openCompleteProfileModal === 'function') {
-                    window.openCompleteProfileModal();
+                    window.openCompleteProfileModal('skills');
                     return;
                 }
                 if (window.LYANN_PRO_SPACE_AVAILABLE === true) {
@@ -267,7 +267,7 @@
                 const snapshot = authState.getSnapshot?.();
                 const profile = snapshot?.profile || snapshot?.user || null;
                 if (profile && !profileHasOfferSkills(profile) && typeof window.openCompleteProfileModal === 'function') {
-                    window.openCompleteProfileModal();
+                    window.openCompleteProfileModal('skills');
                     return;
                 }
                 window.location.href = next;

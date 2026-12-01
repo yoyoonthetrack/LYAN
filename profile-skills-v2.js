@@ -247,11 +247,14 @@
         if (typeof root.document.addEventListener === 'function') {
             root.document.addEventListener('lyann-skills-changed', () => { if (host.isConnected) reload(); });
         }
-        say('Chargement des compétences…');
+        const loading = 'Chargement des compétences…';
+        say(loading);
         root.LYANN_MARKETPLACE_TAXONOMY.load(client.supabase).then((loaded) => {
             index = loaded;
             if (!loaded) say('Le référentiel des métiers est indisponible.');
             return reload();
+        }).then(() => {
+            if (status.textContent === loading) say('');
         }).catch(() => say('Les compétences n’ont pas pu être chargées.'));
         return { mounted: true, controlsSave: true };
     }
