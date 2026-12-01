@@ -11328,6 +11328,8 @@ safeDomReady(() => {
     let titlePicked = false;
     let titleSuggestedFor = '';
     let titleRequestSeq = 0;
+    let titlesFromOwnWords = false;
+    let titleChosenByUser = false;
 
     function placeWizardTitleOnNextStep() {
         const step2 = document.querySelector('#modal-request-help .wizard-step[data-step="2"]');
@@ -11337,8 +11339,25 @@ safeDomReady(() => {
             if (heading) step2.insertBefore(titleBlock, heading);
             else step2.prepend(titleBlock);
         }
-        const helper = titleBlock.querySelector('p:not(#wizardTitleHeading)');
-        if (helper) helper.textContent = 'Trois titres proposés d’après votre besoin. Vous pouvez en corriger un. 60 caractères maximum.';
+        const helper = titleBlock.querySelector('p:not(#wizardTitleHeading):not(#wizardTitleStatus)');
+        if (helper) helper.hidden = true;
+        const heading2 = document.getElementById('wizardTitleHeading');
+        if (heading2) heading2.textContent = 'Titre de l’annonce';
+        const editLabel = titleEdit && titleEdit.querySelector('label');
+        if (editLabel) editLabel.textContent = 'Modifier le titre';
+        if (titleSuggestBtn) titleSuggestBtn.textContent = 'Autres titres';
+        if (heading) heading.textContent = 'Domaine et catégorie';
+        const intro = heading && heading.nextElementSibling;
+        if (intro && intro.tagName === 'P') intro.hidden = true;
+        const labels = { wizardDomain: 'Domaine', wizardCategory: 'Catégorie', wizardSubCat: 'Précision' };
+        Object.keys(labels).forEach((id) => {
+            const select = document.getElementById(id);
+            const label = select && select.previousElementSibling;
+            if (!label || label.tagName !== 'LABEL') return;
+            label.textContent = labels[id];
+            label.htmlFor = id;
+        });
+        step2.classList.add('wizard-step-compact');
     }
     placeWizardTitleOnNextStep();
 
@@ -11363,6 +11382,7 @@ safeDomReady(() => {
         let raw = String(text || '').replace(/\s+/g, ' ').trim();
         raw = raw.replace(/^(bonjour|salut|hello|coucou)[,!.\s]+/i, '');
         raw = raw.replace(/^(?:j['’]ai besoin d['’]|il me faudrait|je cherche|je voudrais|je souhaite|je veux)\s+/i, '');
+        raw = raw.replace(/^j['’]ai\s+(?:(?:un|une|des)\s+)?(?:(?:problème|probleme|souci)\s+(?:de|d['’]|avec)\s*)?/i, '');
         raw = raw.replace(/^(?:besoin de)\s+/i, '');
         raw = raw.replace(/^(?:quelqu['’]un|une personne|un artisan|un professionnel)\s+pour\s+/i, '');
         return raw.trim();
@@ -11451,6 +11471,7 @@ safeDomReady(() => {
                 if (!radio.checked || !titleInput) return;
                 titleInput.value = text;
                 titlePicked = true;
+                titleChosenByUser = true;
                 titleTouched = false;
                 if (titleEdit) titleEdit.hidden = false;
                 syncWizardTitleCounter();
@@ -11469,6 +11490,7 @@ safeDomReady(() => {
             return;
         }
         titleSuggestedFor = description;
+        titleChosenByUser = false;
         if (titleBlock) titleBlock.hidden = false;
         const seq = ++titleRequestSeq;
         renderWizardTitleChoices([]);
@@ -11476,13 +11498,14 @@ safeDomReady(() => {
             titleSuggestBtn.hidden = true;
             titleSuggestBtn.disabled = true;
         }
-        setWizardTitleStatus('Recherche de 3 titres…');
+        setWizardTitleStatus('Recherche de titres…');
         const result = await window.LYANN_API_CLIENT?.suggestRequestTitles?.(description);
         if (seq !== titleRequestSeq) return;
         if (titleSuggestBtn) titleSuggestBtn.disabled = false;
         if (!force && (titlePicked || titleTouched)) return;
 
         const proposed = distinctWizardTitles([].concat(result?.titles || [], threeTitlesFromNeed(description)), description);
+        if (!proposed.length && description.length <= TITLE_MAX / 2) proposed.push(titleFromNeed(description));
         if (proposed.length) {
             const choices = proposed.slice(0, 3);
             renderWizardTitleChoices(choices);
@@ -11492,20 +11515,43 @@ safeDomReady(() => {
                 applyWizardTitle(choices[0], { picked: true });
             }
             // Sans service de propositions, le titre ne vient que des mots de l'auteur : on le dit au lieu de le faire passer pour une suggestion.
+            titlesFromOwnWords = Boolean(result?.error);
             setWizardTitleStatus(result?.error === 'RATE'
-                ? 'Trop de propositions demandées. Le premier titre est retenu : vous pouvez le modifier.'
-                : (result?.error
-                    ? 'Ce titre reprend vos mots. Vous pouvez le modifier.'
-                    : 'Ce titre est proposé. Vous pouvez le modifier.'));
+                ? 'Trop de demandes : le premier titre est retenu.'
+                : (result?.error ? 'Repris de vos mots, modifiable.' : 'Titres proposés, modifiables.'));
             if (titleSuggestBtn) titleSuggestBtn.hidden = false;
             return;
         }
         renderWizardTitleChoices([]);
+        titlesFromOwnWords = true;
         if (titleEdit) titleEdit.hidden = false;
         if (titleSuggestBtn) titleSuggestBtn.hidden = false;
-        setWizardTitleStatus('Écrivez un titre, ou reformulez le besoin pour obtenir des propositions.');
+        setWizardTitleStatus('Écrivez un titre ou précisez votre besoin.');
     }
     window.suggestWizardTitle = suggestWizardTitle;
+
+    // Besoin très court (« J'ai une fuite ») : la catégorie reconnue complète les titres tirés des mots de l'auteur.
+    function addWizardCategoryTitle(result) {
+        if (!titleInput || !titleChoices || titleTouched || !result || result.classification_status !== 'CLASSIFIED') return;
+        const description = descriptionInput ? descriptionInput.value.trim() : '';
+        const core = titleFromNeed(stripNeedLead(description));
+        const category = String(result.category || '').trim();
+        if (!core || !category || core.length > 20) return;
+        const words = (s) => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().split(/[^a-z0-9]+/).filter((w) => w.length >= 4);
+        const coreWords = words(core);
+        if (words(category).some((w) => coreWords.some((c) => c.startsWith(w.slice(0, 5))))) return;
+        const candidate = titleFromNeed(`${category} : ${core.charAt(0).toLowerCase()}${core.slice(1)}`);
+        const current = Array.from(titleChoices.querySelectorAll('.wizard-title-choice span')).map((span) => span.textContent);
+        if (!candidate || current.some((title) => title.toLowerCase() === candidate.toLowerCase())) return;
+        const list = [candidate].concat(current).slice(0, 3);
+        const selected = titleChosenByUser ? list.indexOf(titleInput.value.trim()) : 0;
+        renderWizardTitleChoices(list);
+        const radio = titleChoices.querySelectorAll('input[name="wizardTitleChoice"]')[Math.max(selected, 0)];
+        if (radio) radio.checked = true;
+        if (selected <= 0) applyWizardTitle(list[0], { picked: true });
+        if (titlesFromOwnWords) setWizardTitleStatus('Repris de vos mots, modifiable.');
+    }
+    window.addWizardCategoryTitle = addWizardCategoryTitle;
 
     if (descriptionInput) {
         descriptionInput.addEventListener('input', () => {
@@ -11652,6 +11698,45 @@ safeDomReady(() => {
     });
     setTimeout(fillWizardCommunes, 0);
 
+    // Une ligne au-dessus des listes : la catégorie proposée, ou les métiers plausibles à confirmer d'un geste.
+    function renderWizardClassificationBanner(result) {
+        const step2 = document.querySelector('#modal-request-help .wizard-step[data-step="2"]');
+        const domainSelect = document.getElementById('wizardDomain');
+        if (!step2) return;
+        let banner = document.getElementById('ai-classification-banner');
+        if (!banner) {
+            banner = document.createElement('div');
+            banner.id = 'ai-classification-banner';
+            banner.setAttribute('role', 'status');
+        }
+        const anchor = domainSelect && domainSelect.previousElementSibling && domainSelect.previousElementSibling.tagName === 'LABEL'
+            ? domainSelect.previousElementSibling : step2.firstChild;
+        if (banner.nextSibling !== anchor) step2.insertBefore(banner, anchor);
+        const esc = window.escapeSearchHtml;
+        const classified = Boolean(result && result.classification_status === 'CLASSIFIED');
+        const candidates = !classified && result && Array.isArray(result.candidates) ? result.candidates.slice(0, 3) : [];
+        banner.className = `wizard-class-banner ${classified ? 'is-classified' : 'is-pending'}`;
+        if (classified) {
+            const understood = [result.category, result.subcategory].filter((v) => v && v !== 'Demande libre').join(' · ');
+            banner.title = understood;
+            banner.innerHTML = `<i class="ph-fill ph-check-circle" aria-hidden="true"></i><span class="wizard-class-banner-text"><b>Proposée :</b> ${esc(understood || result.category)}</span>`;
+            return;
+        }
+        banner.removeAttribute('title');
+        banner.innerHTML = candidates.length > 1
+            ? `<i class="ph-fill ph-info" aria-hidden="true"></i><span class="wizard-class-banner-text"><b>À confirmer :</b></span><span class="wizard-class-banner-picks">${candidates.map((c, i) => `<button type="button" class="wizard-class-pick" data-pick="${i}">${esc(c.category)}</button>`).join('')}</span>`
+            : `<i class="ph-fill ph-info" aria-hidden="true"></i><span class="wizard-class-banner-text"><b>Catégorie à préciser</b> ci-dessous</span>`;
+        banner.querySelectorAll('.wizard-class-pick').forEach((button) => {
+            button.addEventListener('click', async () => {
+                const pick = candidates[Number(button.dataset.pick)];
+                if (!pick) return;
+                const confirmed = { classification_status: 'CLASSIFIED', universe: pick.universe, category: pick.category, subcategory: 'Demande libre' };
+                await window.syncWizardTaxonomyDropdowns(confirmed);
+                renderWizardClassificationBanner(confirmed);
+            });
+        });
+    }
+
     if(btnNext) {
         btnNext.addEventListener('click', async () => {
             if (currentStep === 1) {
@@ -11733,31 +11818,8 @@ safeDomReady(() => {
                         subcategory: subCatSelect ? subCatSelect.value : null
                     });
 
-                    // Show Step 10 classification banner (WITHOUT PUBLIC CONFIDENCE PERCENTAGE)
-                    const step2 = document.querySelector('#modal-request-help .wizard-step[data-step="2"]');
-                    if (step2) {
-                        const bannerId = 'ai-classification-banner';
-                        let banner = document.getElementById(bannerId);
-                        if (!banner) {
-                            banner = document.createElement('div');
-                            banner.id = bannerId;
-                            banner.style.cssText = "background: rgba(74, 124, 89, 0.08); border: 1px solid rgba(74, 124, 89, 0.3); padding: 14px 16px; border-radius: 12px; margin-bottom: 20px; font-size: 0.92rem; color: #1F3827; display: flex; align-items: flex-start; gap: 10px; width: 100%; box-sizing: border-box;";
-                            step2.insertBefore(banner, step2.firstChild);
-                        }
-
-                        if (result && result.classification_status === 'CLASSIFIED') {
-                            banner.style.background = "rgba(74, 124, 89, 0.08)";
-                            banner.style.borderColor = "rgba(74, 124, 89, 0.3)";
-                            banner.style.color = "#1F3827";
-                            const understood = [result.category, result.subcategory].filter(Boolean).join(' · ');
-                            banner.innerHTML = `<i class="ph-fill ph-check-circle" style="color: #4A7C59; font-size: 1.25rem; flex-shrink: 0; margin-top: 2px;"></i> <div style="flex: 1; min-width: 0; white-space: normal; word-break: break-word; overflow-wrap: anywhere;"><b>Nous avons compris :</b> ${window.escapeSearchHtml(understood || result.title)}</div>`;
-                        } else {
-                            banner.style.background = "#FFF9EC";
-                            banner.style.borderColor = "rgba(229, 179, 69, 0.4)";
-                            banner.style.color = "#8A6405";
-                            banner.innerHTML = `<i class="ph-fill ph-info" style="color: #E5B345; font-size: 1.25rem; flex-shrink: 0; margin-top: 2px;"></i> <div style="flex: 1; min-width: 0; white-space: normal; word-break: break-word; overflow-wrap: anywhere;"><b>Catégorie à préciser :</b> ${window.escapeSearchHtml(result ? result.title : desc)} <span style="font-size:0.85rem; color: var(--text-muted); font-weight:400; display: block; margin-top:2px;">Nous n'avons pas pu classer cette demande automatiquement. Choisissez le domaine qui convient ci-dessous ; sinon elle sera publiée comme « Autre besoin · Demande à classer ».</span></div>`;
-                        }
-                    }
+                    renderWizardClassificationBanner(result);
+                    if (typeof window.addWizardCategoryTitle === 'function') window.addWizardCategoryTitle(result);
 
                     window._lyannWizardClassification = result || null;
                     restoreNext();

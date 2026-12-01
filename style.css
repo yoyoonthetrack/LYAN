@@ -12635,6 +12635,150 @@ body.is-native-app .navbar.scrolled,
 #modal-request-help .wizard-step[data-step="2"] > h4 {
     margin-top: 12px;
 }
+
+/* Titre, domaine et catégorie : l'étape tient sur un écran d'iPhone clavier fermé, et défile naturellement en dessous. */
+#modal-request-help .wizard-step-compact {
+    padding: 14px 20px 16px !important;
+}
+#modal-request-help .wizard-step-compact #wizardTitleBlock {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    column-gap: 12px;
+    row-gap: 8px;
+    margin: 0 0 14px !important;
+}
+#modal-request-help .wizard-step-compact #wizardTitleBlock > * {
+    grid-column: 1 / -1;
+}
+#modal-request-help .wizard-step-compact #wizardTitleHeading {
+    grid-column: 1;
+    grid-row: 1;
+    font-size: 1rem;
+    margin: 0 !important;
+}
+#modal-request-help .wizard-step-compact #wizardTitleSuggest {
+    grid-column: 2;
+    grid-row: 1;
+    align-self: center;
+    min-height: 40px;
+    padding: 6px 14px !important;
+    font-size: 0.82rem !important;
+}
+#modal-request-help .wizard-step-compact #wizardTitleSuggest[hidden],
+#modal-request-help .wizard-step-compact #wizardTitleBlock > p[hidden] {
+    display: none !important;
+}
+#modal-request-help .wizard-step-compact .wizard-title-status {
+    margin: -4px 0 0;
+    font-size: 0.8rem;
+    line-height: 1.3;
+}
+#modal-request-help .wizard-step-compact .wizard-title-choices {
+    gap: 6px;
+}
+#modal-request-help .wizard-step-compact .wizard-title-choice {
+    padding: 8px 12px;
+    align-items: center;
+}
+#modal-request-help .wizard-step-compact .wizard-title-choice input {
+    margin-top: 0;
+}
+#modal-request-help .wizard-step-compact #wizardTitleEdit:not([hidden]) {
+    position: relative;
+    margin-top: 2px !important;
+}
+#modal-request-help .wizard-step-compact #wizardTitleEdit label {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    white-space: nowrap;
+}
+#modal-request-help .wizard-step-compact #wizardTitleCounter {
+    position: absolute;
+    right: 14px;
+    top: 50%;
+    transform: translateY(-50%);
+    margin: 0 !important;
+    font-size: 0.76rem !important;
+    font-variant-numeric: tabular-nums;
+    pointer-events: none;
+}
+#modal-request-help .wizard-step-compact #wizardTitleInput {
+    padding-right: 64px !important;
+}
+#modal-request-help .wizard-step-compact > h4 {
+    font-size: 1rem !important;
+    margin: 0 0 8px !important;
+}
+#modal-request-help .wizard-step-compact > p[hidden] {
+    display: none !important;
+}
+#modal-request-help .wizard-step-compact > label {
+    font-size: 0.85rem;
+    margin-bottom: 3px !important;
+}
+#modal-request-help .wizard-step-compact > select {
+    min-height: 44px !important;
+    padding: 9px 14px !important;
+    margin-bottom: 10px !important;
+    font-size: 16px !important;
+}
+.wizard-class-banner {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 6px 8px;
+    width: 100%;
+    box-sizing: border-box;
+    margin: 0 0 10px;
+    padding: 7px 12px;
+    border: 1px solid rgba(74, 124, 89, 0.25);
+    border-radius: 10px;
+    background: rgba(74, 124, 89, 0.08);
+    color: #1F3827;
+    font-size: 0.86rem;
+    line-height: 1.3;
+}
+.wizard-class-banner > i {
+    flex-shrink: 0;
+    font-size: 1.05rem;
+    color: #4A7C59;
+}
+.wizard-class-banner.is-pending {
+    border-color: rgba(229, 179, 69, 0.45);
+    background: #FFF9EC;
+    color: #7A5804;
+}
+.wizard-class-banner.is-pending > i {
+    color: #C99520;
+}
+.wizard-class-banner-text {
+    flex: 1 1 0;
+    min-width: 0;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+.wizard-class-banner-picks {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    flex: 1 1 100%;
+}
+.wizard-class-pick {
+    min-height: 40px;
+    padding: 6px 14px;
+    border: 1px solid rgba(229, 179, 69, 0.6);
+    border-radius: 999px;
+    background: #fff;
+    color: #5C4303;
+    font: inherit;
+    font-weight: 600;
+    cursor: pointer;
+}
 #modal-request-help .modal-footer {
     gap: 16px;
 }
@@ -23209,7 +23353,8 @@ html body.is-native-app #userAccountModal.modal-overlay.active .modal-close-btn 
     right: 16px !important;
 }
 html body.is-native-app #modal-request-help .modal-footer {
-    padding-bottom: calc(16px + env(safe-area-inset-bottom, 0px)) !important;
+    padding-top: 12px !important;
+    padding-bottom: calc(10px + env(safe-area-inset-bottom, 0px)) !important;
     position: relative !important;
     z-index: 2 !important;
 }
