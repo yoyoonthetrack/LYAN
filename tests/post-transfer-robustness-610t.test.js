@@ -389,6 +389,13 @@ test('6.10T webhooks never create money or overwrite terminals', () => {
     assert.equal(lateFailed.apply, false);
     const incomplete = routePostTransferWebhook({ type: 'transfer.reversed', data: {} }, payment());
     assert.equal(incomplete.createReversal, false);
+    const unmatched = routePostTransferWebhook({
+        type: 'transfer.reversed',
+        data: { object: { id: 'tr_unmatched', object: 'transfer', reversals: { data: [{ id: 'trr_unmatched' }] }, amount_reversed: 50 } }
+    }, null);
+    assert.equal(unmatched.action, 'ignore');
+    assert.equal(unmatched.apply, false);
+    assert.equal(unmatched.createReversal, false);
     const testOnProd = admitStripeWebhookEvent({ livemode: false }, { SUPABASE_URL: `https://${PRODUCTION_REF}.supabase.co` });
     assert.equal(testOnProd.ok, false);
     assert.equal(testOnProd.code, 'TEST_EVENT_ON_PRODUCTION');

@@ -1724,6 +1724,7 @@ function reversalIdFromStripeObject(object) {
 }
 
 function applyTransferReversed(payment, reversal) {
+    if (!payment) return { apply: false, action: 'ignore', createReversal: false, createRefund: false };
     const incomingId = reversalIdFromStripeObject(reversal) || (reversal && reversal.id);
     if (isConfirmedReversalId(payment.stripe_reversal_id) && payment.stripe_reversal_id === incomingId) {
         return { apply: false, action: 'already_synced', createReversal: false, createRefund: false };
@@ -2570,11 +2571,11 @@ function applyChargeRefunded(payment, charge, env = process.env) {
     return { apply: false, action: 'observe', createRefund: false };
 }
 
-function webhookSigningSecrets(env = process.env) {
-    const liveProcess = keyKind(env && env.STRIPE_SECRET_KEY, 'sk_test_', 'sk_live_') === 'live'
-        && env.STRIPE_LIVE_ENABLED === 'true';
-    const names = liveProcess
-        ? ['STRIPE_WEBHOOK_SECRET', 'STRIPE_EVENT_DESTINATION_SECRET']
+function webhookSigningSecrets(env = process.env, livemode = false) {
+    // Un événement Live n'est jamais vérifié avec un secret Test, et l'inverse non plus.
+    // Les deux secrets Live restent distincts : argent d'un côté, Connect de l'autre.
+    const names = livemode === true
+        ? ['STRIPE_LIVE_WEBHOOK_SECRET', 'STRIPE_LIVE_CONNECT_WEBHOOK_SECRET']
         : ['STRIPE_TEST_WEBHOOK_SECRET', 'STRIPE_WEBHOOK_SECRET', 'STRIPE_EVENT_DESTINATION_SECRET', 'STRIPE_CLI_WEBHOOK_SECRET'];
     const secrets = [];
     for (const name of names) {
@@ -2582,6 +2583,13 @@ function webhookSigningSecrets(env = process.env) {
         if (value && !secrets.includes(value)) secrets.push(value);
     }
     return secrets;
+}
+
+function payloadLivemode(payload) {
+    let json = null;
+    try { json = JSON.parse(payload); } catch (_) { json = null; }
+    if (!json || typeof json.livemode !== 'boolean') return false;
+    return json.livemode;
 }
 
 async function enrichVerifiedThinEvent(notification, event) {
@@ -2700,12 +2708,19 @@ function releaseUsesOriginAccount({ secretKind, intentRetrieved, intentLivemode,
     return { ok: true, createTransfer: true, code: 'SAME_TEST_ACCOUNT' };
 }
 
+function acceptVerifiedWebhook(result, livemode) {
+    const eventLivemode = Boolean(result && result.event && result.event.livemode);
+    if (eventLivemode !== livemode) return { ok: false, code: 'STRIPE_MODE_MISMATCH' };
+    return result;
+}
+
 function constructStripeWebhookEvent(stripe, rawBody, signature, env = process.env) {
-    const secrets = webhookSigningSecrets(env);
+    const payload = Buffer.isBuffer(rawBody) ? rawBody.toString('utf8') : String(rawBody || '');
+    const livemode = payloadLivemode(payload);
+    const secrets = webhookSigningSecrets(env, livemode);
     if (!stripe || !secrets.length) {
         return { ok: false, code: 'STRIPE_WEBHOOK_CONFIG_MISSING' };
     }
-    const payload = Buffer.isBuffer(rawBody) ? rawBody.toString('utf8') : String(rawBody || '');
     const classified = classifyWebhookPayload(payload);
     let lastError = null;
     for (const secret of secrets) {
@@ -2717,7 +2732,7 @@ function constructStripeWebhookEvent(stripe, rawBody, signature, env = process.e
                 const notification = stripe.parseEventNotification(payload, signature, secret);
                 const related = notification && notification.related_object;
                 const context = notification && notification.context ? String(notification.context) : null;
-                return {
+                return acceptVerifiedWebhook({
                     ok: true,
                     thin: true,
                     notification,
@@ -2732,9 +2747,13 @@ function constructStripeWebhookEvent(stripe, rawBody, signature, env = process.e
                         thin: true,
                         data: { object: { id: related && related.id ? related.id : null } }
                     }
-                };
+                }, livemode);
             }
-            return { ok: true, thin: false, event: stripe.webhooks.constructEvent(rawBody, signature, secret) };
+            return acceptVerifiedWebhook({
+                ok: true,
+                thin: false,
+                event: stripe.webhooks.constructEvent(rawBody, signature, secret)
+            }, livemode);
         } catch (error) {
             lastError = error;
         }

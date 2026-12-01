@@ -203,14 +203,18 @@ test('a live process ignores the CLI webhook secret and a thin payout can be com
         STRIPE_LIVE_ENABLED: 'true',
         STRIPE_WEBHOOK_SECRET: 'whsec_snapshot',
         STRIPE_EVENT_DESTINATION_SECRET: 'whsec_thin',
-        STRIPE_CLI_WEBHOOK_SECRET: 'whsec_cli'
-    });
-    assert.deepEqual(secrets, ['whsec_snapshot', 'whsec_thin']);
+        STRIPE_CLI_WEBHOOK_SECRET: 'whsec_cli',
+        STRIPE_LIVE_WEBHOOK_SECRET: 'whsec_live_money',
+        STRIPE_LIVE_CONNECT_WEBHOOK_SECRET: 'whsec_live_connect'
+    }, true);
+    assert.deepEqual(secrets, ['whsec_live_money', 'whsec_live_connect']);
     const testSecrets = webhookSigningSecrets({
         STRIPE_SECRET_KEY: 'sk_test_unit',
         STRIPE_WEBHOOK_SECRET: 'whsec_snapshot',
-        STRIPE_CLI_WEBHOOK_SECRET: 'whsec_cli'
-    });
+        STRIPE_CLI_WEBHOOK_SECRET: 'whsec_cli',
+        STRIPE_LIVE_WEBHOOK_SECRET: 'whsec_live_money',
+        STRIPE_LIVE_CONNECT_WEBHOOK_SECRET: 'whsec_live_connect'
+    }, false);
     assert.deepEqual(testSecrets, ['whsec_snapshot', 'whsec_cli']);
     const enriched = await enrichVerifiedThinEvent({
         fetchRelatedObject: async () => ({ id: 'po_live', object: 'payout', amount: 970, currency: 'eur', failure_code: 'account_closed', status: 'failed' })
@@ -377,6 +381,28 @@ test('snapshot and thin events verify with separate secrets and Stripe event nam
     const wrong = constructStripeWebhookEvent(stripe, thinPayload, snapshotHeader, env);
     assert.equal(wrong.ok, false);
     assert.equal(wrong.code, 'STRIPE_SIGNATURE_INVALID');
+    const liveSecret = `whsec_${Buffer.from('live-money-secret').toString('base64')}`;
+    const connectSecret = `whsec_${Buffer.from('live-connect-secret').toString('base64')}`;
+    const separated = {
+        ...env,
+        STRIPE_LIVE_WEBHOOK_SECRET: liveSecret,
+        STRIPE_LIVE_CONNECT_WEBHOOK_SECRET: connectSecret
+    };
+    const livePayload = JSON.stringify({
+        id: 'evt_live',
+        object: 'event',
+        type: 'charge.refunded',
+        livemode: true,
+        data: { object: { id: 'ch_live', object: 'charge' } }
+    });
+    const liveHeader = stripe.webhooks.generateTestHeaderString({ payload: livePayload, secret: liveSecret });
+    const liveConnectHeader = stripe.webhooks.generateTestHeaderString({ payload: livePayload, secret: connectSecret });
+    const testHeaderOnLive = stripe.webhooks.generateTestHeaderString({ payload: livePayload, secret: snapshotSecret });
+    assert.equal(constructStripeWebhookEvent(stripe, livePayload, liveHeader, separated).ok, true);
+    assert.equal(constructStripeWebhookEvent(stripe, livePayload, liveConnectHeader, separated).ok, true);
+    assert.equal(constructStripeWebhookEvent(stripe, livePayload, testHeaderOnLive, separated).code, 'STRIPE_SIGNATURE_INVALID');
+    const liveHeaderOnTest = stripe.webhooks.generateTestHeaderString({ payload: snapshotPayload, secret: liveSecret });
+    assert.equal(constructStripeWebhookEvent(stripe, snapshotPayload, liveHeaderOnTest, separated).code, 'STRIPE_SIGNATURE_INVALID');
     const classic = fs.readFileSync('node_modules/stripe/esm/resources/WebhookEndpoints.d.ts', 'utf8');
     const known = fs.readFileSync('node_modules/stripe/esm/StripeEventNotificationHandler.js', 'utf8');
     for (const name of LIVE_WEBHOOK_PLAN.platformEvents) {
