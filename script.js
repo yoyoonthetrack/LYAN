@@ -4,31 +4,6 @@ function isLegacyHomePath(path) {
     const value = String(path || '');
     return value === '/' || value === '' || /(?:^|\/)index(?:\.html)?$/.test(value);
 }
-// Accueil après une connexion réussie : reste affiché pendant la préparation réelle (profil, page d'arrivée), sans délai ajouté.
-// La page suivante le prolonge (mobile-auth-gate.js) grâce à lyann_welcome_pending.
-let lyannWelcomeSafety = null;
-function showLyannWelcome() {
-    try { sessionStorage.setItem('lyann_welcome_pending', String(Date.now())); } catch (_) {}
-    if (document.getElementById('lyannWelcome') || !document.body) return;
-    const still = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    const el = document.createElement('div');
-    el.id = 'lyannWelcome';
-    el.className = 'lyann-welcome';
-    el.setAttribute('role', 'status');
-    el.innerHTML = `<img src="${still ? 'logo-app-256.png' : 'lyann-boot-logo.webp'}" alt="" width="112" height="112"><p>Bienvenue sur LYANN</p>`;
-    document.body.appendChild(el);
-    requestAnimationFrame(() => el.classList.add('is-visible'));
-    clearTimeout(lyannWelcomeSafety);
-    lyannWelcomeSafety = setTimeout(hideLyannWelcome, 8000);
-}
-function hideLyannWelcome() {
-    clearTimeout(lyannWelcomeSafety);
-    try { sessionStorage.removeItem('lyann_welcome_pending'); } catch (_) {}
-    const el = document.getElementById('lyannWelcome');
-    if (!el) return;
-    el.classList.remove('is-visible');
-    setTimeout(() => el.remove(), 240);
-}
 (function installLyannPageTransitions() {
     if (window.__lyannPageTransitions) return;
     window.__lyannPageTransitions = true;
@@ -6466,6 +6441,8 @@ safeDomReady(() => {
     });
 
     if (loginForm) {
+        // Le champ garde le clavier jusqu'à ce que l'écran de transition couvre la page (mobile-auth-gate.js).
+        loginForm.querySelector('button[type="submit"]')?.addEventListener('mousedown', (e) => e.preventDefault());
         loginForm.addEventListener('submit', async (e) => {
             e.preventDefault();
             const submitBtn = loginForm.querySelector('button[type="submit"]');
@@ -6484,6 +6461,8 @@ safeDomReady(() => {
                 submitBtn.disabled = true;
                 submitBtn.innerHTML = '<i class="ph ph-spinner spin"></i> Connexion...';
             }
+            const transition = window.LYANN_LOGIN_TRANSITION;
+            transition?.begin();
 
             try {
                 if (!window.LYANN_API_CLIENT || !window.LYANN_API_CLIENT.supabase) {
@@ -6497,7 +6476,6 @@ safeDomReady(() => {
                 if (!data || !data.session) {
                     throw new Error('Session invalide. Identifiants incorrects.');
                 }
-                showLyannWelcome();
 
                 // Explicit Session Verification Test (Required Contract)
                 const { data: sessionCheckData } = await window.LYANN_API_CLIENT.supabase.auth.getSession();
@@ -6529,11 +6507,7 @@ safeDomReady(() => {
                 loginForm.reset();
 
                 await updateHeaderAuthState();
-
-                const stillSignedIn = document.body.classList.contains('user-is-logged-in');
-                const leaving = stillSignedIn && !window.LYANN_ROUTER?.hasAuthIntent?.()
-                    && (isLegacyHomePath(window.location.pathname) || (window.LYANN_MOBILE_AUTH?.gated && window.LYANN_MOBILE_AUTH.kind === 'guest-entry'));
-                if (!leaving) hideLyannWelcome();
+                transition?.succeed();
 
                 if (await window.LYANN_ROUTER?.resumeAuthIntent?.()) return;
 
@@ -6541,7 +6515,7 @@ safeDomReady(() => {
                     window.location.replace('discover.html' + (window.location.search || '') + (window.location.hash || ''));
                 }
             } catch (err) {
-                hideLyannWelcome();
+                await transition?.fail();
                 console.error('[AUTH_TRACE] Login error:', err.message || err);
                 const normErr = (window.LYANN_API_CLIENT && window.LYANN_API_CLIENT.normalizeAuthError) 
                     ? window.LYANN_API_CLIENT.normalizeAuthError(err) 

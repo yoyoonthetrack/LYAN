@@ -6,37 +6,51 @@ const test = require('node:test');
 const read = (name) => fs.readFileSync(path.join(__dirname, '..', name), 'utf8');
 const script = read('script.js');
 const style = read('style.css');
-const gateSource = read('mobile-auth-gate.js');
+const gate = read('mobile-auth-gate.js');
+const handler = script.slice(script.indexOf("loginForm.addEventListener('submit'"), script.indexOf("const switchToSignupBtn"));
+const machine = gate.slice(gate.indexOf('// ---- Transition après connexion'), gate.indexOf('function reveal()'));
 
-test('the welcome screen appears only once the sign-in has returned a session', () => {
-    const handler = script.slice(script.indexOf("throw new Error('Session invalide. Identifiants incorrects.')"));
-    assert.ok(handler.indexOf('showLyannWelcome()') > 0, 'shown after the session check');
+test('the login form drives a single transition: mask on submit, removed before the error, handed over on success', () => {
+    assert.match(script, /querySelector\('button\[type="submit"\]'\)\?\.addEventListener\('mousedown', \(e\) => e\.preventDefault\(\)\)/, 'the field keeps the keyboard until the mask covers the page');
+    const begin = handler.indexOf('transition?.begin()');
+    assert.ok(begin > handler.indexOf("if (!email || !password)"), 'the mask only follows a complete form');
+    assert.ok(begin < handler.indexOf('LYANN_API_CLIENT.login('), 'the mask is up before the network call');
     const catchBlock = handler.slice(handler.indexOf('} catch (err) {'));
-    assert.match(catchBlock.slice(0, 120), /hideLyannWelcome\(\)/, 'an error removes it before the alert');
+    assert.match(catchBlock.slice(0, 80), /await transition\?\.fail\(\);/, 'the login page is back before the alert');
+    assert.ok(handler.indexOf('transition?.succeed()') > handler.indexOf('await updateHeaderAuthState()'));
+    assert.doesNotMatch(script, /showLyannWelcome|hideLyannWelcome|lyann_welcome_pending/);
+    assert.doesNotMatch(style, /\.lyann-welcome\b/);
 });
 
-test('the welcome screen has no artificial delay and uses the real logo', () => {
-    const block = script.slice(script.indexOf('function showLyannWelcome'), script.indexOf('(function installLyannPageTransitions'));
-    assert.match(block, /lyann-boot-logo\.webp/);
-    assert.match(block, /prefers-reduced-motion: reduce/);
-    assert.match(block, /Bienvenue sur LYANN/);
-    const delays = [...block.matchAll(/setTimeout\([^,]+,\s*(\d+)\)/g)].map((m) => Number(m[1]));
-    assert.deepStrictEqual(delays.sort((a, b) => a - b), [240, 8000], 'only the fade-out and a safety exit');
+test('the welcome lasts at least 2 s, waits for the page and leaves in one fade that is never replayed', () => {
+    assert.match(machine, /var MIN_WELCOME_MS = 2000;/);
+    assert.match(machine, /var FADE_MS = 300;/);
+    const tick = machine.slice(machine.indexOf('function tick()'), machine.indexOf('function welcome('));
+    assert.match(tick, /if \(shown < MIN_WELCOME_MS\) return;/);
+    assert.ok(tick.indexOf("classList.contains('lyann-cgu-blocking')) { abortTransition(); return; }") < tick.indexOf('MIN_WELCOME_MS'), 'mandatory CGU never wait behind the welcome');
+    assert.match(tick, /if \(!pageReady\(\) && shown < MAX_WELCOME_MS\) return;/);
+    assert.match(tick, /saved\.phase = 'done';[\s\S]*fadeOut\('done'\)/);
+    assert.match(machine, /function pageReady\(\) \{[\s\S]*state === STATES\.AUTHENTICATED[\s\S]*doc\.readyState === 'complete'[\s\S]*!busyInView\(\)/);
+    assert.match(machine, /arriving\.phase === 'welcome' && Date\.now\(\) - Number\(arriving\.at \|\| 0\) < HANDOFF_TTL_MS/, 'only a pending handover shows it, never a done one');
+    assert.match(machine, /var resume = saved && saved\.shownAt/, 'a second load during the welcome keeps the original start');
 });
 
-test('compliance screens, the offline panel and alerts stay above the welcome screen', () => {
-    const z = Number(/\.lyann-welcome \{[^}]*z-index: (\d+)/.exec(style)[1]);
-    assert.ok(z > 2147483040, 'above the bottom navigation');
-    assert.ok(z < 2147483600, 'below LYANN alerts');
-    assert.match(style, /body\.lyann-cgu-blocking \.lyann-welcome,\s*html\.lyann-gate-offline \.lyann-welcome \{\s*display: none;/);
-    assert.match(gateSource, /:has\(body\.lyann-cgu-blocking\)::before[^{]*\{display:none\}/);
+test('the curtain covers everything but alerts, keeps a fixed height and skips the native page cross-fade', () => {
+    assert.match(gate, /#lyannLoginCurtain\{position:fixed;[^}]*z-index:2147483050;/);
+    assert.ok(2147483050 > 2147483040 && 2147483050 < 2147483600, 'above the tab bar, below LYANN alerts');
+    assert.match(machine, /curtain\.style\.minHeight = height \+ 'px';/);
+    assert.match(machine, /html\.appendChild\(curtain\)/, 'outside body: the gate hides body children while checking');
+    assert.match(machine, /addEventListener\('pageswap'[\s\S]*skipTransition\(\)/);
+    assert.match(machine, /addEventListener\('pagereveal'[\s\S]*skipTransition\(\)/);
+    assert.match(machine, /stillLogo \? 'logo-app-256\.png' : 'lyann-welcome-logo\.webp'/);
+    assert.doesNotMatch(gate, /#lyannLoginCurtain img\{[^}]*mix-blend-mode/, 'the logo is transparent: no blend, no light square');
+    assert.match(gate, /@media \(prefers-reduced-motion: reduce\)\{#lyannLoginCurtain/);
 });
 
-test('the next page continues the welcome only for a member arriving from a fresh sign-in', () => {
-    assert.match(gateSource, /welcome = kind === 'member' && welcomeSince > 0 && Date\.now\(\) - welcomeSince < 15000/);
-    assert.match(gateSource, /kind === 'guest-entry' && !hadTokenAtStart\) sessionStorage\.setItem\('lyann_welcome_pending'/);
-    assert.match(gateSource, /function showPanel\(\) \{\s*endWelcome\(true\);/);
-    assert.match(gateSource, /function toWelcome\(\) \{\s*endWelcome\(true\);/);
-    assert.match(gateSource, /maybeEndWelcome\(\) \{ if \(welcomeRevealed && doc\.readyState === 'complete'\)/);
+test('the gate hands over only on a real sign-in and drops the curtain whenever another screen must show', () => {
+    assert.match(gate, /if \(kind === 'guest-entry' && \(phase !== 'idle' \|\| !hadTokenAtStart\)\) handoff\(\);/);
+    assert.match(gate, /function showPanel\(\) \{\s*abortTransition\(\);/);
+    assert.match(gate, /function toWelcome\(\) \{\s*abortTransition\(\);/);
+    assert.match(gate, /if \(recoveryPending\(\)\) \{ abortTransition\(\); reveal\(\); return; \}/);
     assert.doesNotThrow(() => require('../mobile-auth-gate.js'));
 });
