@@ -184,7 +184,8 @@ async function run() {
                     page.on('pageerror', (e) => errors.push(`pageerror: ${String(e.message).slice(0, 160)}`));
                     page.on('console', (m) => { if (m.type() === 'error' && !/realtime\/v1\/websocket|Failed to load resource/.test(m.text())) errors.push(`console: ${m.text().slice(0, 160)}`); });
                     page.on('response', (r) => { if (r.status() >= 400) errors.push(`http ${r.status()} ${r.request().method()} ${r.url().replace(/^https?:\/\/[^/]+/, '').slice(0, 140)}`); });
-                    page.on('requestfailed', (r) => { if (/^https?:\/\/127\.0\.0\.1/.test(r.url())) errors.push(`failed ${r.url().replace(/^https?:\/\/[^/]+/, '').slice(0, 140)} ${r.failure() ? r.failure().errorText : ''}`); });
+                    // Chromium signale les HEAD (comptages PostgREST) comme interrompus alors que fetch reçoit bien un 200.
+                    page.on('requestfailed', (r) => { if (/^https?:\/\/127\.0\.0\.1/.test(r.url()) && !(r.method() === 'HEAD' && /ERR_ABORTED/.test(r.failure()?.errorText || ''))) errors.push(`failed ${r.url().replace(/^https?:\/\/[^/]+/, '').slice(0, 140)} ${r.failure() ? r.failure().errorText : ''}`); });
                     if (engineName === 'chromium' && vp.mobile) {
                         const cdp = await context.newCDPSession(page);
                         await cdp.send('Emulation.setCPUThrottlingRate', { rate: 4 });
