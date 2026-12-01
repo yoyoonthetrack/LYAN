@@ -1626,7 +1626,7 @@ window.__LYANN_CHAT_CORE_OPEN = async function (name, avatar, contactId = name, 
         initChatCloseBtn();
     }
 
-    await refreshChatUI();
+    await refreshChatUI({ opening: true });
     if (generation === threadGeneration) noteThreadTiming('interactive', openedAt);
 };
 
@@ -1729,7 +1729,7 @@ window.reloadPairDossiers = function () {
     return loadPairDossiers(currentChatContact);
 };
 
-window.refreshChatUI = async function () {
+window.refreshChatUI = async function (options = {}) {
     if (!currentChatContact) return;
     const token = ++chatRefreshToken;
     const contactId = currentChatContact.id;
@@ -1782,6 +1782,7 @@ window.refreshChatUI = async function () {
         void bindChatFanout(sharedConvId);
     }
 
+    const revealThread = supportThread || options.opening !== true ? () => {} : holdThreadForDossier();
     const messagesPromise = renderMessages(null, { fresh: true });
     const scopedDossierFirst = !supportThread && !!(currentChatContact.requestId || currentChatContact.invitationId);
     if (scopedDossierFirst) noteDealContextConversation(currentChatContact);
@@ -1794,6 +1795,7 @@ window.refreshChatUI = async function () {
         if (token !== chatRefreshToken || currentChatContact?.id !== contactId) return;
         noteThreadTiming('context');
         paintActiveDossierCard();
+        revealThread();
     }
 
     // The pair catalog is the mission picker. It must not run ahead of a known dossier.
@@ -1953,13 +1955,14 @@ window.refreshChatUI = async function () {
         if (token !== chatRefreshToken || currentChatContact?.id !== contactId) return;
         noteThreadTiming('context');
         paintActiveDossierCard();
+        revealThread();
     }
     if (token !== chatRefreshToken || currentChatContact?.id !== contactId) return;
     // E5.1: always rebuild ActionPanel from explicit E1 scope + server quote state.
     // A scoped dossier already started this refresh before the pair catalog.
     if (!supportThread && !earlyDeal) {
         noteDealContextConversation(currentChatContact);
-        void refreshDealContext('thread-open');
+        refreshDealContext('thread-open').then(revealThread, revealThread);
     }
     if (currentChatContact && currentChatContact.conversationId) void bindChatFanout(currentChatContact.conversationId);
     } finally {
@@ -6907,6 +6910,25 @@ function buildDossierMoney(quote, liveMilestones, policy) {
     return section;
 }
 
+// The dossier dock sits above the thread and only exists once the deal context
+// answers. The thread stays invisible (still laid out and scrolled) until then,
+// so both appear together instead of the messages jumping under the dock.
+const THREAD_DOSSIER_HOLD_MS = 450;
+let revealHeldThread = () => {};
+function holdThreadForDossier() {
+    const thread = document.getElementById('chatMessagesContainer');
+    if (!thread) return () => {};
+    thread.dataset.dossierPending = '1';
+    let timer = 0;
+    const reveal = () => {
+        window.clearTimeout(timer);
+        delete thread.dataset.dossierPending;
+    };
+    timer = window.setTimeout(reveal, THREAD_DOSSIER_HOLD_MS);
+    revealHeldThread = reveal;
+    return reveal;
+}
+
 function ensureChatDossierDock() {
     const thread = document.getElementById('chatMessagesContainer');
     if (!thread || !thread.parentNode) return null;
@@ -6925,6 +6947,7 @@ function parkActiveDossier(card) {
     if (!dock || !card) return;
     if (card.parentNode !== dock) dock.appendChild(card);
     dock.hidden = false;
+    revealHeldThread();
 }
 
 function paintActiveDossierCard() {
@@ -6950,6 +6973,7 @@ function paintActiveDossierCard() {
         if (existing) existing.remove();
         const dock = document.getElementById('chatDossierDock');
         if (dock && !dock.querySelector('#chatActiveDossier')) dock.hidden = true;
+        if (currentChatContact && (currentChatContact.dealContextReady === true || currentChatContact.dealLookupFailed === true)) revealHeldThread();
         paintChatPairButtons();
         return;
     }

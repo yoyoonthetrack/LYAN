@@ -23002,6 +23002,10 @@ select,
     }
 }
 /* La première action du dossier reste visible en bas de la zone qui défile, quelle que soit la longueur du récapitulatif. */
+#chatMessagesContainer[data-dossier-pending] {
+    visibility: hidden;
+}
+
 #chatDossierDock #chatActiveDossier > .chat-todo-action:first-of-type {
     position: sticky;
     bottom: 10px;
