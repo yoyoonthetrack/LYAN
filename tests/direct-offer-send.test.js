@@ -11,6 +11,7 @@ const handler = chat.slice(chat.indexOf('async function handleDirectPriceFormSub
 test('one tap sends the direct offer and a second tap does not start another send', () => {
     assert.match(handler, /if \(directOfferSendLock\) return;/);
     assert.match(handler, /directOfferSendLock = true;/);
+    assert.ok(handler.indexOf('ensureOfferLegalStatus') < handler.indexOf('setDirectOfferBusy(true)'));
     assert.match(chat, /directOfferButtonEl\.type = 'button'/);
     assert.match(chat, /addEventListener\('click', \(event\) => \{\s*console\.warn\('\[LYANN\] offer-click'\);\s*handleDirectPriceFormSubmit\(event\);/);
     assert.doesNotMatch(chat, /document\.addEventListener\('submit', \(e\) => \{\s*if \(e\.target && \(e\.target\.id === 'directPriceForm'/);

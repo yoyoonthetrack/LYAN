@@ -48,7 +48,9 @@ test('Android counts the minimum in displayed frames; iOS keeps elapsed time', (
 
 test('the curtain covers everything but alerts, keeps a fixed height and skips the native page cross-fade', () => {
     assert.match(gate, /#lyannLoginCurtain\{position:fixed;[^}]*z-index:2147483050;/);
-    assert.ok(2147483050 > 2147483040 && 2147483050 < 2147483600, 'above the tab bar, below LYANN alerts');
+    assert.ok(2147483050 > 2147483040 && 2147483050 < 2147483200, 'above the tab bar, below the age and terms gates');
+    assert.match(style, /#lyannAdultGate,\s*#lyannLegalStatusGate \{[^}]*z-index: 2147483200;/);
+    assert.ok(2147483200 < 2147483600, 'the age gate stays below LYANN alerts');
     assert.match(machine, /curtain\.style\.minHeight = height \+ 'px';/);
     assert.match(machine, /html\.appendChild\(curtain\)/, 'outside body: the gate hides body children while checking');
     assert.match(machine, /addEventListener\('pageswap'[\s\S]*skipTransition\(\)/);

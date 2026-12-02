@@ -22,10 +22,10 @@ test('Apple Pay et Google Pay réutilisent le PaymentIntent et le montant serveu
     assert.match(stripe, /elements\.create\('card'/);
 });
 
-test('le splash réutilise le logo animé et ne le retient pas après le chargement', () => {
+test('le splash réutilise le logo animé et le garde jusqu’à ce qu’il soit dessiné', () => {
     const html = fs.readFileSync(path.join(__dirname, '..', 'shared-html-build.js'), 'utf8');
     assert.match(html, /lyann-boot-logo\.webp/);
-    assert.doesNotMatch(html, /220-\(Date\.now\(\)-shownAt\)/);
+    assert.match(html, /MIN_VISIBLE_MS=2500/);
     assert.match(html, /imageReady && pageReady/);
     const bytes = fs.readFileSync(path.join(__dirname, '..', 'lyann-boot-logo.webp'));
     assert.ok(bytes.includes(Buffer.from('ANIM')));

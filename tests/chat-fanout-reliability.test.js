@@ -32,6 +32,13 @@ test('reconnect rebinds fanout and queues a second REST catch-up', () => {
     assert.match(bind, /if \(chatFanout\.channel && String\(chatFanout\.conversationId\) === String\(conversationId\)\) return;/);
 });
 
+test('a message already on screen does not start another full catch-up burst', () => {
+    const wake = chat.slice(chat.indexOf('function applyFanoutWake'), chat.indexOf('function applyIncomingChatEvent'));
+    assert.match(wake, /placed === 'appended' \|\| placed === 'reconciled'/);
+    assert.match(wake, /if \(!live\) scheduleCatchUpBurst/);
+    assert.match(chat, /scheduleCatchUpBurst\('fanout-denied'\)/);
+});
+
 test('live rows are deduped by server id and out-of-order catch-up uses a cursor', () => {
     assert.match(chat, /container\.querySelector\(chatMessageSelector\(messageId\)\)/);
     assert.match(chat, /getChatMessages\(contactId, \{ fresh: true, limit: 50, after: cursor \}/);

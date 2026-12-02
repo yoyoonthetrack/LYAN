@@ -139,6 +139,17 @@
                 blockPay: true
             };
         }
+        if (readiness === 'closed') {
+            return {
+                kind: 'closed',
+                status: 'Paiement non ouvert',
+                headline: 'Le paiement n’est pas ouvert pour ce compte',
+                body: dossier + 'Le compte de versement n’est pas en cause. Cette session n’est pas autorisée à lancer un paiement test.',
+                action: null,
+                alert: true,
+                blockPay: true
+            };
+        }
         if (readiness === 'error') {
             return {
                 kind: 'error',

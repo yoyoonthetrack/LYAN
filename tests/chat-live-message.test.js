@@ -44,7 +44,7 @@ test('a message from someone else stays out of the open thread', () => {
 });
 
 test('the open thread keeps checking for new messages without a manual refresh', () => {
-    assert.match(source, /supabase\.channel\('lyann-messages'\)/);
+    assert.match(source, /supabase\.channel\('lyann-messages'/);
     assert.match(source, /await supabase\.realtime\.setAuth\(token\)/);
     assert.match(source, /catchUpOpenThread\('visible'\)/);
     assert.match(source, /openConversationIsVisible\(\)/);
@@ -53,7 +53,8 @@ test('the open thread keeps checking for new messages without a manual refresh',
     assert.match(source, /catchUpQueuedReason/);
     assert.match(source, /ingestIncomingMessage/);
     assert.match(source, /placeLiveMessage\(row, \{ stickToBottom: true \}\)/);
-    assert.match(source, /Math\.min\(healthyGap, 2500\)/);
+    assert.match(source, /realtimeDropped \? droppedGap : healthyGap/);
+    assert.doesNotMatch(source, /Math\.min\(healthyGap, 2500\)/);
     assert.match(source, /openConversationIsVisible\(\) && incomingBelongsToOpenChat/);
     assert.match(source, /openConversationIsVisible\(\)\s*&& currentChatContact/);
 });

@@ -70,13 +70,21 @@
     return;
   }
   try { sessionStorage.setItem('lyann_boot_splash_seen', String(Date.now())); } catch(e) {}
+  var shownAt=Date.now();
   function hide(){
-    if(!el||!el.parentNode) return;
+    if(!el||!el.parentNode||el.dataset.gone) return;
+    el.dataset.gone='1';
     el.classList.add('is-done');
     setTimeout(function(){ if(el&&el.parentNode) el.remove(); }, 380);
   }
   var imageReady=false, pageReady=document.readyState==='complete';
-  function maybeHide(){ if(imageReady && pageReady) hide(); }
+  var MIN_VISIBLE_MS=2500;
+  function maybeHide(){
+    if(!(imageReady && pageReady)) return;
+    var wait=MIN_VISIBLE_MS-(Date.now()-shownAt);
+    if(wait>0) setTimeout(hide, wait);
+    else hide();
+  }
   var img=el.querySelector('img');
   if(img){
     if(img.complete && img.naturalWidth) imageReady=true;

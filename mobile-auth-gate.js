@@ -135,7 +135,7 @@
   style.id = 'lyannGateStyle';
   style.textContent =
     'html.lyann-gate-checking,html.lyann-gate-checking body{background:#F7F5F0!important}' +
-    'html.lyann-gate-checking body>*:not(.lyann-boot-splash):not(#lyannGatePanel){visibility:hidden!important}' +
+    'html.lyann-gate-checking body>*:not(.lyann-boot-splash):not(#lyannGatePanel):not(#lyannAdultGate):not(#lyannCguGate):not(#lyannLegalStatusGate){visibility:hidden!important}' +
     'html.lyann-gate-checking:not(.lyann-gate-offline)::after{content:"";position:fixed;left:50%;top:50%;width:30px;height:30px;' +
     'margin:-15px 0 0 -15px;border:3px solid rgba(74,124,89,.22);border-top-color:#4A7C59;border-radius:50%;' +
     'animation:lyannGateSpin .8s linear infinite;z-index:2147482000}' +

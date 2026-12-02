@@ -437,15 +437,15 @@ runOnDomReady(() => {
         gate.hidden = true;
         gate.innerHTML = `
             <div class="lyann-cgu-gate-card" role="dialog" aria-modal="true" aria-labelledby="lyannAdultTitle">
-                <h2 id="lyannAdultTitle">Majorité</h2>
-                <p>LYANN est réservé aux personnes de 18 ans ou plus.</p>
+                <h2 id="lyannAdultTitle">Tu es connecté</h2>
+                <p>Ta connexion a réussi. Avant d’ouvrir LYANN, confirme que tu as 18 ans ou plus. Cette étape est demandée une seule fois.</p>
                 <label class="lyann-adult-signup" for="lyannAdultCheck">
                     <input type="checkbox" id="lyannAdultCheck">
                     <span>Je confirme avoir 18 ans ou plus.</span>
                 </label>
                 <div class="lyann-cgu-gate-actions">
-                    <button type="button" class="btn btn-primary" id="lyannAdultConfirm">Confirmer</button>
-                    <button type="button" class="btn" id="lyannAdultDecline">Revenir en arrière</button>
+                    <button type="button" class="btn btn-primary" id="lyannAdultConfirm">Continuer</button>
+                    <button type="button" class="btn" id="lyannAdultDecline">Me déconnecter</button>
                 </div>
             </div>`;
         document.body.appendChild(gate);

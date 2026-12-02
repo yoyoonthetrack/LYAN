@@ -160,6 +160,7 @@ test('accepting a quote sends the displayed version and never falls back to the 
     assert.match(accept, /quoteActionLocks.has\(String\(quoteId\)\)/);
     assert.match(accept, /planQuoteAcceptance/);
     assert.match(accept, /acceptRequestQuote\(quoteId, acceptance.version\)/);
+    assert.match(accept, /openAcceptedDossierForRequester/);
 });
 
 test('a new annonce does not inherit a completed mission from the same conversation', () => {

@@ -288,6 +288,7 @@
         if (!response.ok) {
             const error = new Error('api');
             error.code = response.status;
+            error.apiCode = body && body.code;
             throw error;
         }
         return body;

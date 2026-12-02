@@ -138,6 +138,9 @@
                     ? 'Votre compte de versement est en cours de vérification. Le demandeur pourra payer ensuite.'
                     : 'En attente du Lyanneur. Le compte de versement est en cours de vérification. Vous n’avez aucune action immédiate.';
             }
+            if (readiness === 'closed') {
+                return 'Le paiement n’est pas ouvert pour ce compte. Le compte de versement n’est pas en cause.';
+            }
             if (readiness === 'none' || readiness === 'incomplete' || readiness === 'error') {
                 return role === 'lyanneur'
                     ? (readiness === 'error'

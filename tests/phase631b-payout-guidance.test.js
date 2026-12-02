@@ -81,6 +81,12 @@ test('6.31B guidance copy names the dossier and keeps unknown distinct from none
     assert.equal(requester.action, null);
     const unknown = payoutGuidance({ role: 'requester', readiness: 'unknown', requestTitle: 'Fuite voiture essence' });
     assert.match(unknown.body, /pas encore connu/);
+    const closed = payoutGuidance({ role: 'requester', readiness: 'closed', requestTitle: 'Fuite voiture essence' });
+    assert.equal(closed.blockPay, true);
+    assert.match(closed.headline, /n’est pas ouvert/);
+    assert.match(closed.body, /compte de versement n’est pas en cause/);
+    const closedCard = payment.missionCard(quote, 'A', 'closed', { requestTitle: 'Fuite voiture essence' });
+    assert.equal((closedCard.actions || []).some((action) => action.id === 'pay'), false);
     assert.equal(payoutPrompt({ role: 'requester', status: 'ACCEPTED', readiness: 'pending' }).title, 'En attente du Lyanneur');
 });
 

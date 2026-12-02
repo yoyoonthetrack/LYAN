@@ -402,7 +402,7 @@
         const annonceTitle = resolveAnnonceTitle(quote, opts);
         const requestId = resolveRequestId(quote, opts);
         const ready = readiness === 'active';
-        const payoutBlocked = !ready && (readiness === 'none' || readiness === 'incomplete' || readiness === 'pending' || readiness === 'unknown' || readiness === 'error' || !readiness);
+        const payoutBlocked = !ready && (readiness === 'none' || readiness === 'incomplete' || readiness === 'pending' || readiness === 'unknown' || readiness === 'error' || readiness === 'closed' || !readiness);
         const milestones = activeMilestones(quote);
         let status = 'Proposition acceptée';
         let context = '';
@@ -454,7 +454,11 @@
                     requestTitle: annonceTitle
                 })
                 : null;
-            if (payoutWait && role === 'provider') {
+            if (payoutWait && guidance && guidance.kind === 'closed') {
+                status = (guidance && guidance.status) || 'Paiement non ouvert';
+                context = (guidance && guidance.body) || 'Le paiement n’est pas ouvert pour ce compte. Le compte de versement n’est pas en cause.';
+                actorToAct = null;
+            } else if (payoutWait && role === 'provider') {
                 status = (guidance && guidance.status) || 'Proposition acceptée';
                 context = (guidance && guidance.body) || 'Configurez votre compte de versement pour recevoir vos paiements.';
                 actorToAct = 'provider';

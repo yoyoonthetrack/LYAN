@@ -2025,6 +2025,26 @@ async function runDealMutation(action, entityId, options = {}) {
 }
 window.__lyannRunDealMutation = runDealMutation;
 
+async function openAcceptedDossierForRequester(quote) {
+    const me = typeof getMyId === 'function' ? getMyId() : null;
+    const requesterId = (quote && quote.requester_id)
+        || (currentChatContact && currentChatContact.requestData && currentChatContact.requestData.requester_id)
+        || null;
+    if (!me || !requesterId || String(me) !== String(requesterId)) return;
+    const surfaces = window.LYANN_MISSION_SURFACES;
+    if (!surfaces || typeof surfaces.openDossier !== 'function') return;
+    const hint = {};
+    const requestId = (quote && (quote.request_id || quote.mission_related_request_id))
+        || (currentChatContact && currentChatContact.requestId)
+        || null;
+    const invitationId = (quote && quote.request_invitation_id)
+        || (currentChatContact && currentChatContact.invitationId)
+        || null;
+    if (requestId) hint.requestId = requestId;
+    if (invitationId) hint.invitationId = invitationId;
+    try { await surfaces.openDossier(hint); } catch (_) {}
+}
+
 function loadedQuoteForAccept(quoteId, source) {
     const id = String(quoteId || '');
     const cached = timelineQuotes.get(id);
@@ -2067,6 +2087,7 @@ window.handleAcceptQuote = async function(quoteId, sourceQuote) {
                     if (window.lyannToast) window.lyannToast('Cette proposition est déjà acceptée.', 'success');
                     else chatToast('Cette proposition est déjà acceptée.');
                     await refreshOpenBusinessCards();
+                    await openAcceptedDossierForRequester(knownVersion);
                     return { alreadyAccepted: true };
                 }
                 if (knownVersion && knownVersion.status && String(knownVersion.status).toUpperCase() !== 'SENT') {
@@ -2146,6 +2167,7 @@ window.handleAcceptQuote = async function(quoteId, sourceQuote) {
                     window.LYANN_MISSION_SURFACES.syncOpenDossier();
                 }
                 await refreshOpenBusinessCards();
+                await openAcceptedDossierForRequester(loadedQuoteForAccept(quoteId, known) || known);
             }
         });
         if (outcome && outcome.busy) return;
@@ -2840,10 +2862,15 @@ function notifyQuoteUnavailable(err) {
     else alert(msg);
 }
 
+async function ensureOfferLegalStatus() {
+    if (typeof window.lyannEnsureLegalStatus !== 'function') return true;
+    const declared = await window.lyannEnsureLegalStatus(window.LYANN_CURRENT_USER || null);
+    return declared === 'individual' || declared === 'professional';
+}
+
 async function createProductionQuoteForContact(contactId, description, amount, milestones) {
-    if (typeof window.lyannEnsureLegalStatus === 'function') {
-        const declared = await window.lyannEnsureLegalStatus(window.LYANN_CURRENT_USER || null);
-        if (!declared) throw new Error('Indique ton statut de particulier ou de professionnel avant de proposer.');
+    if (!(await ensureOfferLegalStatus())) {
+        throw new Error('Indique ton statut de particulier ou de professionnel avant de proposer.');
     }
     if (!window.LYANN_API_CLIENT || typeof window.LYANN_API_CLIENT.createRequestQuote !== 'function') {
         throw new Error('Proposition indisponible : le contrat de devis n’est pas disponible.');
@@ -6109,14 +6136,23 @@ function ensurePayoutReadiness(userId) {
     if (payoutReadinessPending.has(key)) return payoutReadinessPending.get(key);
     const payout = window.LYANN_PAYOUT_ACCOUNT;
     if (!payout || typeof payout.fetchReadiness !== 'function') return Promise.resolve('unknown');
-    const job = payout.fetchReadiness(key).then((state) => {
+    const remember = (state) => {
         payoutReadinessByUser.set(key, state || 'error');
         payoutReadinessPending.delete(key);
         return payoutReadinessByUser.get(key);
-    }).catch(() => {
-        payoutReadinessByUser.set(key, 'error');
-        payoutReadinessPending.delete(key);
-        return 'error';
+    };
+    const job = payout.fetchReadiness(key).then((state) => remember(state)).catch(async (err) => {
+        const apiCode = err && err.apiCode;
+        if (apiCode === 'PAYMENTS_COMING_SOON' || apiCode === 'STRIPE_LIVE_DISABLED' || apiCode === 'PAYMENTS_INTAKE_CLOSED') {
+            return remember('closed');
+        }
+        const code = err && err.code;
+        const transient = code === 401 || code === 0 || code === 502 || code === 503;
+        if (transient) {
+            await new Promise((resolve) => setTimeout(resolve, 700));
+            try { return remember(await payout.fetchReadiness(key)); } catch (_) {}
+        }
+        return remember('error');
     });
     payoutReadinessPending.set(key, job);
     return job;
@@ -8897,7 +8933,8 @@ document.addEventListener('touchstart', (e) => {
 
     const btnChooseDirectPrice = document.getElementById('btnChooseDirectPrice');
     if (btnChooseDirectPrice) {
-        btnChooseDirectPrice.addEventListener('click', () => {
+        btnChooseDirectPrice.addEventListener('click', async () => {
+            if (!(await ensureOfferLegalStatus())) return;
             closeAllOverlays();
             if (currentChatContact) pinOfferRequest(currentChatContact.requestId);
             if (chatDirectPriceForm) {
@@ -8918,7 +8955,8 @@ document.addEventListener('touchstart', (e) => {
 
     const btnChooseMilestoneDevis = document.getElementById('btnChooseMilestoneDevis');
     if (btnChooseMilestoneDevis) {
-        btnChooseMilestoneDevis.addEventListener('click', () => {
+        btnChooseMilestoneDevis.addEventListener('click', async () => {
+            if (!(await ensureOfferLegalStatus())) return;
             closeAllOverlays();
             if (chatMilestoneDevisForm) {
                 openChatChildSurface('chatMilestoneDevisForm');
@@ -8989,10 +9027,11 @@ document.addEventListener('touchstart', (e) => {
         }
         if (directOfferSendLock) return;
         directOfferSendLock = true;
-        setDirectOfferBusy(true);
-        setDirectOfferStatus('Envoi de l’offre…', 'pending');
         let sent = false;
         try {
+            if (!(await ensureOfferLegalStatus())) return;
+            setDirectOfferBusy(true);
+            setDirectOfferStatus('Envoi de l’offre…', 'pending');
             const descInput = document.getElementById('dpDescription');
             const amountInput = document.getElementById('dpAmount');
             if (descInput) descInput.blur();
@@ -9450,6 +9489,7 @@ document.addEventListener('touchstart', (e) => {
                     return;
                 }
                 const milestonesPayload = checked.milestones;
+                if (!(await ensureOfferLegalStatus())) return;
 
                 try {
                     await createProductionQuoteForContact(currentChatContact.id, title, total, milestonesPayload);
@@ -10319,7 +10359,7 @@ async function catchUpOpenThread(reason) {
         }
         const stick = threadIsNearBottom(container);
         const reasonText = String(reason || '');
-        if (/fanout|reconnect|subscribe|denied|recycle|postgres-dropped|realtime-miss|visible|deal-mutated/.test(reasonText)) {
+        if (/fanout|reconnect|subscribe|denied|recycle|postgres-dropped|realtime-miss|deal-mutated/.test(reasonText)) {
             window.LYANN_MESSAGING_REPOSITORY?.invalidateMessages?.(currentChatContact.conversationId);
             placePage(await getChatMessages(contactId, { fresh: true, limit: 50 }), stick);
             return;
@@ -10701,13 +10741,16 @@ function applyFanoutWake(payload) {
     console.log('[CHAT] realtime fanout recv');
     if (!conversationAllowedForFanout(convId)) return;
     console.log('[CHAT] realtime insert');
-    if (payload.message && payload.message.id) applyIncomingMessageRow(payload.message, 'fanout');
-    window.LYANN_MESSAGING_REPOSITORY?.invalidateMessages?.(convId);
+    const placed = payload.message && payload.message.id
+        ? applyIncomingMessageRow(payload.message, 'fanout')
+        : null;
+    const live = placed === 'appended' || placed === 'reconciled';
+    if (!live) window.LYANN_MESSAGING_REPOSITORY?.invalidateMessages?.(convId);
     const openHere = openConversationIsVisible()
         && currentChatContact
         && String(currentChatContact.conversationId || '') === convId;
     if (openHere) {
-        scheduleCatchUpBurst(payload.kind === 'deal' ? 'fanout-deal' : 'fanout-wake');
+        if (!live) scheduleCatchUpBurst(payload.kind === 'deal' ? 'fanout-deal' : 'fanout-wake');
         if (payload.kind === 'deal') {
             void (async () => {
                 if (typeof loadPairDossiers === 'function') await loadPairDossiers(currentChatContact);
@@ -10773,10 +10816,11 @@ function applyIncomingChatEvent(payload, source) {
 }
 
 function applyIncomingMessageRow(row, source) {
-    if (!row) return;
+    if (!row) return null;
     console.log('[CHAT] realtime insert');
     const userId = getMyId();
     const convId = row.conversation_id;
+    let placed = null;
     const openHere = openConversationIsVisible() && incomingBelongsToOpenChat(row, currentChatContact, userId);
     if (openHere) {
         if (convId && currentChatContact && !currentChatContact.conversationId) {
@@ -10784,7 +10828,7 @@ function applyIncomingMessageRow(row, source) {
         }
         window.LYANN_DATA_CACHE?.invalidate?.('chat-messages', convId);
         window.LYANN_MESSAGING_REPOSITORY?.ingestIncomingMessage?.(userId, currentChatContact.id, convId, row);
-        const placed = placeLiveMessage(row, { stickToBottom: true });
+        placed = placeLiveMessage(row, { stickToBottom: true });
         if (placed === 'reconciled') console.log('[CHAT] reconciled');
         if (placed === 'skipped' || placed === 'parked') void catchUpOpenThread('realtime-miss');
         if (placed === 'appended') lastVisibleCatchupAt = Date.now();
@@ -10806,6 +10850,7 @@ function applyIncomingMessageRow(row, source) {
             window.refreshMessageBadge(userId);
         }
     }
+    return placed;
 }
 
 function incomingBelongsToOpenChat(row, contact, userId) {
@@ -11077,7 +11122,7 @@ setInterval(() => {
     const pace = window.LYANN_REALTIME_SESSION || {};
     const droppedGap = pace.DROPPED_CATCHUP_MS || 8000;
     const healthyGap = pace.HEALTHY_CATCHUP_MS || 30000;
-    const gap = realtimeDropped ? droppedGap : Math.min(healthyGap, 2500);
+    const gap = realtimeDropped ? droppedGap : healthyGap;
     const now = Date.now();
     if (now - lastVisibleCatchupAt >= gap) {
         lastVisibleCatchupAt = now;

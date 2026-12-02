@@ -38,8 +38,16 @@ test('l’inscription exige la majorité et le serveur l’enregistre', () => {
     assert.match(onboarding, /adult_declared: true/);
     assert.match(onboarding, /Confirme avoir 18 ans ou plus/);
     assert.match(onboarding, /lyann_declare_adult/);
+    assert.match(onboarding, /id="lyannAdultTitle">Tu es connecté/);
+    assert.match(onboarding, /Ta connexion a réussi/);
+    assert.match(onboarding, /id="lyannAdultConfirm">Continuer/);
+    assert.match(onboarding, /id="lyannAdultDecline">Me déconnecter/);
     assert.match(onboarding, /id="lyannAdultConfirm"/);
     assert.match(onboarding, /id="lyannAdultDecline"/);
+    const decline = onboarding.slice(onboarding.indexOf('id="lyannAdultDecline"'), onboarding.indexOf('function ensureLegalStatusGate'));
+    assert.match(decline, /LYANN_API_CLIENT\.logout/);
+    assert.match(read('style.css'), /#lyannAdultGate,\s*#lyannLegalStatusGate \{[^}]*z-index: 2147483200/);
+    assert.match(read('mobile-auth-gate.js'), /:not\(#lyannAdultGate\):not\(#lyannCguGate\)/);
     assert.match(header, /lyannEnsureAdultDeclaration\(profileData\)/);
     assert.ok(header.indexOf('lyannEnsureCguAcceptance(profileData)') < header.indexOf('lyannEnsureAdultDeclaration(profileData)'));
     assert.match(onboarding, /const LYANN_CGU_VERSION = '1\.0'/);
