@@ -20847,6 +20847,42 @@ html.is-native-shell body:not(.user-is-logged-in) .navbar.scrolled {
     flex: none;
     color: #1d2a44;
 }
+.chat-mission-head h3 {
+    flex: 1;
+    min-width: 0;
+}
+.chat-mission-toggle {
+    flex: none;
+    width: 36px;
+    height: 36px;
+    margin: -8px -8px -8px -4px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    border: 0;
+    border-radius: 50%;
+    background: transparent;
+    color: #6b7c72;
+    font-size: 1rem;
+    cursor: pointer;
+    -webkit-tap-highlight-color: transparent;
+}
+.chat-mission-toggle:active {
+    background: rgba(74, 124, 89, 0.1);
+}
+.chat-mission-toggle:focus-visible {
+    outline: 2px solid #4A7C59;
+    outline-offset: 2px;
+}
+.chat-mission-toggle i {
+    transition: transform 200ms ease;
+}
+.chat-mission-card.is-folded .chat-mission-toggle i {
+    transform: rotate(180deg);
+}
+.chat-mission-more[hidden] {
+    display: none !important;
+}
 .chat-mission-status {
     margin: 8px 0 0;
     font-weight: 700;

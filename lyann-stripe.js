@@ -475,10 +475,31 @@
                 }
             });
             cardElement.mount(mount);
+            let typedOnce = false;
             cardElement.on('change', (event) => {
                 setPaymentError(event.error ? event.error.message : '');
                 if (mount) mount.dataset.complete = event.complete ? 'true' : 'false';
+                if (!typedOnce && !event.empty) {
+                    typedOnce = true;
+                    console.warn('[LYANN] card-event typed');
+                }
             });
+            cardElement.on('ready', () => {
+                const box = mount.getBoundingClientRect();
+                const hit = document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2);
+                console.warn('[LYANN] card-event ready', JSON.stringify({
+                    top: Math.round(box.top), height: Math.round(box.height), viewport: window.innerHeight,
+                    hit: hit ? hit.tagName + (hit.id ? '#' + hit.id : '') + (hit.className && typeof hit.className === 'string' ? '.' + hit.className.split(' ')[0] : '') : null
+                }));
+            });
+            cardElement.on('focus', () => {
+                console.warn('[LYANN] card-event focus');
+                // The global keyboard handler only recenters native inputs, never the Stripe iframe.
+                setTimeout(() => {
+                    if (mount.isConnected) mount.scrollIntoView({ block: 'center', behavior: 'smooth' });
+                }, 320);
+            });
+            cardElement.on('blur', () => console.warn('[LYANN] card-event blur'));
             mountWallet(stripeSdk, payload.amounts.customer_total_cents, token).catch(() => {});
             if (token !== generation) {
                 unmountCard();

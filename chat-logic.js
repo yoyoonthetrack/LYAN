@@ -2868,7 +2868,7 @@ async function ensureOfferLegalStatus() {
     return declared === 'individual' || declared === 'professional';
 }
 
-async function createProductionQuoteForContact(contactId, description, amount, milestones) {
+async function createProductionQuoteForContact(contactId, description, amount, milestones, mark = () => {}) {
     if (!(await ensureOfferLegalStatus())) {
         throw new Error('Indique ton statut de particulier ou de professionnel avant de proposer.');
     }
@@ -2912,6 +2912,7 @@ async function createProductionQuoteForContact(contactId, description, amount, m
     } else if (currentChatContact?.direct && typeof window.LYANN_API_CLIENT.prepareDirectOffer === 'function') {
         activeInv = await window.LYANN_API_CLIENT.prepareDirectOffer(contactId).then((prepared) => prepared?.invitation_id ? { id: prepared.invitation_id, request_id: prepared.request_id || null } : null);
     }
+    mark('invitation');
     if (!activeInv || !activeInv.id) {
         throw new Error('Choisissez l’annonce avant de faire une proposition.');
     }
@@ -2923,6 +2924,7 @@ async function createProductionQuoteForContact(contactId, description, amount, m
         percentage: 100
     }];
     const created = await window.LYANN_API_CLIENT.createRequestQuote(activeInv.id, description, null, milestonePayload);
+    mark('rpc');
     if (!created || created.success !== true || !created.quote_id) {
         throw new Error('La proposition n’a pas été enregistré. Aucune confirmation du serveur.');
     }
@@ -4350,11 +4352,29 @@ function renderActionPanelShell(view, quote) {
     status.textContent = view.status || '';
     card.appendChild(status);
 
+    const actionList = [];
+    if (view.primaryAction) actionList.push(view.primaryAction);
+    (view.secondaryActions || []).forEach((action) => actionList.push(action));
+    if (!actionList.length && Array.isArray(view.actions)) {
+        view.actions.forEach((action) => actionList.push(action));
+    }
+    // The next important action stays reachable while the recap is folded.
+    if (quote && actionList.length) {
+        const primary = document.createElement('div');
+        primary.className = 'chat-mission-actions';
+        bindMissionAction(primary, quote, actionList[0]);
+        card.appendChild(primary);
+    }
+
+    const more = document.createElement('div');
+    more.className = 'chat-mission-more';
+    more.id = 'chatMissionMore-' + String(view.quoteId || view.missionId || view.panelKind || 'panel').replace(/[^A-Za-z0-9_-]/g, '');
+
     if (view.actorLabel) {
         const actor = document.createElement('p');
         actor.className = 'chat-mission-actor';
         actor.textContent = view.actorLabel;
-        card.appendChild(actor);
+        more.appendChild(actor);
     }
 
     if (view.showSteps && Array.isArray(view.steps) && view.steps.length) {
@@ -4366,27 +4386,21 @@ function renderActionPanelShell(view, quote) {
             item.textContent = step.label;
             steps.appendChild(item);
         });
-        card.appendChild(steps);
+        more.appendChild(steps);
     }
 
     if (view.context) {
         const context = document.createElement('p');
         context.className = 'chat-mission-context';
         context.textContent = view.context;
-        card.appendChild(context);
+        more.appendChild(context);
     }
 
-    const actionList = [];
-    if (view.primaryAction) actionList.push(view.primaryAction);
-    (view.secondaryActions || []).forEach((action) => actionList.push(action));
-    if (!actionList.length && Array.isArray(view.actions)) {
-        view.actions.forEach((action) => actionList.push(action));
-    }
-    if (quote && actionList.length) {
+    if (quote && actionList.length > 1) {
         const actions = document.createElement('div');
         actions.className = 'chat-mission-actions';
-        actionList.forEach((action) => bindMissionAction(actions, quote, action));
-        card.appendChild(actions);
+        actionList.slice(1).forEach((action) => bindMissionAction(actions, quote, action));
+        more.appendChild(actions);
     }
 
     if (quote && Array.isArray(view.details) && view.details.length > 1) {
@@ -4405,9 +4419,49 @@ function renderActionPanelShell(view, quote) {
             if (line.action) bindMissionAction(row, quote, line.action);
             details.appendChild(row);
         });
-        card.appendChild(details);
+        more.appendChild(details);
+    }
+
+    if (more.childNodes.length) {
+        card.appendChild(more);
+        const key = String(view.quoteId || view.missionId || '');
+        const toggle = document.createElement('button');
+        toggle.type = 'button';
+        toggle.className = 'chat-mission-toggle';
+        toggle.setAttribute('aria-controls', more.id);
+        toggle.innerHTML = '<i class="ph ph-caret-up" aria-hidden="true"></i>';
+        const apply = (folded) => {
+            card.classList.toggle('is-folded', folded);
+            more.hidden = folded;
+            toggle.setAttribute('aria-expanded', folded ? 'false' : 'true');
+            toggle.setAttribute('aria-label', folded ? 'Afficher le détail de la mission' : 'Réduire le récapitulatif');
+        };
+        apply(Boolean(key) && missionRecapFolded().has(key));
+        toggle.addEventListener('click', (event) => {
+            event.preventDefault();
+            event.stopPropagation();
+            const folded = !card.classList.contains('is-folded');
+            apply(folded);
+            if (key) rememberMissionRecapFold(key, folded);
+        });
+        head.appendChild(toggle);
     }
     return card;
+}
+
+const MISSION_RECAP_FOLD_KEY = 'lyann_mission_recap_folded';
+function missionRecapFolded() {
+    try {
+        const list = JSON.parse(localStorage.getItem(MISSION_RECAP_FOLD_KEY) || '[]');
+        return new Set(Array.isArray(list) ? list.map(String) : []);
+    } catch (_) {
+        return new Set();
+    }
+}
+function rememberMissionRecapFold(key, folded) {
+    const set = missionRecapFolded();
+    if (folded) set.add(key); else set.delete(key);
+    try { localStorage.setItem(MISSION_RECAP_FOLD_KEY, JSON.stringify(Array.from(set).slice(-50))); } catch (_) {}
 }
 
 function renderNeutralActionPanel(kind, meta) {
@@ -9028,8 +9082,12 @@ document.addEventListener('touchstart', (e) => {
         if (directOfferSendLock) return;
         directOfferSendLock = true;
         let sent = false;
+        const startedAt = performance.now();
+        const timing = {};
+        const mark = (name) => { timing[name] = Math.round(performance.now() - startedAt); };
         try {
             if (!(await ensureOfferLegalStatus())) return;
+            mark('legal');
             setDirectOfferBusy(true);
             setDirectOfferStatus('Envoi de l’offre…', 'pending');
             const descInput = document.getElementById('dpDescription');
@@ -9067,8 +9125,10 @@ document.addEventListener('touchstart', (e) => {
             }
 
             try {
-                await createProductionQuoteForContact(contact.id, desc, amountCheck.amount);
+                await createProductionQuoteForContact(contact.id, desc, amountCheck.amount, null, mark);
+                mark('created');
             } catch (invErr) {
+                mark('failed');
                 const raw = invErr && invErr.message ? String(invErr.message) : '';
                 const already = raw.includes('devis actif');
                 const title = (currentChatContact && currentChatContact.requestData && currentChatContact.requestData.title)
@@ -9092,9 +9152,12 @@ document.addEventListener('touchstart', (e) => {
             if (descInput) descInput.value = '';
             if (amountInput) amountInput.value = '';
             closeAllOverlays();
+            setDirectOfferBusy(false);
+            mark('closed');
             if (typeof refreshChatUI === 'function') {
                 await refreshOpenBusinessCards();
             }
+            mark('refreshed');
             window.dispatchEvent(new CustomEvent('lyann_chat_action_taken', { detail: { actionId: 'PROPOSE_PRICE', contactId: contact.id } }));
         } catch (err) {
             console.error("Error in directPriceForm submit:", err);
@@ -9102,6 +9165,8 @@ document.addEventListener('touchstart', (e) => {
         } finally {
             directOfferSendLock = false;
             if (!sent) setDirectOfferBusy(false);
+            window.__LYANN_OFFER_TIMING = timing;
+            console.warn('[LYANN] offer-timing', JSON.stringify(timing));
         }
     }
     window.handleDirectPriceFormSubmit = handleDirectPriceFormSubmit;
