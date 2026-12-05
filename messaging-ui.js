@@ -41,7 +41,8 @@
         if (document.getElementById('lyannMessagingHydrationGuard')) return;
         const style = document.createElement('style');
         style.id = 'lyannMessagingHydrationGuard';
-        style.textContent = '#chatModal.lyann-canonical-hydrating .chat-thread-pending{opacity:1}';
+        style.textContent = '#chatModal.lyann-canonical-hydrating .chat-thread-pending{opacity:1}'
+            + '#chatModal.lyann-canonical-hydrating .chat-input-area,#chatModal.lyann-canonical-hydrating #chatReplyBar,#chatModal.lyann-canonical-hydrating .chat-action-panel{pointer-events:none;opacity:.55;transition:opacity .15s}';
         document.head.appendChild(style);
     }
 
@@ -879,6 +880,8 @@
             setShellVisible(true);
         };
         window.__lyannRevealChatShell = revealShell;
+        // Show the thread right away; the composer stays locked by the hydrating class until the server side is ready.
+        revealShell();
         try {
             console.log('[MESSAGING openConversation] calling legacyOpenConversation with:', name, contactId);
             if (!window.LYANN_SUPPORT_USER_ID && window.LYANN_API_CLIENT?.getSupportUserId && !warmThread) {

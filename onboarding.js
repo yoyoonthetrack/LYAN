@@ -533,21 +533,60 @@ runOnDomReady(() => {
     }
 
     let legalPrompt = null;
-    window.lyannEnsureLegalStatus = function (profile) {
-        const current = profile && profile.legal_status;
-        if (current === 'individual' || current === 'professional') return Promise.resolve(current);
+    const declaredLegalStatus = new Map();
+    const isLegalStatus = (value) => value === 'individual' || value === 'professional';
+    function legalStatusUserId() {
+        return (window.LYANN_AUTH_STATE && window.LYANN_AUTH_STATE.getSnapshot && window.LYANN_AUTH_STATE.getSnapshot()?.userId)
+            || window.CURRENT_USER_ID
+            || (window.LYANN_CURRENT_USER_PROFILE && window.LYANN_CURRENT_USER_PROFILE.id)
+            || null;
+    }
+    function rememberLegalStatus(userId, status) {
+        if (userId) declaredLegalStatus.set(String(userId), status);
+        [window.LYANN_CURRENT_USER_PROFILE, window.LYANN_CURRENT_USER].forEach((target) => {
+            if (target && (!userId || !target.id || String(target.id) === String(userId))) target.legal_status = status;
+        });
+    }
+    // The prompt only appears when the server confirms that no status was declared yet.
+    async function knownLegalStatus(profile) {
+        const userId = legalStatusUserId();
+        const candidates = [
+            profile && profile.legal_status,
+            userId ? declaredLegalStatus.get(String(userId)) : null,
+            window.LYANN_CURRENT_USER_PROFILE && window.LYANN_CURRENT_USER_PROFILE.legal_status
+        ];
+        const local = candidates.find(isLegalStatus);
+        if (local) return local;
+        const client = window.LYANN_API_CLIENT;
+        if (!userId || !client || typeof client.getUserProfile !== 'function') return null;
+        try {
+            const fresh = await client.getUserProfile(userId, { withLegalStatus: true });
+            if (fresh && isLegalStatus(fresh.legal_status)) {
+                rememberLegalStatus(userId, fresh.legal_status);
+                return fresh.legal_status;
+            }
+        } catch (_) {}
+        return null;
+    }
+    window.lyannEnsureLegalStatus = async function (profile) {
+        const current = await knownLegalStatus(profile);
+        if (current) return current;
         if (legalPrompt) return legalPrompt;
         ensureLegalStatusGate();
         const gate = document.getElementById('lyannLegalStatusGate');
+        const individual = document.getElementById('lyannLegalIndividual');
+        const professional = document.getElementById('lyannLegalProfessional');
+        individual.disabled = false;
+        professional.disabled = false;
         gate.hidden = false;
         legalPrompt = new Promise((resolve) => {
-            const individual = document.getElementById('lyannLegalIndividual');
-            const professional = document.getElementById('lyannLegalProfessional');
             const later = document.getElementById('lyannLegalLater');
             const finish = (value) => {
                 individual.removeEventListener('click', onIndividual);
                 professional.removeEventListener('click', onProfessional);
                 later.removeEventListener('click', onLater);
+                individual.disabled = false;
+                professional.disabled = false;
                 gate.hidden = true;
                 legalPrompt = null;
                 resolve(value);
@@ -557,10 +596,11 @@ runOnDomReady(() => {
                 professional.disabled = true;
                 try {
                     const client = window.LYANN_API_CLIENT && window.LYANN_API_CLIENT.supabase;
+                    if (!client) throw new Error('Supabase indisponible');
                     const { error } = await client.rpc('lyann_declare_legal_status', { p_status: status });
                     if (error) throw error;
                     if (profile) profile.legal_status = status;
-                    if (window.LYANN_CURRENT_USER) window.LYANN_CURRENT_USER.legal_status = status;
+                    rememberLegalStatus(legalStatusUserId(), status);
                     finish(status);
                 } catch (err) {
                     individual.disabled = false;
@@ -590,7 +630,7 @@ runOnDomReady(() => {
             const client = window.LYANN_API_CLIENT && window.LYANN_API_CLIENT.supabase;
             const { error } = await client.rpc('lyann_declare_legal_status', { p_status: picked.value });
             if (error) throw error;
-            if (window.LYANN_CURRENT_USER) window.LYANN_CURRENT_USER.legal_status = picked.value;
+            rememberLegalStatus(legalStatusUserId(), picked.value);
             const note = document.getElementById('lyannLegalStatusNote');
             if (note) {
                 note.textContent = picked.value === 'professional'

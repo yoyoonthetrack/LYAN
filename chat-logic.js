@@ -3287,9 +3287,22 @@ function notifyActionUnavailable(err) {
 const STRIPE_TEST_NOTICE = 'Mode test — Aucun argent réel';
 const PAYMENTS_PAUSED_MESSAGE = 'Le paiement sécurisé est temporairement indisponible. La mission ne démarre pas tant que le paiement n’est pas sécurisé.';
 let securePaymentsOpen = null;
+let paymentsConfigCheck = null;
+let paymentsConfigCheckedAt = 0;
+const PAYMENTS_CONFIG_TTL_MS = 60000;
 
-async function stripeTestCheckoutAllowed() {
+function stripeTestCheckoutAllowed() {
+    if (paymentsConfigCheck) return paymentsConfigCheck;
+    if (securePaymentsOpen !== null && Date.now() - paymentsConfigCheckedAt < PAYMENTS_CONFIG_TTL_MS) {
+        return Promise.resolve(securePaymentsOpen);
+    }
+    paymentsConfigCheck = readStripeTestCheckoutAllowed().finally(() => { paymentsConfigCheck = null; });
+    return paymentsConfigCheck;
+}
+
+async function readStripeTestCheckoutAllowed() {
     let allowed = false;
+    let answered = false;
     try {
         const client = window.LYANN_API_CLIENT;
         if (client && typeof client.authorizedBackendJson === 'function') {
@@ -3302,11 +3315,13 @@ async function stripeTestCheckoutAllowed() {
                 && !key.startsWith('pk_live_')
                 && data.payments_audience === 'stripe_test_beta'
                 && data.test_notice === STRIPE_TEST_NOTICE);
+            answered = !!(outcome && !outcome.error);
         }
     } catch (_) {
         allowed = false;
     }
     securePaymentsOpen = allowed;
+    paymentsConfigCheckedAt = answered ? Date.now() : 0;
     return allowed;
 }
 
