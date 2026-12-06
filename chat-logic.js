@@ -6975,7 +6975,16 @@ function buildDossierMoney(quote, liveMilestones, policy) {
         progress.className = 'chat-dossier-money-rows chat-dossier-money-progress';
         let shown = 0;
         if (breakdown.secured.serviceCents) { addRow(progress, 'Déjà sécurisé (prestation)', dossierEuros(breakdown.secured.serviceCents)); shown += 1; }
-        if (breakdown.released.serviceCents) { addRow(progress, 'Déjà libéré au Lyanneur (prestation)', dossierEuros(breakdown.released.serviceCents)); shown += 1; }
+        if (breakdown.released.serviceCents) {
+            const netKnown = breakdown.released.providerNetKnown === breakdown.released.count;
+            if (viewerIsProvider && netKnown) {
+                addRow(progress, 'Prestation libérée (brut)', dossierEuros(breakdown.released.serviceCents));
+                addRow(progress, 'Versé sur votre compte (net de commission)', dossierEuros(breakdown.released.providerNetCents), 'is-strong');
+            } else {
+                addRow(progress, 'Prestation libérée au Lyanneur (brut)', dossierEuros(breakdown.released.serviceCents));
+            }
+            shown += 1;
+        }
         if (refunded.count && refunded.totalCents) {
             addRow(progress, 'Déjà remboursé', dossierEuros(refunded.totalCents)); shown += 1;
         }
@@ -7063,6 +7072,28 @@ function parkActiveDossier(card) {
     revealHeldThread();
 }
 
+function dossierCompactAmount(quote, milestones, viewerIsProvider) {
+    const policy = window.LYANN_FINANCE_POLICY_UI;
+    const forecast = policy && typeof policy.forecastQuoteCharges === 'function'
+        ? policy.forecastQuoteCharges(milestones, quote && quote.fee_policy_version) : null;
+    const breakdown = policy && typeof policy.dossierBreakdown === 'function' ? policy.dossierBreakdown(quote) : null;
+    const released = breakdown && breakdown.released;
+    const settled = !!(breakdown && breakdown.remaining && !breakdown.remaining.count && released && released.count);
+    if (viewerIsProvider && settled && released.providerNetKnown === released.count) {
+        return { label: 'Versé sur votre compte', value: dossierEuros(released.providerNetCents) };
+    }
+    if (viewerIsProvider && forecast && forecast.providerNetCents) {
+        return { label: 'Net prévu', value: dossierEuros(forecast.providerNetCents) };
+    }
+    if (!viewerIsProvider && forecast && forecast.customerTotalCents) {
+        return { label: settled ? 'Total payé' : 'À payer', value: dossierEuros(forecast.customerTotalCents) };
+    }
+    if (quote && quote.total_amount != null) {
+        return { label: 'Prestation', value: Number(quote.total_amount).toLocaleString('fr-FR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + '\u00a0€' };
+    }
+    return null;
+}
+
 function paintActiveDossierCard() {
     const thread = document.getElementById('chatMessagesContainer');
     if (!thread) return;
@@ -7112,15 +7143,30 @@ function paintActiveDossierCard() {
     const historyWasOpen = !!card.querySelector('.chat-dossier-history[open]');
     const previousHistory = card.dataset.historyQuote === String(quote.id || '') ? String(card.dataset.historyLines || '') : '';
     card.replaceChildren();
+    const head = document.createElement('div');
+    head.className = 'chat-dossier-head';
     const title = document.createElement('div');
     title.className = 'chat-timeline-title';
     title.textContent = (view && view.status) || 'Dossier';
-    card.appendChild(title);
+    head.appendChild(title);
+    card.appendChild(head);
     const body = document.createElement('div');
     body.className = 'chat-timeline-body';
     // Récapitulatif financier (affichage seulement) : prestation, frais, total à payer, puis avancement par état de jalon.
     const policy = window.LYANN_FINANCE_POLICY_UI;
     const liveMilestones = (quote.milestones || []).filter((milestone) => milestone && milestone.status !== 'CANCELLED');
+    const viewerIsProvider = !!(userId && (quote.provider_id || quote.helper_id) && String(quote.provider_id || quote.helper_id) === String(userId));
+    const compact = dossierCompactAmount(quote, liveMilestones, viewerIsProvider);
+    if (compact) {
+        const amountLine = document.createElement('p');
+        amountLine.className = 'chat-dossier-compact-amount';
+        const amountLabel = document.createElement('span');
+        amountLabel.textContent = compact.label;
+        const amountValue = document.createElement('strong');
+        amountValue.textContent = compact.value;
+        amountLine.append(amountLabel, amountValue);
+        head.appendChild(amountLine);
+    }
     const money = buildDossierMoney(quote, liveMilestones, policy);
     if (money) body.appendChild(money);
     else if (quote.total_amount != null) {
@@ -7263,6 +7309,79 @@ function paintActiveDossierCard() {
     } else {
         delete card.dataset.historyQuote;
         delete card.dataset.historyLines;
+    }
+    const payoutPrompt = payoutPromptForQuote(quote);
+    if (payoutPrompt && payoutPrompt.title) {
+        const note = document.createElement('p');
+        note.className = 'chat-dossier-payout-note';
+        note.dataset.payoutState = payoutPrompt.intent || 'info';
+        note.textContent = payoutPrompt.title;
+        card.appendChild(note);
+    }
+    if (payoutPrompt && payoutPrompt.intent === 'setup' && viewerIsProvider) {
+        const setup = document.createElement('button');
+        setup.type = 'button';
+        setup.className = 'btn btn-primary chat-todo-action chat-dossier-payout-setup';
+        setup.textContent = 'Configurer mes versements';
+        setup.addEventListener('click', (event) => {
+            event.preventDefault();
+            const payout = window.LYANN_PAYOUT_ACCOUNT;
+            const hint = { requestId: quote.request_id || quote.requestId || null, invitationId: quote.request_invitation_id || null };
+            const openFinances = typeof window.openAccountModalSubView === 'function' ? window.openAccountModalSubView('finances') : null;
+            Promise.resolve(openFinances)
+                .then(() => (payout && typeof payout.beginPayoutSetup === 'function' ? payout.beginPayoutSetup(hint) : null))
+                .catch(() => {});
+        });
+        card.appendChild(setup);
+    } else if (payoutPrompt && payoutPrompt.intent === 'retry') {
+        const retry = document.createElement('button');
+        retry.type = 'button';
+        retry.className = 'btn btn-outline chat-todo-action chat-dossier-payout-setup';
+        retry.textContent = 'Réessayer la vérification';
+        retry.addEventListener('click', (event) => {
+            event.preventDefault();
+            const providerId = String(quote.provider_id || quote.helper_id || '');
+            if (providerId) payoutReadinessByUser.delete(providerId);
+            Promise.resolve(providerId ? ensurePayoutReadiness(providerId) : null)
+                .then(() => { if (typeof refreshDealChrome === 'function') refreshDealChrome(); })
+                .catch(() => {});
+        });
+        card.appendChild(retry);
+    }
+    const more = document.createElement('div');
+    more.className = 'chat-dossier-more';
+    if (body.childNodes.length) more.appendChild(body);
+    const payBlocked = !!(payoutPrompt && payoutPrompt.blockPay);
+    let primaryKept = false;
+    Array.from(card.children).forEach((node) => {
+        if (!node.classList || !node.classList.contains('chat-todo-action') || node.classList.contains('chat-dossier-payout-setup')) return;
+        const blockedPay = payBlocked && node.dataset.dealAction === 'pay';
+        if (!primaryKept && !blockedPay && node.dataset.dealAction !== 'report') { primaryKept = true; return; }
+        more.appendChild(node);
+    });
+    if (more.childNodes.length) {
+        card.appendChild(more);
+        const key = String(quote.id || '');
+        const toggle = document.createElement('button');
+        toggle.type = 'button';
+        toggle.className = 'chat-mission-toggle';
+        toggle.innerHTML = '<i class="ph ph-caret-up" aria-hidden="true"></i>';
+        const openKey = 'dossier-open:' + key;
+        const apply = (folded) => {
+            card.classList.toggle('is-folded', folded);
+            more.hidden = folded;
+            toggle.setAttribute('aria-expanded', folded ? 'false' : 'true');
+            toggle.setAttribute('aria-label', folded ? 'Afficher le détail de la mission' : 'Réduire le récapitulatif');
+        };
+        apply(!missionRecapFolded().has(openKey));
+        toggle.addEventListener('click', (event) => {
+            event.preventDefault();
+            event.stopPropagation();
+            const folded = !card.classList.contains('is-folded');
+            apply(folded);
+            if (key) rememberMissionRecapFold(openKey, !folded);
+        });
+        head.appendChild(toggle);
     }
     renderDossierActionError();
     parkActiveDossier(card);

@@ -613,6 +613,12 @@
             if (status === 'RELEASED' || status === 'PAID') {
                 out.released.serviceCents += netService;
                 out.released.count += 1;
+                const providerNet = wholeCents(pay.provider_net_cents);
+                if (providerNet != null) {
+                    out.released.providerNetCents = (out.released.providerNetCents || 0)
+                        + Math.max(0, providerNet - (wholeCents(pay.provider_net_reversed_cents) || 0));
+                    out.released.providerNetKnown = (out.released.providerNetKnown || 0) + 1;
+                }
             } else {
                 out.secured.serviceCents += netService;
                 out.secured.count += 1;
