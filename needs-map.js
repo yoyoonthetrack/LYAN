@@ -226,7 +226,24 @@
                 notice.append(' ', button);
             }
         };
+        const basemapPainted = (gl) => {
+            try {
+                return Boolean(gl && gl.isStyleLoaded() && gl.getStyle());
+            } catch (_) {
+                return false;
+            }
+        };
+        const markReady = (gl) => {
+            if (!basemapPainted(gl)) return false;
+            clearTimeout(timer);
+            failed = false;
+            notice.hidden = true;
+            canvas.dataset.basemap = 'ready';
+            return true;
+        };
         const fail = () => {
+            // A missing glyph or one tile still leaves the basemap on screen.
+            if (layer && markReady(layer.getMaplibreMap())) return;
             failed = true;
             clearTimeout(timer);
             canvas.dataset.basemap = 'error';
@@ -255,13 +272,9 @@
                 if (failed || !map._mapPane) return;
                 layer = root.L.maplibreGL({ style, interactive: false, attributionControl: false }).addTo(map);
                 const gl = layer.getMaplibreMap();
-                gl.on('error', fail);
-                gl.on('idle', () => {
-                    if (failed || !gl.isStyleLoaded() || !gl.areTilesLoaded()) return;
-                    clearTimeout(timer);
-                    notice.hidden = true;
-                    canvas.dataset.basemap = 'ready';
-                });
+                const settle = () => { markReady(gl); };
+                gl.on('error', settle);
+                gl.on('idle', settle);
             }).catch(fail);
             timer = setTimeout(fail, 15000);
         }

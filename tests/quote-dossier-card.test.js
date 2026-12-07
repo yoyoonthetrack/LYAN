@@ -51,6 +51,10 @@ test('deal notifications use the real transition', () => {
     }).title, 'Nouvelle proposition');
     assert.equal(payment.presentDealNotification({
         type: 'QUOTE_RECEIVED',
+        body: 'Le devis a été mis à jour.'
+    }).body, 'Une nouvelle proposition est disponible. La proposition précédent n’est plus valable.');
+    assert.equal(payment.presentDealNotification({
+        type: 'QUOTE_RECEIVED',
         body: 'L’avenant a été accepté.'
     }).title, 'Avenant accepté');
 });

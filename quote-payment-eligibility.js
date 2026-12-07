@@ -92,7 +92,7 @@
             return {
                 label: 'Nouvelle proposition',
                 title: 'Nouvelle proposition disponible',
-                body: 'Un nouvelle proposition est disponible. La proposition précédent n’est plus valable.'
+                body: 'Une nouvelle proposition est disponible. La proposition précédent n’est plus valable.'
             };
         }
         if (type === 'QUOTE_RECEIVED' && /reçu une proposition/i.test(body)) {
