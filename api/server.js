@@ -5226,7 +5226,8 @@ app.post('/v1/payments/create-milestone-intent', async (req, res) => {
             });
         }
         const intake = newPaymentIntakeDecision(process.env);
-        if (!intake.open && !liveParties) {
+        const liveIntakeSuspended = String(process.env.STRIPE_PAYMENTS_INTAKE || '').trim() === 'closed';
+        if (!intake.open && (!liveParties || liveIntakeSuspended)) {
             return res.status(503).json({
                 code: intake.code,
                 error: 'Les nouveaux paiements sont fermés. Aucun paiement n’a été créé.'

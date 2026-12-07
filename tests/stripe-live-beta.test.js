@@ -2,6 +2,7 @@
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
+const fs = require('node:fs');
 const {
     publicPaymentAccess,
     liveArmingComplete,
@@ -20,7 +21,8 @@ const {
     preTransferRefundExecutionEnabled,
     preparePreTransferRefund,
     failedIntentRetryDecision,
-    admitStripeWebhookEvent
+    admitStripeWebhookEvent,
+    newPaymentIntakeDecision
 } = require('../api/stripe-policy');
 
 const A = '11111111-1111-4111-8111-111111111111';
@@ -162,4 +164,21 @@ test('le contrôle des webhooks Live ne dépend d’aucun secret', () => {
     assert.equal(missing.ok, false);
     assert.ok(missing.missingMoney.includes('charge.dispute.created'));
     assert.equal(JSON.stringify(missing).includes('whsec_'), false);
+});
+
+test('suspendre les nouveaux encaissements Live laisse les webhooks et les paiements déjà engagés', () => {
+    const suspended = { ...armed, STRIPE_PAYMENTS_INTAKE: 'closed' };
+    const intake = newPaymentIntakeDecision(suspended);
+    assert.equal(intake.open, false);
+    assert.equal(intake.webhooksOpen, true);
+    assert.equal(publicPaymentAccess(suspended, { webhook: true }).code, 'LIVE_WEBHOOK');
+    assert.equal(liveBetaMoneyDecision(suspended, {
+        allowlist: [A, B], requesterId: A, providerId: B, serviceCents: 2000
+    }).ok, true);
+    assert.equal(admitStripeWebhookEvent({ livemode: true, id: 'evt_1' }, suspended).code, 'ADMITTED');
+    assert.equal(preTransferRefundExecutionEnabled(), false);
+    const source = fs.readFileSync(require('node:path').join(__dirname, '../api/server.js'), 'utf8');
+    const gate = source.indexOf("const liveIntakeSuspended = String(process.env.STRIPE_PAYMENTS_INTAKE || '').trim() === 'closed'");
+    const create = source.indexOf('paymentIntents.create', gate);
+    assert.ok(gate > 0 && create > gate);
 });
