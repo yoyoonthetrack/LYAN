@@ -10,7 +10,7 @@
  * deleted in a later cleanup after regression validation.
  */
 const { createClient } = require('@supabase/supabase-js');
-const { inspectStripeEnv, stagingBrowserOriginAllowed, publicPaymentsClosed, isStripeWebhookPath, isPublicPaymentPath, stripeTestBetaReady, publicPaymentAccess, stripeKeysForRuntime, loadStripeTestBetaAllowlist, stripeTestBetaUserIds } = require('./stripe-policy');
+const { inspectStripeEnv, stagingBrowserOriginAllowed, publicPaymentsClosed, isStripeWebhookPath, isPublicPaymentPath, stripeTestBetaReady, publicPaymentAccess, stripeKeysForRuntime, loadStripeTestBetaAllowlist, stripeTestBetaUserIds, liveArmingComplete, loadStripeLiveBetaAllowlist, stripeLiveBetaUserIds } = require('./stripe-policy');
 const { assertHostedIsolation, browserOriginAllowed, runtimeIdentity, hostedKind, rebuildBrowserOriginAllowed, rebuildStripeTestAllowed } = require('./runtime-isolation');
 let expressApp = null;
 function getExpressApp() {
@@ -269,12 +269,17 @@ module.exports = async function lyannApiGateway(req, res) {
             const webhookOnly = paymentPaths.every(isStripeWebhookPath);
             let userId = null;
             let allowlist;
-            if (!webhookOnly && stripeTestBetaReady(process.env).open) {
+            let liveAllowlist;
+            if (!webhookOnly && liveArmingComplete(process.env)) {
+                userId = await bearerUserId(req);
+                const stored = await loadStripeLiveBetaAllowlist(getAdminClient());
+                liveAllowlist = Array.isArray(stored) ? stored : stripeLiveBetaUserIds(process.env);
+            } else if (!webhookOnly && stripeTestBetaReady(process.env).open) {
                 userId = await bearerUserId(req);
                 const stored = await loadStripeTestBetaAllowlist(getAdminClient());
                 allowlist = Array.isArray(stored) ? stored : stripeTestBetaUserIds(process.env);
             }
-            const access = publicPaymentAccess(process.env, { webhook: webhookOnly, userId, allowlist });
+            const access = publicPaymentAccess(process.env, { webhook: webhookOnly, userId, allowlist, liveAllowlist });
             if (!access.allow) return jsonError(res, access.status, access.code, access.error);
         }
     }

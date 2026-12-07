@@ -14,6 +14,7 @@ function keyKind(value, testPrefix, livePrefix) {
 
 const PAYMENTS_COMING_SOON_MESSAGE = 'Les paiements sécurisés seront prochainement disponibles.';
 const STRIPE_TEST_NOTICE = 'Mode test — Aucun argent réel';
+const LIVE_BETA_SERVICE_CEILING_CENTS = 2000;
 const STRIPE_TEST_BETA_USER = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
 // Clés QA dédiées. Elles ne remplacent jamais STRIPE_SECRET_KEY quand celle-ci est une clé Live.
@@ -192,10 +193,98 @@ async function loadStripeTestBetaAllowlist(client) {
     }
 }
 
+function stripeLiveBetaUserIds(env = process.env) {
+    const raw = String(env && env.LYANN_STRIPE_LIVE_BETA_USER_IDS || '').trim();
+    if (!raw) return [];
+    const tokens = raw.split(/[\s,]+/).filter(Boolean);
+    if (!tokens.length || tokens.length > 64) return [];
+    const ids = [];
+    for (const token of tokens) {
+        const id = token.toLowerCase();
+        if (!STRIPE_TEST_BETA_USER.test(id)) return [];
+        if (!ids.includes(id)) ids.push(id);
+    }
+    return ids;
+}
+
+function stripeLiveBetaAllowlist(env, allowlist) {
+    if (Array.isArray(allowlist)) {
+        return allowlist.map((id) => String(id || '').trim().toLowerCase()).filter((id) => STRIPE_TEST_BETA_USER.test(id));
+    }
+    return stripeLiveBetaUserIds(env);
+}
+
+async function loadStripeLiveBetaAllowlist(client) {
+    if (!client || typeof client.from !== 'function') return null;
+    try {
+        const { data, error } = await client.from('lyann_stripe_live_beta').select('user_id');
+        if (error || !Array.isArray(data)) return null;
+        return data
+            .map((row) => String(row && row.user_id || '').trim().toLowerCase())
+            .filter((id) => STRIPE_TEST_BETA_USER.test(id));
+    } catch (_) {
+        return null;
+    }
+}
+
+function userMayUseStripeLiveBeta(env, userId, allowlist) {
+    if (!liveArmingComplete(env) || !publicPaymentsClosed(env)) return false;
+    const id = String(userId || '').trim().toLowerCase();
+    if (!STRIPE_TEST_BETA_USER.test(id)) return false;
+    return stripeLiveBetaAllowlist(env, allowlist).includes(id);
+}
+
+function stripeLiveBetaPartiesAllowed(allowlist, requesterId, providerId) {
+    const requester = String(requesterId || '').trim().toLowerCase();
+    const provider = String(providerId || '').trim().toLowerCase();
+    if (!STRIPE_TEST_BETA_USER.test(requester) || !STRIPE_TEST_BETA_USER.test(provider)) return false;
+    if (requester === provider) return false;
+    const ids = new Set(stripeLiveBetaAllowlist({}, Array.isArray(allowlist) ? allowlist : []));
+    return ids.has(requester) && ids.has(provider);
+}
+
+function liveBetaServiceWithinCeiling(serviceCents) {
+    const cents = Number(serviceCents);
+    return Number.isInteger(cents) && cents >= 1 && cents <= LIVE_BETA_SERVICE_CEILING_CENTS;
+}
+
+function liveBetaMoneyDecision(env, details = {}) {
+    if (!liveArmingComplete(env)) return { ok: false, code: 'LIVE_NOT_ARMED' };
+    if (!publicPaymentsClosed(env)) return { ok: false, code: 'PUBLIC_PAYMENTS_NOT_CLOSED' };
+    if (!stripeLiveBetaPartiesAllowed(details.allowlist, details.requesterId, details.providerId)) {
+        return { ok: false, code: 'LIVE_BETA_PARTIES' };
+    }
+    if (!liveBetaServiceWithinCeiling(details.serviceCents)) return { ok: false, code: 'LIVE_BETA_CEILING' };
+    return { ok: true, code: 'STRIPE_LIVE_BETA', ceilingCents: LIVE_BETA_SERVICE_CEILING_CENTS };
+}
+
+function liveWebhookEndpointReport(endpoints) {
+    const list = Array.isArray(endpoints) ? endpoints : [];
+    const enabled = new Set();
+    let liveEndpoints = 0;
+    for (const endpoint of list) {
+        if (!endpoint || endpoint.livemode !== true || endpoint.status !== 'enabled') continue;
+        if (String(endpoint.url || '') !== LIVE_WEBHOOK_PLAN.endpoint) continue;
+        liveEndpoints += 1;
+        for (const name of endpoint.enabled_events || []) enabled.add(String(name));
+    }
+    const missingMoney = LIVE_WEBHOOK_PLAN.platformEvents.filter((name) => !enabled.has(name));
+    const missingConnect = LIVE_WEBHOOK_PLAN.connectedAccountEvents.filter((name) => !enabled.has(name));
+    return {
+        ok: liveEndpoints > 0 && missingMoney.length === 0 && missingConnect.length === 0,
+        liveEndpoints,
+        missingMoney,
+        missingConnect
+    };
+}
+
 function publicPaymentAccess(env = process.env, details = {}) {
     if (liveArmingComplete(env)) {
         if (details.webhook === true) return { allow: true, code: 'LIVE_WEBHOOK' };
         if (publicPaymentsClosed(env)) {
+            if (userMayUseStripeLiveBeta(env, details.userId, details.liveAllowlist)) {
+                return { allow: true, code: 'STRIPE_LIVE_BETA' };
+            }
             return { allow: false, status: 503, code: 'PAYMENTS_INTAKE_CLOSED', error: 'Les nouveaux paiements sont fermés. Aucun paiement n’a été créé.' };
         }
         return { allow: true, code: 'LIVE_PAYMENTS' };
@@ -1094,13 +1183,14 @@ function preparePreTransferRefund({
     listedRefunds,
     grantActive,
     grantEvaluation,
-    providerConsented
+    providerConsented,
+    liveBetaControlled
 }) {
     const override = preTransferRefundClientOverride(body, { headers, query });
     if (!override.ok) {
         return { http: 400, execute: false, createRefund: false, persist: false, code: override.code };
     }
-    const refundGate = liveRefundDecision(env, livemode);
+    const refundGate = liveRefundDecision(env, livemode, { liveBeta: liveBetaControlled === true });
     if (!refundGate.ok) {
         return { http: 409, execute: false, createRefund: false, persist: false, code: refundGate.code };
     }
@@ -1225,6 +1315,19 @@ function preparePreTransferRefund({
                 fee_policy: priced.policy.code
             };
         }
+    }
+    if (liveBetaControlled === true && refundGate.code === 'LIVE_BETA_REFUND') {
+        return {
+            http: 200,
+            execute: true,
+            createRefund: access.action === 'acquire' || access.action === 'resume',
+            persist: true,
+            code: 'LIVE_BETA_REFUND',
+            action: access.action,
+            amount_cents,
+            payment_intent: payment.stripe_payment_intent_id,
+            idempotency_key: refundIdempotencyKey(payment.id)
+        };
     }
     return {
         http: 409,
@@ -2678,10 +2781,13 @@ function newPaymentIntakeDecision(env = process.env) {
     return { open: true, webhooksOpen: true, code: 'OPEN' };
 }
 
-function liveTransferDecision(env = process.env) {
+function liveTransferDecision(env = process.env, options = {}) {
     const secretKind = keyKind(env && env.STRIPE_SECRET_KEY, 'sk_test_', 'sk_live_');
     if (secretKind !== 'live') {
         return { ok: true, createTransfer: true, code: 'TEST_TRANSFERS_UNCHANGED' };
+    }
+    if (options && options.liveBeta === true) {
+        return { ok: true, createTransfer: true, code: 'LIVE_BETA_TRANSFER' };
     }
     if (env && env.STRIPE_LIVE_TRANSFERS === 'open') {
         return { ok: true, createTransfer: true, code: 'LIVE_TRANSFERS_OPEN' };
@@ -2689,11 +2795,14 @@ function liveTransferDecision(env = process.env) {
     return { ok: false, createTransfer: false, code: 'LIVE_TRANSFERS_CLOSED' };
 }
 
-function liveRefundDecision(env = process.env, livemode) {
+function liveRefundDecision(env = process.env, livemode, options = {}) {
     const secretKind = keyKind(env && env.STRIPE_SECRET_KEY, 'sk_test_', 'sk_live_');
     if (secretKind === 'live') {
         if (livemode === false) {
             return { ok: false, createRefund: false, persist: false, code: 'STRIPE_MODE_MISMATCH' };
+        }
+        if (options && options.liveBeta === true && livemode === true) {
+            return { ok: true, createRefund: true, persist: false, code: 'LIVE_BETA_REFUND' };
         }
         if (!env || env.STRIPE_LIVE_REFUNDS !== 'open') {
             return { ok: false, createRefund: false, persist: false, code: 'LIVE_REFUNDS_CLOSED' };
@@ -2728,9 +2837,23 @@ function secretOwnsAccount(secret, accountId) {
 
 // Release may create a transfer only when the original PaymentIntent is visible
 // on the same test secret that will create it, and that secret is not Live.
-function releaseUsesOriginAccount({ secretKind, intentRetrieved, intentLivemode, sameAccount }) {
+function platformSecretOwnsAccount(secret, accountId) {
+    const kind = keyKind(secret, 'sk_test_', 'sk_live_');
+    if (kind !== 'test' && kind !== 'live') return false;
+    const body = new RegExp('^sk_' + kind + '_51([A-Za-z0-9]{8,})').exec(String(secret || ''));
+    const account = /^acct_1([A-Za-z0-9]{8,24})$/.exec(String(accountId || ''));
+    if (!body || !account) return false;
+    return body[1].startsWith(account[1]);
+}
+
+function releaseUsesOriginAccount({ secretKind, intentRetrieved, intentLivemode, sameAccount, liveBeta }) {
     if (secretKind === 'live' || intentLivemode === true) {
-        return { ok: false, createTransfer: false, code: 'LIVE_TRANSFER_FORBIDDEN' };
+        if (liveBeta !== true || secretKind !== 'live' || intentLivemode !== true) {
+            return { ok: false, createTransfer: false, code: secretKind === 'live' && intentLivemode === true ? 'LIVE_TRANSFER_FORBIDDEN' : (liveBeta === true ? 'STRIPE_MODE_MISMATCH' : 'LIVE_TRANSFER_FORBIDDEN') };
+        }
+        if (intentRetrieved !== true) return { ok: false, createTransfer: false, code: 'PAYMENT_ACCOUNT_UNKNOWN' };
+        if (sameAccount !== true) return { ok: false, createTransfer: false, code: 'STRIPE_ACCOUNT_MISMATCH' };
+        return { ok: true, createTransfer: true, code: 'SAME_LIVE_ACCOUNT' };
     }
     if (secretKind !== 'test') return { ok: false, createTransfer: false, code: 'STRIPE_MODE_UNKNOWN' };
     if (intentRetrieved !== true || intentLivemode !== false) {
@@ -3267,6 +3390,13 @@ module.exports = {
     stripeTestBetaUserIds,
     stripeTestBetaReady,
     stripeTestBetaPartiesAllowed,
+    LIVE_BETA_SERVICE_CEILING_CENTS,
+    stripeLiveBetaUserIds,
+    stripeLiveBetaPartiesAllowed,
+    loadStripeLiveBetaAllowlist,
+    userMayUseStripeLiveBeta,
+    liveBetaMoneyDecision,
+    liveWebhookEndpointReport,
     saintMartinDutchSideBlocked,
     loadStripeTestBetaAllowlist,
     userMayUseStripeTestBeta,
@@ -3402,6 +3532,7 @@ module.exports = {
     liveRefundDecision,
     transferModeMatches,
     secretOwnsAccount,
+    platformSecretOwnsAccount,
     releaseUsesOriginAccount,
     constructStripeWebhookEvent,
     webhookVerifyAtSourceEnabled,

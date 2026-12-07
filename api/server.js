@@ -25,6 +25,13 @@ const {
     loadStripeTestBetaAllowlist,
     stripeTestBetaUserIds,
     stripeTestBetaPartiesAllowed,
+    loadStripeLiveBetaAllowlist,
+    stripeLiveBetaUserIds,
+    stripeLiveBetaPartiesAllowed,
+    userMayUseStripeLiveBeta,
+    liveBetaMoneyDecision,
+    LIVE_BETA_SERVICE_CEILING_CENTS,
+    platformSecretOwnsAccount,
     saintMartinDutchSideBlocked,
     PAYMENTS_COMING_SOON_MESSAGE,
     STRIPE_TEST_NOTICE,
@@ -472,17 +479,24 @@ app.use(async (req, res, next) => {
     const webhook = isStripeWebhookPath(path);
     let userId = null;
     let allowlist;
-    if (!webhook && stripeTestBetaReady(process.env).open) {
+    let liveAllowlist;
+    if (!webhook && liveArmingComplete(process.env)) {
+        const user = await bearerUser(req);
+        userId = user && user.id;
+        const stored = await loadStripeLiveBetaAllowlist(supabaseAdmin);
+        liveAllowlist = Array.isArray(stored) ? stored : stripeLiveBetaUserIds(process.env);
+    } else if (!webhook && stripeTestBetaReady(process.env).open) {
         const user = await bearerUser(req);
         userId = user && user.id;
         const stored = await loadStripeTestBetaAllowlist(supabaseAdmin);
         allowlist = Array.isArray(stored) ? stored : stripeTestBetaUserIds(process.env);
     }
-    const access = publicPaymentAccess(process.env, { webhook, userId, allowlist });
+    const access = publicPaymentAccess(process.env, { webhook, userId, allowlist, liveAllowlist });
     if (!access.allow) {
         return res.status(access.status).json({ success: false, code: access.code, error: access.error });
     }
-    req.stripeTestBeta = true;
+    req.stripeTestBeta = access.code === 'STRIPE_TEST_BETA';
+    req.stripeLiveBeta = access.code === 'STRIPE_LIVE_BETA';
     return next();
 });
 
@@ -502,6 +516,21 @@ function stripeRuntime() {
         if (!beta.open || inspected.mode !== 'test') return { inspected, stripe: null };
     }
     return { inspected, stripe: require('stripe')(secret) };
+}
+
+async function liveBetaAllowlistIds() {
+    const stored = await loadStripeLiveBetaAllowlist(supabaseAdmin);
+    return Array.isArray(stored) ? stored : stripeLiveBetaUserIds(process.env);
+}
+
+async function liveBetaPaymentAllowed(payment) {
+    if (!payment || payment.stripe_funds !== 'live') return false;
+    return liveBetaMoneyDecision(process.env, {
+        allowlist: await liveBetaAllowlistIds(),
+        requesterId: payment.requester_id,
+        providerId: payment.provider_id,
+        serviceCents: Number(payment.service_amount_cents)
+    }).ok === true;
 }
 
 app.get('/v1/payments/finance-snapshot', async (req, res) => {
@@ -572,7 +601,9 @@ app.get('/v1/payments/config', (req, res) => {
     const inspected = inspectStripeEnv(keys);
     const publishableKey = String(keys.STRIPE_PUBLISHABLE_KEY || '');
     if (publicPaymentsClosed(process.env)) {
-        if (req.stripeTestBeta !== true || inspected.mode !== 'test' || !publishableKey.startsWith('pk_test_') || publishableKey.startsWith('pk_live_')) {
+        const liveConfig = req.stripeLiveBeta === true && inspected.mode === 'live' && publishableKey.startsWith('pk_live_');
+        const testConfig = req.stripeTestBeta === true && inspected.mode === 'test' && publishableKey.startsWith('pk_test_') && !publishableKey.startsWith('pk_live_');
+        if (!liveConfig && !testConfig) {
             return res.status(503).json({
                 success: false,
                 code: inspected.mode === 'live' || publishableKey.startsWith('pk_live_') || process.env.STRIPE_LIVE_ENABLED === 'true' ? 'STRIPE_LIVE_DISABLED' : 'PAYMENTS_COMING_SOON',
@@ -594,7 +625,8 @@ app.get('/v1/payments/config', (req, res) => {
         publishableKey,
         stripeReady: inspected.allowsSecretUse && inspected.allowsPublishableUse,
         stripe_mode: inspected.mode,
-        ...(publicPaymentsClosed(process.env) ? { payments_audience: 'stripe_test_beta', test_notice: STRIPE_TEST_NOTICE } : {}),
+        ...(req.stripeLiveBeta === true ? { payments_audience: 'stripe_live_beta', live_ceiling_cents: LIVE_BETA_SERVICE_CEILING_CENTS } : {}),
+        ...(req.stripeTestBeta === true ? { payments_audience: 'stripe_test_beta', test_notice: STRIPE_TEST_NOTICE } : {}),
         customer_fee_refund: feePolicy.ok ? (feePolicy.includeCustomerFee ? 'refund' : 'retain') : feePolicy.code,
         auto_refund_enabled: preTransferRefundExecutionEnabled() === true
             && String(process.env.STRIPE_TEST_AUTO_REFUND || '') === 'true'
@@ -1006,14 +1038,18 @@ app.post('/v1/payments/connect/account-session', async (req, res) => {
         const user = await requireBearerUser(req);
         if (!user) return res.status(401).json({ error: 'Authentification requise.' });
         const runtime = stripeRuntime();
-        if (!runtime.stripe || runtime.inspected.mode !== 'test') {
+        const liveSession = runtime.inspected.mode === 'live'
+            && userMayUseStripeLiveBeta(process.env, user.id, await liveBetaAllowlistIds());
+        if (!runtime.stripe || (runtime.inspected.mode !== 'test' && !liveSession)) {
             return res.status(503).json({
                 code: runtime.inspected && runtime.inspected.liveBlocked ? 'STRIPE_LIVE_DISABLED' : 'STRIPE_CONFIG_MISSING',
                 error: 'Stripe test indisponible.'
             });
         }
         const publishable = String(stripeKeysForRuntime(process.env).STRIPE_PUBLISHABLE_KEY || '');
-        if (!publishable.startsWith('pk_test_') || publishable.startsWith('pk_live_')) {
+        const testKey = runtime.inspected.mode === 'test' && publishable.startsWith('pk_test_') && !publishable.startsWith('pk_live_');
+        const liveKey = liveSession && publishable.startsWith('pk_live_');
+        if (!testKey && !liveKey) {
             return res.status(503).json({ code: 'STRIPE_LIVE_DISABLED', error: 'Stripe test indisponible.' });
         }
         const loaded = await loadConnectProfile(user.id, runtime.inspected.mode);
@@ -5180,15 +5216,17 @@ app.post('/v1/payments/create-milestone-intent', async (req, res) => {
         }
         const storedBeta = await loadStripeTestBetaAllowlist(supabaseAdmin);
         const betaIds = Array.isArray(storedBeta) ? storedBeta : stripeTestBetaUserIds(process.env);
-        if (publicPaymentsClosed(process.env) && !stripeTestBetaPartiesAllowed(betaIds, mission.requester_id, quote.provider_id)) {
+        const liveIds = liveArmingComplete(process.env) ? await liveBetaAllowlistIds() : [];
+        const liveParties = stripeLiveBetaPartiesAllowed(liveIds, mission.requester_id, quote.provider_id);
+        if (publicPaymentsClosed(process.env) && !stripeTestBetaPartiesAllowed(betaIds, mission.requester_id, quote.provider_id) && !liveParties) {
             return res.status(503).json({
                 success: false,
-                code: 'PAYMENTS_COMING_SOON',
-                error: PAYMENTS_COMING_SOON_MESSAGE
+                code: liveArmingComplete(process.env) ? 'PAYMENTS_INTAKE_CLOSED' : 'PAYMENTS_COMING_SOON',
+                error: liveArmingComplete(process.env) ? 'Les nouveaux paiements sont fermés. Aucun paiement n’a été créé.' : PAYMENTS_COMING_SOON_MESSAGE
             });
         }
         const intake = newPaymentIntakeDecision(process.env);
-        if (!intake.open) {
+        if (!intake.open && !liveParties) {
             return res.status(503).json({
                 code: intake.code,
                 error: 'Les nouveaux paiements sont fermés. Aucun paiement n’a été créé.'
@@ -5249,10 +5287,31 @@ app.post('/v1/payments/create-milestone-intent', async (req, res) => {
             });
         }
         const stripe = payRuntime.stripe;
-        if (mission.stripe_funds === 'live' || payRuntime.inspected.mode !== 'test') {
+        const liveMoney = liveBetaMoneyDecision(process.env, {
+            allowlist: liveIds,
+            requesterId: mission.requester_id,
+            providerId: quote.provider_id,
+            serviceCents: Number(financials.service_amount_cents)
+        });
+        const expectLive = payRuntime.inspected.mode === 'live' && liveMoney.ok === true;
+        if (payRuntime.inspected.mode === 'live' && !liveMoney.ok) {
+            return res.status(503).json({
+                code: liveMoney.code === 'LIVE_BETA_CEILING' ? 'LIVE_BETA_CEILING' : 'PAYMENTS_INTAKE_CLOSED',
+                error: liveMoney.code === 'LIVE_BETA_CEILING'
+                    ? 'Cette recette Live est plafonnée à 20 €. Aucun paiement n’a été créé.'
+                    : 'Les nouveaux paiements sont fermés. Aucun paiement n’a été créé.'
+            });
+        }
+        if (!expectLive && (mission.stripe_funds === 'live' || payRuntime.inspected.mode !== 'test')) {
             return res.status(503).json({
                 code: 'STRIPE_LIVE_DISABLED',
                 error: 'Stripe Live est désactivé. Aucun paiement n’a été créé.'
+            });
+        }
+        if (expectLive && mission.stripe_funds === 'test') {
+            return res.status(409).json({
+                code: 'STRIPE_MODE_MISMATCH',
+                error: 'Cette mission est déjà marquée en test. Aucun paiement Live n’a été créé.'
             });
         }
         const intentMetadata = (paymentId) => ({
@@ -5469,23 +5528,30 @@ app.post('/v1/payments/create-milestone-intent', async (req, res) => {
         }, {
             idempotencyKey: paymentIntentIdempotencyKey(milestone.id, paymentRecord.id)
         });
-        if (paymentIntent.livemode === true) {
+        if (paymentIntent.livemode === true && !expectLive) {
             return res.status(503).json({
                 code: 'STRIPE_LIVE_DISABLED',
                 error: 'Stripe Live est désactivé. Aucun paiement n’a été enregistré.'
             });
         }
+        if (paymentIntent.livemode !== true && expectLive) {
+            return res.status(503).json({
+                code: 'STRIPE_MODE_MISMATCH',
+                error: 'Le paiement n’est pas en mode Live. Aucun paiement n’a été enregistré.'
+            });
+        }
+        const fundsMode = paymentIntent.livemode === true ? 'live' : 'test';
         const markedPayment = await supabaseAdmin
             .from('payments')
-            .update({ stripe_funds: 'test' })
+            .update({ stripe_funds: fundsMode })
             .eq('id', paymentRecord.id)
             .select('id')
             .maybeSingle();
         const markedMission = await supabaseAdmin
             .from('missions')
-            .update({ stripe_funds: 'test' })
+            .update({ stripe_funds: fundsMode })
             .eq('id', mission.id)
-            .or('stripe_funds.is.null,stripe_funds.eq.test')
+            .or(fundsMode === 'live' ? 'stripe_funds.is.null,stripe_funds.eq.live' : 'stripe_funds.is.null,stripe_funds.eq.test')
             .select('id')
             .maybeSingle();
         if (markedPayment.error || !markedPayment.data || markedMission.error || !markedMission.data) {
@@ -5872,7 +5938,8 @@ async function retryMilestoneTransfer(milestoneId) {
         };
     }
 
-    const transferGate = liveTransferDecision(stripeKeysForRuntime(process.env));
+    const liveBetaTransfer = await liveBetaPaymentAllowed(payment);
+    const transferGate = liveTransferDecision(stripeKeysForRuntime(process.env), { liveBeta: liveBetaTransfer });
     if (!transferGate.ok) {
         return {
             success: false,
@@ -5918,7 +5985,8 @@ async function retryMilestoneTransfer(milestoneId) {
         secretKind: runtimeSecret.startsWith('sk_live_') ? 'live' : (runtimeSecret.startsWith('sk_test_') ? 'test' : 'invalid'),
         intentRetrieved: !!(originIntent && originIntent.id),
         intentLivemode: originIntent ? originIntent.livemode : null,
-        sameAccount: secretOwnsAccount(runtimeSecret, originAccountId)
+        sameAccount: liveBetaTransfer ? platformSecretOwnsAccount(runtimeSecret, originAccountId) : secretOwnsAccount(runtimeSecret, originAccountId),
+        liveBeta: liveBetaTransfer
     });
     if (!originDecision.ok) {
         return {
@@ -6091,7 +6159,7 @@ async function retryMilestoneTransfer(milestoneId) {
         };
         const sourceChargeId = stripeChargeId(payment.stripe_charge_id);
         if (sourceChargeId) transferParams.source_transaction = sourceChargeId;
-        const createGate = liveTransferDecision(runtimeKeys);
+        const createGate = liveTransferDecision(runtimeKeys, { liveBeta: liveBetaTransfer });
         if (!createGate.ok || !originDecision.ok) {
             if (lockedPayment.transfer_status === 'TRANSFER_PROCESSING') {
                 await supabaseAdmin
@@ -6280,7 +6348,7 @@ app.post('/v1/milestones/release-payment', async (req, res) => {
             });
         }
 
-        const releaseGate = liveTransferDecision(stripeKeysForRuntime(process.env));
+        const releaseGate = liveTransferDecision(stripeKeysForRuntime(process.env), { liveBeta: await liveBetaPaymentAllowed(payment) });
         if (!releaseGate.ok) {
             return res.status(409).json({
                 code: releaseGate.code,
@@ -6372,7 +6440,8 @@ app.post('/v1/milestones/claim-transfer', async (req, res) => {
             return res.status(403).json({ error: "Seul le Lyanneur prestataire peut réclamer ce versement." });
         }
 
-        const claimGate = liveTransferDecision(stripeKeysForRuntime(process.env));
+        const { data: claimPayment } = await milestoneMoneyPayment(milestone_id);
+        const claimGate = liveTransferDecision(stripeKeysForRuntime(process.env), { liveBeta: await liveBetaPaymentAllowed(claimPayment) });
         if (!claimGate.ok) {
             return res.status(409).json({
                 code: claimGate.code,
@@ -7213,7 +7282,8 @@ app.post('/v1/payments/refund-untransferred', async (req, res) => {
             livemode: facts.livemode,
             grantActive: grant.active === true,
             grantEvaluation: evaluatePreTransferRefundGrant(grant, facts),
-            providerConsented: String(milestone.cancellation_status || '') === 'ACCEPTED'
+            providerConsented: String(milestone.cancellation_status || '') === 'ACCEPTED',
+            liveBetaControlled: await liveBetaPaymentAllowed(payment)
         });
         if (prepared.code === 'FORBIDDEN') {
             return res.status(403).json({ error: 'Seul le demandeur peut annuler ce paiement.', code: prepared.code });
@@ -7295,8 +7365,9 @@ app.post('/v1/payments/refund-untransferred', async (req, res) => {
         }
 
         const refundCreateGate = liveRefundDecision(
-            process.env,
-            String(process.env.STRIPE_SECRET_KEY || '').startsWith('sk_live_') ? true : false
+            stripeKeysForRuntime(process.env),
+            payment && payment.stripe_funds === 'live',
+            { liveBeta: payment && payment.stripe_funds === 'live' && await liveBetaPaymentAllowed(payment) }
         );
         if (!refundCreateGate.ok) {
             return res.status(409).json({

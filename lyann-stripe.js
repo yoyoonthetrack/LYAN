@@ -95,7 +95,7 @@
             const message = outcome && outcome.error && outcome.error.message;
             throw new Error(message || data.error || 'Clé Stripe publique indisponible.');
         }
-        return data.publishableKey;
+        return data;
     }
 
     async function getStripe() {
@@ -106,8 +106,15 @@
                 if (typeof global.Stripe !== 'function') {
                     throw new Error('Stripe.js indisponible.');
                 }
-                const key = await fetchPublishableKey();
-                if (!key || !String(key).startsWith('pk_test_') || String(key).startsWith('pk_live_')) {
+                const data = await fetchPublishableKey();
+                const key = String(data && data.publishableKey || '');
+                const testKey = key.startsWith('pk_test_') && !key.startsWith('pk_live_');
+                const liveKey = key.startsWith('pk_live_')
+                    && data.stripe_mode === 'live'
+                    && data.payments_audience === 'stripe_live_beta'
+                    && data.live_ceiling_cents === 2000
+                    && data.auto_refund_enabled !== true;
+                if (!testKey && !liveKey) {
                     throw new Error('Clé Stripe publique invalide.');
                 }
                 stripe = global.Stripe(key);

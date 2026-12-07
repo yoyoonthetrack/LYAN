@@ -3287,6 +3287,7 @@ function notifyActionUnavailable(err) {
 const STRIPE_TEST_NOTICE = 'Mode test — Aucun argent réel';
 const PAYMENTS_PAUSED_MESSAGE = 'Le paiement sécurisé est temporairement indisponible. La mission ne démarre pas tant que le paiement n’est pas sécurisé.';
 let securePaymentsOpen = null;
+let paymentsAudience = '';
 let paymentsConfigCheck = null;
 let paymentsConfigCheckedAt = 0;
 const PAYMENTS_CONFIG_TTL_MS = 60000;
@@ -3309,12 +3310,21 @@ async function readStripeTestCheckoutAllowed() {
             const outcome = await client.authorizedBackendJson('/v1/payments/config', { method: 'GET' });
             const data = outcome && outcome.data;
             const key = String(data && data.publishableKey || '');
-            allowed = !!(outcome && !outcome.error && data
+            const testCheckout = !!(outcome && !outcome.error && data
                 && data.stripe_mode === 'test'
                 && key.startsWith('pk_test_')
                 && !key.startsWith('pk_live_')
                 && data.payments_audience === 'stripe_test_beta'
                 && data.test_notice === STRIPE_TEST_NOTICE);
+            const liveCheckout = !!(outcome && !outcome.error && data
+                && data.stripe_mode === 'live'
+                && key.startsWith('pk_live_')
+                && !key.startsWith('pk_test_')
+                && data.payments_audience === 'stripe_live_beta'
+                && data.live_ceiling_cents === 2000
+                && data.auto_refund_enabled !== true);
+            allowed = testCheckout || liveCheckout;
+            paymentsAudience = testCheckout ? 'stripe_test_beta' : (liveCheckout ? 'stripe_live_beta' : '');
             answered = !!(outcome && !outcome.error);
         }
     } catch (_) {
@@ -3336,7 +3346,7 @@ function showStripeTestNotice() {
         note.style.cssText = 'margin:0 0 12px;padding:10px 12px;border-radius:12px;background:#F4EFE4;color:#1F2A24;font-weight:700;';
         overlay.insertBefore(note, overlay.firstChild);
     }
-    note.textContent = STRIPE_TEST_NOTICE;
+    note.textContent = paymentsAudience === 'stripe_live_beta' ? 'Paiement réel, plafonné à 20 €.' : STRIPE_TEST_NOTICE;
 }
 
 async function handleChatAction(actionId, missionOrExtra = null, extraDataInput = null) {
