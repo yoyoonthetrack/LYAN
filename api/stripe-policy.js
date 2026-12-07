@@ -3193,9 +3193,9 @@ function resumePaymentDecision(payment) {
 const REUSABLE_INTENT_STATUSES = new Set(['requires_payment_method', 'requires_confirmation', 'requires_action']);
 const CONFIRMING_INTENT_STATUSES = new Set(['processing', 'requires_capture', 'succeeded']);
 
-function failedIntentRetryDecision(payment, intent, milestoneId) {
+function failedIntentRetryDecision(payment, intent, milestoneId, liveBeta) {
     if (!payment || !intent) return { action: 'block', code: 'PAIEMENT_A_VERIFIER' };
-    if (intent.livemode === true) return { action: 'block', code: 'STRIPE_MODE_MISMATCH' };
+    if (intent.livemode === true && liveBeta !== true) return { action: 'block', code: 'STRIPE_MODE_MISMATCH' };
     const status = String(intent.status || '');
     if (CONFIRMING_INTENT_STATUSES.has(status)) return { action: 'wait', code: 'PAIEMENT_EN_CONFIRMATION' };
     if (status === 'canceled') return { action: 'create', code: 'PREVIOUS_INTENT_CANCELED' };

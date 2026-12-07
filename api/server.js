@@ -5416,7 +5416,7 @@ app.post('/v1/payments/create-milestone-intent', async (req, res) => {
         let retryIntent = null;
         for (const row of failedRows || []) {
             const intent = await stripe.paymentIntents.retrieve(row.stripe_payment_intent_id);
-            const retry = failedIntentRetryDecision(row, intent, milestone.id);
+            const retry = failedIntentRetryDecision(row, intent, milestone.id, expectLive);
             if (retry.action === 'wait') {
                 return res.status(409).json({
                     code: retry.code,

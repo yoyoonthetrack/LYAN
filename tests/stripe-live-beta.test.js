@@ -18,7 +18,9 @@ const {
     releaseUsesOriginAccount,
     platformSecretOwnsAccount,
     preTransferRefundExecutionEnabled,
-    preparePreTransferRefund
+    preparePreTransferRefund,
+    failedIntentRetryDecision,
+    admitStripeWebhookEvent
 } = require('../api/stripe-policy');
 
 const A = '11111111-1111-4111-8111-111111111111';
@@ -118,6 +120,20 @@ test('le versement et le remboursement Live restent fermés hors bêta, et l’e
     });
     assert.equal(blocked.execute, false);
     assert.equal(blocked.code, 'LIVE_REFUNDS_CLOSED');
+});
+
+test('une tentative Live répétée réutilise le même paiement, et la désactivation fige l’argent déjà engagé', () => {
+    const row = { customer_total_cents: 2149 };
+    const open = { status: 'requires_payment_method', livemode: true, amount: 2149, currency: 'eur', metadata: { milestone_id: 'm-1' } };
+    assert.equal(failedIntentRetryDecision(row, open, 'm-1').code, 'STRIPE_MODE_MISMATCH');
+    assert.equal(failedIntentRetryDecision(row, open, 'm-1', true).action, 'reuse');
+    assert.equal(failedIntentRetryDecision(row, { ...open, status: 'processing' }, 'm-1', true).action, 'wait');
+    assert.equal(admitStripeWebhookEvent({ livemode: true, id: 'evt_1' }, { ...armed, STRIPE_LIVE_ENABLED: 'false' }).code, 'LIVE_EVENT_BLOCKED');
+    assert.equal(admitStripeWebhookEvent({ livemode: true, id: 'evt_1' }, armed).code, 'ADMITTED');
+    assert.equal(liveTransferDecision({ STRIPE_SECRET_KEY: 'sk_test_placeholder' }, { liveBeta: true }).code, 'TEST_TRANSFERS_UNCHANGED');
+    assert.equal(releaseUsesOriginAccount({
+        secretKind: 'test', intentRetrieved: false, intentLivemode: null, sameAccount: false, liveBeta: true
+    }).code, 'PAYMENT_ACCOUNT_UNKNOWN');
 });
 
 test('le contrôle des webhooks Live ne dépend d’aucun secret', () => {
