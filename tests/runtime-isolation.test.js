@@ -36,7 +36,8 @@ test('staging can publish from its own site, production cannot', () => {
         SUPABASE_URL: 'https://gzispjfoywklpqatjyop.supabase.co'
     }), false);
     assert.equal(browserOriginAllowed('https://evil.vercel.app', staging), false);
-    assert.equal(browserOriginAllowed('https://lyann-rebuild-preview-emjh61hla-yoyo-d85d.vercel.app', { SUPABASE_URL: 'https://bmbmdnytctdxktwjmmqn.supabase.co' }), true);
+    assert.equal(browserOriginAllowed('https://lyann-rebuild-preview-fqyd5vvel-yoyo-d85d.vercel.app', { SUPABASE_URL: 'https://bmbmdnytctdxktwjmmqn.supabase.co' }), true);
+    assert.equal(browserOriginAllowed('https://lyann-rebuild-preview-emjh61hla-yoyo-d85d.vercel.app', { SUPABASE_URL: 'https://bmbmdnytctdxktwjmmqn.supabase.co' }), false);
     assert.equal(browserOriginAllowed('https://lyann-rebuild-preview-autre-yoyo-d85d.vercel.app', { SUPABASE_URL: 'https://bmbmdnytctdxktwjmmqn.supabase.co' }), false);
     assert.equal(browserOriginAllowed('https://lyann-staging-preview.vercel.app.evil.example', staging), false);
     assert.equal(browserOriginAllowed('http://lyann-staging-preview-lstb80zsq-yoyo-d85d.vercel.app', staging), false);

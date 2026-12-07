@@ -171,8 +171,8 @@ function browserOriginAllowed(origin, env) {
         'https://localhost'
     ]);
     if (known.has(origin)) return true;
-    // Recette web du build iOS 27 : une origine exacte, jamais un motif.
-    if (origin === 'https://lyann-rebuild-preview-emjh61hla-yoyo-d85d.vercel.app') return true;
+    // Recette web du build iOS 28 : une origine exacte, jamais un motif.
+    if (origin === 'https://lyann-rebuild-preview-fqyd5vvel-yoyo-d85d.vercel.app') return true;
     const ref = supabaseRefFromUrl((env && (env.SUPABASE_URL || env.LYANN_SUPABASE_URL)) || '');
     if (ref !== STAGING_REF) return false;
     return origin === 'https://staging.lyann.app' || stagingPreviewOrigin(origin) || loopbackBrowserOrigin(origin, env);
