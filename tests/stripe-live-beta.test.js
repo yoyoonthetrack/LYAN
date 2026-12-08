@@ -11,6 +11,7 @@ const {
     stripeLiveBetaPartiesAllowed,
     userMayUseStripeLiveBeta,
     liveBetaMoneyDecision,
+    eventDestinationEndpoint,
     liveWebhookEndpointReport,
     LIVE_WEBHOOK_PLAN,
     LIVE_BETA_SERVICE_CEILING_CENTS,
@@ -164,6 +165,33 @@ test('le contrôle des webhooks Live ne dépend d’aucun secret', () => {
     assert.equal(missing.ok, false);
     assert.ok(missing.missingMoney.includes('charge.dispute.created'));
     assert.equal(JSON.stringify(missing).includes('whsec_'), false);
+    const v1 = {
+        url: LIVE_WEBHOOK_PLAN.endpoint,
+        status: 'enabled',
+        livemode: true,
+        enabled_events: [...LIVE_WEBHOOK_PLAN.platformEvents, 'account.updated', 'payout.paid', 'payout.failed']
+    };
+    const thin = eventDestinationEndpoint({
+        type: 'webhook_endpoint',
+        status: 'enabled',
+        event_payload: 'thin',
+        webhook_endpoint: { url: LIVE_WEBHOOK_PLAN.endpoint },
+        enabled_events: [
+            'v2.core.account.updated',
+            'v2.core.account[configuration.recipient].updated',
+            'v2.core.account[configuration.recipient].capability_status_updated',
+            'v2.core.account[requirements].updated',
+            'v1.payout.paid',
+            'v1.payout.failed'
+        ]
+    });
+    assert.equal(liveWebhookEndpointReport([v1]).missingConnect.length, 6);
+    assert.equal(eventDestinationEndpoint({
+        type: 'webhook_endpoint', status: 'enabled', livemode: true, enabled_events: ['v2.core.account.updated']
+    }), null);
+    assert.equal(liveWebhookEndpointReport([v1, thin]).ok, true);
+    const checker = fs.readFileSync('scripts/verify-live-webhooks.js', 'utf8');
+    assert.equal(checker.includes("include: ['webhook_endpoint.url']"), true);
 });
 
 test('suspendre les nouveaux encaissements Live laisse les webhooks et les paiements déjà engagés', () => {

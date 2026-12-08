@@ -212,9 +212,16 @@ test('a live process ignores the CLI webhook secret and a thin payout can be com
         STRIPE_EVENT_DESTINATION_SECRET: 'whsec_thin',
         STRIPE_CLI_WEBHOOK_SECRET: 'whsec_cli',
         STRIPE_LIVE_WEBHOOK_SECRET: 'whsec_live_money',
-        STRIPE_LIVE_CONNECT_WEBHOOK_SECRET: 'whsec_live_connect'
+        STRIPE_LIVE_CONNECT_WEBHOOK_SECRET: 'whsec_live_connect',
+        STRIPE_LIVE_THIN_WEBHOOK_SECRET: 'whsec_live_thin'
     }, true);
     assert.deepEqual(secrets, ['whsec_live_money', 'whsec_live_connect']);
+    assert.deepEqual(webhookSigningSecrets({
+        STRIPE_LIVE_WEBHOOK_SECRET: 'whsec_live_money',
+        STRIPE_LIVE_CONNECT_WEBHOOK_SECRET: 'whsec_live_connect',
+        STRIPE_LIVE_THIN_WEBHOOK_SECRET: 'whsec_live_thin',
+        STRIPE_EVENT_DESTINATION_SECRET: 'whsec_thin'
+    }, true, 'thin'), ['whsec_live_thin', 'whsec_live_money', 'whsec_live_connect']);
     const testSecrets = webhookSigningSecrets({
         STRIPE_SECRET_KEY: 'sk_test_unit',
         STRIPE_WEBHOOK_SECRET: 'whsec_snapshot',
@@ -390,10 +397,12 @@ test('snapshot and thin events verify with separate secrets and Stripe event nam
     assert.equal(wrong.code, 'STRIPE_SIGNATURE_INVALID');
     const liveSecret = `whsec_${Buffer.from('live-money-secret').toString('base64')}`;
     const connectSecret = `whsec_${Buffer.from('live-connect-secret').toString('base64')}`;
+    const liveThinSecret = `whsec_${Buffer.from('live-thin-secret').toString('base64')}`;
     const separated = {
         ...env,
         STRIPE_LIVE_WEBHOOK_SECRET: liveSecret,
-        STRIPE_LIVE_CONNECT_WEBHOOK_SECRET: connectSecret
+        STRIPE_LIVE_CONNECT_WEBHOOK_SECRET: connectSecret,
+        STRIPE_LIVE_THIN_WEBHOOK_SECRET: liveThinSecret
     };
     const livePayload = JSON.stringify({
         id: 'evt_live',
@@ -410,6 +419,29 @@ test('snapshot and thin events verify with separate secrets and Stripe event nam
     assert.equal(constructStripeWebhookEvent(stripe, livePayload, testHeaderOnLive, separated).code, 'STRIPE_SIGNATURE_INVALID');
     const liveHeaderOnTest = stripe.webhooks.generateTestHeaderString({ payload: snapshotPayload, secret: liveSecret });
     assert.equal(constructStripeWebhookEvent(stripe, snapshotPayload, liveHeaderOnTest, separated).code, 'STRIPE_SIGNATURE_INVALID');
+    const liveThinPayload = JSON.stringify({
+        id: 'evt_live_thin',
+        object: 'v2.core.event',
+        type: 'v2.core.account.updated',
+        livemode: true,
+        context: 'acct_live_provider',
+        related_object: { id: 'acct_live_provider', type: 'v2.core.account', url: '/v2/core/accounts/acct_live_provider' }
+    });
+    const liveThinHeader = stripe.webhooks.generateTestHeaderString({ payload: liveThinPayload, secret: liveThinSecret });
+    const thinOnSnapshot = stripe.webhooks.generateTestHeaderString({ payload: livePayload, secret: liveThinSecret });
+    const testThinOnLive = stripe.webhooks.generateTestHeaderString({ payload: liveThinPayload, secret: thinSecret });
+    const liveThinOnTest = stripe.webhooks.generateTestHeaderString({ payload: thinPayload, secret: liveThinSecret });
+    const verifiedThin = constructStripeWebhookEvent(stripe, liveThinPayload, liveThinHeader, separated);
+    assert.equal(verifiedThin.ok, true);
+    assert.equal(verifiedThin.thin, true);
+    assert.equal(verifiedThin.event.type, 'v2.core.account.updated');
+    assert.equal(verifiedThin.event.account, 'acct_live_provider');
+    assert.equal(thinMoneyEvent(verifiedThin.event), false);
+    assert.equal(webhookEventWriteRow(verifiedThin.event).stripe_event_id, 'evt_live_thin');
+    assert.equal(claimWebhookDecision({ status: 'processed' }).action, 'duplicate');
+    assert.equal(constructStripeWebhookEvent(stripe, livePayload, thinOnSnapshot, separated).code, 'STRIPE_SIGNATURE_INVALID');
+    assert.equal(constructStripeWebhookEvent(stripe, liveThinPayload, testThinOnLive, separated).code, 'STRIPE_SIGNATURE_INVALID');
+    assert.equal(constructStripeWebhookEvent(stripe, thinPayload, liveThinOnTest, separated).code, 'STRIPE_SIGNATURE_INVALID');
     const classic = fs.readFileSync('node_modules/stripe/esm/resources/WebhookEndpoints.d.ts', 'utf8');
     const known = fs.readFileSync('node_modules/stripe/esm/StripeEventNotificationHandler.js', 'utf8');
     for (const name of LIVE_WEBHOOK_PLAN.platformEvents) {
@@ -430,6 +462,13 @@ test('snapshot and thin events verify with separate secrets and Stripe event nam
         assert.equal(classic.includes(`'${name}'`), false, name);
     }
     const server = fs.readFileSync('api/server.js', 'utf8');
+    const handled = server.slice(server.indexOf('switch (event.type)'), server.indexOf('default:'));
+    for (const name of ['account.updated', 'payout.paid', 'payout.failed', 'v2.core.account.updated', 'v1.payout.paid', 'v1.payout.failed']) {
+        assert.equal(handled.includes(`case '${name}'`), true, name);
+    }
+    for (const unused of ['capability.updated', 'person.updated', 'person.created', 'account.application.authorized', 'account.application.deauthorized', 'payout.created', 'payout.updated', 'account.external_account.created']) {
+        assert.equal(handled.includes(`case '${unused}'`), false, unused);
+    }
     const legacy = server.slice(server.indexOf("app.post('/v1/payments/create-intent'"));
     const legacyHead = legacy.slice(0, legacy.indexOf('paymentIntents.create'));
     assert.match(legacyHead, /newPaymentIntakeDecision/);

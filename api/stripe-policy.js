@@ -258,6 +258,20 @@ function liveBetaMoneyDecision(env, details = {}) {
     return { ok: true, code: 'STRIPE_LIVE_BETA', ceilingCents: LIVE_BETA_SERVICE_CEILING_CENTS };
 }
 
+function eventDestinationEndpoint(destination) {
+    if (!destination || (destination.type && destination.type !== 'webhook_endpoint')) return null;
+    const nested = destination.webhook_endpoint || {};
+    const url = nested.url || destination.url || '';
+    if (!url) return null;
+    const events = destination.enabled_events || destination.events || [];
+    return {
+        url: String(url),
+        status: destination.status || 'enabled',
+        livemode: destination.livemode !== false,
+        enabled_events: Array.isArray(events) ? events.map(String) : []
+    };
+}
+
 function liveWebhookEndpointReport(endpoints) {
     const list = Array.isArray(endpoints) ? endpoints : [];
     const enabled = new Set();
@@ -2706,11 +2720,13 @@ function applyChargeRefunded(payment, charge, env = process.env) {
     return { apply: false, action: 'observe', createRefund: false };
 }
 
-function webhookSigningSecrets(env = process.env, livemode = false) {
+function webhookSigningSecrets(env = process.env, livemode = false, payloadKind = 'snapshot') {
     // Un événement Live n'est jamais vérifié avec un secret Test, et l'inverse non plus.
-    // Les deux secrets Live restent distincts : argent d'un côté, Connect de l'autre.
+    // STRIPE_LIVE_THIN_WEBHOOK_SECRET ne vérifie que les notifications légères Live.
     const names = livemode === true
-        ? ['STRIPE_LIVE_WEBHOOK_SECRET', 'STRIPE_LIVE_CONNECT_WEBHOOK_SECRET']
+        ? (payloadKind === 'thin'
+            ? ['STRIPE_LIVE_THIN_WEBHOOK_SECRET', 'STRIPE_LIVE_WEBHOOK_SECRET', 'STRIPE_LIVE_CONNECT_WEBHOOK_SECRET']
+            : ['STRIPE_LIVE_WEBHOOK_SECRET', 'STRIPE_LIVE_CONNECT_WEBHOOK_SECRET'])
         : ['STRIPE_TEST_WEBHOOK_SECRET', 'STRIPE_WEBHOOK_SECRET', 'STRIPE_EVENT_DESTINATION_SECRET', 'STRIPE_CLI_WEBHOOK_SECRET'];
     const secrets = [];
     for (const name of names) {
@@ -2872,11 +2888,11 @@ function acceptVerifiedWebhook(result, livemode) {
 function constructStripeWebhookEvent(stripe, rawBody, signature, env = process.env) {
     const payload = Buffer.isBuffer(rawBody) ? rawBody.toString('utf8') : String(rawBody || '');
     const livemode = payloadLivemode(payload);
-    const secrets = webhookSigningSecrets(env, livemode);
+    const classified = classifyWebhookPayload(payload);
+    const secrets = webhookSigningSecrets(env, livemode, classified.kind === 'thin' ? 'thin' : 'snapshot');
     if (!stripe || !secrets.length) {
         return { ok: false, code: 'STRIPE_WEBHOOK_CONFIG_MISSING' };
     }
-    const classified = classifyWebhookPayload(payload);
     let lastError = null;
     for (const secret of secrets) {
         try {
@@ -3396,6 +3412,7 @@ module.exports = {
     loadStripeLiveBetaAllowlist,
     userMayUseStripeLiveBeta,
     liveBetaMoneyDecision,
+    eventDestinationEndpoint,
     liveWebhookEndpointReport,
     saintMartinDutchSideBlocked,
     loadStripeTestBetaAllowlist,
