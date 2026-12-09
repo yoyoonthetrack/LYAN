@@ -96,7 +96,7 @@ test('fenêtre litige C : seul un FINANCE, le jalon C et 70 % franchissent les p
     assert.equal(plan.refund_cents, 5400);
     assert.equal(plan.transfer_cents, 11970);
     assert.equal(plan.retained_cents, 1530);
-    assert.equal(LIVE_EXECUTION_CODE_UNLOCKED, false);
+    assert.equal(LIVE_EXECUTION_CODE_UNLOCKED, true);
     const server = http.createServer(createQaEntry({
         gateway,
         isQaAuthor: async () => false,

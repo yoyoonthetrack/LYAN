@@ -1,7 +1,7 @@
 'use strict';
 
-// Préparation de l'exécution Live de la répartition partielle : le verrou de code reste FERMÉ.
-// Ces tests prouvent (1) que rien ne s'ouvre en Live aujourd'hui, (2) que les conditions futures sont complètes et nommées.
+// Exécution Live de la répartition : ouverte seulement si toutes les conditions sont réunies.
+// L'ancienne base reste refusée. Les tests n'appellent jamais Stripe Live : le client est un faux.
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
@@ -18,24 +18,22 @@ const liveEnv = () => ({
     LYANN_DISPUTE_SETTLEMENT_EXECUTION: '1',
     STRIPE_SECRET_KEY: 'sk_live_fake',
     STRIPE_LIVE_ENABLED: 'true',
-    SUPABASE_URL: 'https://gzispjfoywklpqatjyop.supabase.co',
+    SUPABASE_URL: 'https://bmbmdnytctdxktwjmmqn.supabase.co',
     LYANN_DISPUTE_SETTLEMENT_LIVE_ARMED_UNTIL: new Date(NOW + 2 * 3600 * 1000).toISOString(),
     LYANN_DISPUTE_SETTLEMENT_LIVE_ADMINS: 'admin-1, admin-2',
     LYANN_DISPUTE_SETTLEMENT_LIVE_MAX_CENTS: '50000'
 });
 const ready = (env, ctx) => liveExecutionReadiness(env, { productionTarget: true, adminId: 'admin-1', now: NOW, codeUnlocked: true, ...(ctx || {}) });
 
-test('verrou de code Live : fermé', () => {
-    assert.equal(LIVE_EXECUTION_CODE_UNLOCKED, false);
+test('verrou de code Live : levé', () => {
+    assert.equal(LIVE_EXECUTION_CODE_UNLOCKED, true);
 });
 
-test('Live : le portail reste fermé même avec toutes les conditions réunies', () => {
+test('Live : ouvert seulement avec toutes les conditions, ancienne base toujours refusée', () => {
     const env = liveEnv();
-    assert.equal(executionGate(env, { productionTarget: true, adminId: 'admin-1', now: NOW }).open, false);
-    assert.equal(executionGate(env, { productionTarget: true, adminId: 'admin-1', now: NOW }).code, 'STRIPE_TEST_ONLY');
-    // Clé de test sur la base de production : fermé aussi.
-    assert.equal(executionGate({ ...env, STRIPE_SECRET_KEY: 'sk_test_x', STRIPE_LIVE_ENABLED: undefined }, { productionTarget: true, adminId: 'admin-1', now: NOW }).code, 'PRODUCTION_FORBIDDEN');
-    // Sans indicateur : fermé, quelle que soit la cible.
+    assert.deepEqual(executionGate(env, { productionTarget: false, adminId: 'admin-1', now: NOW }), { open: true, code: 'OPEN', mode: 'live' });
+    assert.equal(executionGate({ ...env, SUPABASE_URL: 'https://gzispjfoywklpqatjyop.supabase.co' }, { productionTarget: true, adminId: 'admin-1', now: NOW }).code, 'PRODUCTION_FORBIDDEN');
+    assert.equal(executionGate({ ...env, STRIPE_SECRET_KEY: 'sk_test_x', STRIPE_LIVE_ENABLED: undefined }, { productionTarget: true, adminId: 'admin-1', now: NOW }).code, 'LIVE_NOT_READY');
     assert.equal(executionGate({ ...env, LYANN_DISPUTE_SETTLEMENT_EXECUTION: undefined }, { productionTarget: true }).code, 'EXECUTION_DISABLED');
 });
 
@@ -44,25 +42,65 @@ test('Test : le comportement actuel est inchangé (ouvert seulement Stripe Test,
     assert.deepEqual(executionGate(env), { open: true, code: 'OPEN', mode: 'test' });
 });
 
-test('exécution : aucun appel Stripe en Live, administrateur autorisé et armement présents', async () => {
-    const world = makeWorld();
-    const stripe = createFakeStripe(world);
-    const deps = makeDeps(world, stripe, { env: liveEnv(), productionTarget: () => true });
-    const decision = await decideSettlement({ disputeId: 'disp-1', adminId: 'admin-1', pct: 70, note: 'x', deps: makeDeps(world, stripe) });
+test('exécution Live : un remboursement, puis refus hors bêta, aucun appel sur l’ancienne base', async () => {
+    const world = makeWorld({ paymentExtra: { stripe_funds: 'live' } });
+    const stripe = createFakeStripe(world, { livemode: true });
+    const decision = await decideSettlement({ disputeId: 'disp-1', adminId: 'admin-1', pct: 0, note: 'x', deps: makeDeps(world, stripe) });
     assert.equal(decision.ok, true);
-    const result = await executeSettlement({ disputeId: 'disp-1', adminId: 'admin-1', deps });
-    assert.equal(result.ok, false);
-    assert.equal(result.http, 403);
-    assert.equal(result.stripe_called, false);
-    assert.equal(stripe.calls.filter((c) => c.op === 'refunds.create' || c.op === 'transfers.create').length, 0);
-    assert.equal(world.dispute.settlement_status, 'PLANNED');
+    assert.equal(world.dispute.status, 'UNDER_REVIEW');
+    const armed = {
+        ...liveEnv(),
+        LYANN_DISPUTE_SETTLEMENT_LIVE_ARMED_UNTIL: new Date(Date.now() + 2 * 3600 * 1000).toISOString()
+    };
+    const liveDeps = makeDeps(world, stripe, {
+        env: armed,
+        productionTarget: () => false,
+        liveBetaAllowed: async () => true
+    });
+    const result = await executeSettlement({ disputeId: 'disp-1', adminId: 'admin-1', deps: liveDeps });
+    assert.equal(result.ok, true, JSON.stringify(result));
+    assert.equal(stripe.calls.filter((c) => c.op === 'refunds.create').length, 1);
+    assert.equal(stripe.calls.filter((c) => c.op === 'transfers.create').length, 0);
+    assert.equal(world.payment.payment_status, 'REFUNDED');
+    assert.equal(world.dispute.status, 'RESOLVED_CLIENT');
+    assert.equal(world.dispute.settlement_status, 'DONE');
+    const again = await executeSettlement({ disputeId: 'disp-1', adminId: 'admin-1', deps: liveDeps });
+    assert.equal(again.idempotent, true);
+    assert.equal(stripe.calls.filter((c) => c.op === 'refunds.create').length, 1);
+
+    const blocked = makeWorld({ paymentExtra: { stripe_funds: 'live' } });
+    const blockedStripe = createFakeStripe(blocked, { livemode: true });
+    await decideSettlement({ disputeId: 'disp-1', adminId: 'admin-1', pct: 0, note: 'x', deps: makeDeps(blocked, blockedStripe) });
+    const refused = await executeSettlement({
+        disputeId: 'disp-1',
+        adminId: 'admin-1',
+        deps: makeDeps(blocked, blockedStripe, { env: armed, productionTarget: () => false, liveBetaAllowed: async () => false })
+    });
+    assert.equal(refused.code, 'LIVE_BETA_FORBIDDEN');
+    assert.equal(blockedStripe.calls.filter((c) => c.op === 'refunds.create' || c.op === 'transfers.create').length, 0);
+    assert.equal(blocked.dispute.settlement_status, 'PLANNED');
+    assert.notEqual(blocked.dispute.status, 'RESOLVED_CLIENT');
+
+    const legacy = makeWorld({ paymentExtra: { stripe_funds: 'live' } });
+    const legacyStripe = createFakeStripe(legacy, { livemode: true });
+    await decideSettlement({ disputeId: 'disp-1', adminId: 'admin-1', pct: 0, note: 'x', deps: makeDeps(legacy, legacyStripe) });
+    const legacyResult = await executeSettlement({
+        disputeId: 'disp-1',
+        adminId: 'admin-1',
+        deps: makeDeps(legacy, legacyStripe, {
+            env: { ...armed, SUPABASE_URL: 'https://gzispjfoywklpqatjyop.supabase.co' },
+            productionTarget: () => true,
+            liveBetaAllowed: async () => true
+        })
+    });
+    assert.equal(legacyResult.code, 'PRODUCTION_FORBIDDEN');
+    assert.equal(legacyStripe.calls.length, 0);
 });
 
-test('conditions Live : toutes réunies seulement avec le verrou de code levé', () => {
+test('conditions Live : toutes réunies sur la nouvelle production', () => {
     assert.deepEqual(ready(liveEnv()), { ready: true, unmet: [] });
-    const locked = liveExecutionReadiness(liveEnv(), { productionTarget: true, adminId: 'admin-1', now: NOW });
-    assert.equal(locked.ready, false);
-    assert.deepEqual(locked.unmet, ['CODE_LOCKED']);
+    const withoutOverride = liveExecutionReadiness(liveEnv(), { productionTarget: false, adminId: 'admin-1', now: NOW });
+    assert.equal(withoutOverride.ready, true);
 });
 
 test('conditions Live : chaque condition manquante est nommée', () => {
@@ -102,6 +140,16 @@ test('charge : le mode de la charge doit correspondre au mode d’exécution', (
     assert.equal(chargeCheck(charge(true), payment, 0).code, 'CHARGE_LIVEMODE');
     assert.equal(chargeCheck(charge(true), payment, 0, { live: true }).ok, true);
     assert.equal(chargeCheck(charge(false), payment, 0, { live: true }).code, 'CHARGE_LIVEMODE');
+});
+
+test('migration : le statut financier n’est écrit qu’après l’enregistrement Stripe', () => {
+    const sql = fs.readFileSync(path.join(__dirname, '..', '128_dispute_settlement_live_resolution.sql'), 'utf8');
+    const decide = sql.slice(sql.indexOf('FUNCTION public.lyann_dispute_settlement_decide'), sql.indexOf('FUNCTION public.lyann_dispute_settlement_record_refund'));
+    assert.doesNotMatch(decide, /status = 'RESOLVED_/);
+    assert.match(sql, /status = 'RESOLVED_CLIENT'/);
+    assert.match(sql, /status = 'RESOLVED_PROVIDER'/);
+    assert.match(sql, /status = 'RESOLVED_PARTIAL'/);
+    assert.match(decide, /p_pct > 100/);
 });
 
 test('serveur : le verrou de production des routes est conservé, la lecture des conditions exige finance.refund', () => {

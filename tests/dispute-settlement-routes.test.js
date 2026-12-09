@@ -90,9 +90,10 @@ test('routes : décision refusée sans droit disputes.manage, sans confirmation,
     try {
         assert.equal((await h.call('POST /v1/admin/ops/disputes/:id/settlement', { body: { pct: 50, note: 'x' } })).body.code, 'CONFIRMATION_REQUIRED');
         assert.equal((await h.call('POST /v1/admin/ops/disputes/:id/settlement', { body: { pct: 50, note: '', confirm: true } })).body.code, 'NOTE_REQUIRED');
-        assert.equal((await h.call('POST /v1/admin/ops/disputes/:id/settlement', { body: { pct: 100, note: 'x', confirm: true } })).body.code, 'USE_STANDARD_RELEASE');
         assert.equal((await h.call('POST /v1/admin/ops/disputes/:id/settlement', { body: { pct: '7x', note: 'x', confirm: true } })).body.code, 'INVALID_PERCENT');
         assert.equal(h.world.dispute.settlement_status, null);
+        assert.equal((await h.call('POST /v1/admin/ops/disputes/:id/settlement', { body: { pct: 100, note: 'x', confirm: true } })).body.status, 'PLANNED');
+        assert.equal(h.world.dispute.status, 'UNDER_REVIEW');
     } finally { h.restore(); }
 });
 
@@ -145,7 +146,7 @@ test('routes : cible de production et clé live refusées même avec l’indicat
     try {
         await h.call('POST /v1/admin/ops/disputes/:id/settlement', { body: { pct: 70, note: 'x', confirm: true } });
         const out = await h.call('POST /v1/admin/ops/disputes/:id/settlement/execute', { body: { confirm: true } });
-        assert.equal(out.body.code, 'STRIPE_TEST_ONLY');
+        assert.equal(out.body.code, 'LIVE_NOT_READY');
         assert.equal(h.stripe.calls.length, 0);
     } finally { h.restore(); }
 });
@@ -189,14 +190,15 @@ test('standard inchangé : libération et remboursement standard ne référencen
 
 test('interface : la fiche de litige existante reçoit les choix rapides, l’aperçu serveur et l’exécution', () => {
     const script = read('admin-script.js');
-    assert.match(script, /window\.adminDecideDispute\('\$\{row\.id\}','resolve_provider'\)/);
-    assert.match(script, /Libérer Lyanneur/);
+    assert.match(script, /window\.adminSettleDispute\('\$\{row\.id\}',100\)/);
+    assert.match(script, /Verser au Lyanneur/);
+    assert.match(script, /Rembourser le demandeur/);
     assert.match(script, /\[\[70, '70\/30'\], \[50, '50\/50'\], \[30, '30\/70'\], \[0, '0\/100'\]\]/);
     assert.match(script, /Autre %/);
     assert.match(script, /settlement-preview\?pct=/);
     assert.match(script, /window\.adminSettleDispute = async function/);
     assert.match(script, /window\.adminExecuteSettlement = async function/);
-    assert.match(script, /pct === 100[\s\S]{0,120}resolve_provider/);
+    assert.doesNotMatch(script, /pct === 100[\s\S]{0,120}resolve_provider/);
     assert.match(script, /Justification de la décision \(obligatoire\)/);
     assert.match(script, /confirm: true/);
     assert.doesNotMatch(script, /sec-settlements|settlementPage|settlement\.html/);

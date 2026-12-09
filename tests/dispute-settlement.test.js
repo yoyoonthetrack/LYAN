@@ -72,7 +72,7 @@ test('calcul jalon C : 70 % sur 180 € en v2_5_5 donne 54,00 €, 119,70 € et
     assert.equal(plan.retained_cents, 1530);
     assert.equal(plan.refund_cents + plan.transfer_cents + plan.retained_cents, 18900);
     assert.ok(plan.transfer_cents <= 17100);
-    assert.equal(LIVE_EXECUTION_CODE_UNLOCKED, false);
+    assert.equal(LIVE_EXECUTION_CODE_UNLOCKED, true);
 });
 
 test('calcul : les frais client restent conservés sur une répartition intermédiaire, commission 3 % sur la part brute', () => {
@@ -140,10 +140,10 @@ test('calcul : pourcentage invalide, grand livre incohérent', () => {
 test('garde : fermée par défaut, Stripe Test et hors production uniquement', () => {
     assert.equal(executionGate({}).code, 'EXECUTION_DISABLED');
     assert.equal(executionGate({ LYANN_DISPUTE_SETTLEMENT_EXECUTION: '0', STRIPE_SECRET_KEY: 'sk_test_x' }).open, false);
-    assert.equal(executionGate({ LYANN_DISPUTE_SETTLEMENT_EXECUTION: '1', STRIPE_SECRET_KEY: 'sk_live_x' }).code, 'STRIPE_TEST_ONLY');
-    assert.equal(executionGate({ LYANN_DISPUTE_SETTLEMENT_EXECUTION: '1', STRIPE_SECRET_KEY: 'sk_test_x', STRIPE_LIVE_ENABLED: 'true' }).code, 'STRIPE_TEST_ONLY');
+    assert.equal(executionGate({ LYANN_DISPUTE_SETTLEMENT_EXECUTION: '1', STRIPE_SECRET_KEY: 'sk_live_x' }).code, 'LIVE_NOT_READY');
+    assert.equal(executionGate({ LYANN_DISPUTE_SETTLEMENT_EXECUTION: '1', STRIPE_SECRET_KEY: 'sk_test_x', STRIPE_LIVE_ENABLED: 'true' }).code, 'LIVE_NOT_READY');
     assert.equal(executionGate({ LYANN_DISPUTE_SETTLEMENT_EXECUTION: '1', STRIPE_SECRET_KEY: 'sk_test_x', SUPABASE_URL: 'https://gzispjfoywklpqatjyop.supabase.co' }).code, 'PRODUCTION_FORBIDDEN');
-    assert.equal(executionGate({ LYANN_DISPUTE_SETTLEMENT_EXECUTION: '1', STRIPE_SECRET_KEY: 'sk_test_x' }, { productionTarget: true }).code, 'PRODUCTION_FORBIDDEN');
+    assert.equal(executionGate({ LYANN_DISPUTE_SETTLEMENT_EXECUTION: '1', STRIPE_SECRET_KEY: 'sk_test_x' }, { productionTarget: true }).code, 'LIVE_NOT_READY');
     assert.equal(executionGate({ LYANN_DISPUTE_SETTLEMENT_EXECUTION: '1', STRIPE_SECRET_KEY: 'sk_test_x', SUPABASE_URL: 'https://tdktfbtqceldlaeqjtow.supabase.co' }).open, true);
 });
 
@@ -162,10 +162,10 @@ test('exécution fermée : aucun appel Stripe, aucun verrou, aucune écriture', 
 test('exécution refusée en production, clé live ou sans client Stripe', async () => {
     const ctx = await decided(70);
     ctx.deps.productionTarget = () => true;
-    assert.equal((await exec(ctx)).code, 'PRODUCTION_FORBIDDEN');
+    assert.equal((await exec(ctx)).code, 'LIVE_NOT_READY');
     ctx.deps.productionTarget = () => false;
     ctx.deps.env.STRIPE_SECRET_KEY = 'sk_live_x';
-    assert.equal((await exec(ctx)).code, 'STRIPE_TEST_ONLY');
+    assert.equal((await exec(ctx)).code, 'LIVE_NOT_READY');
     ctx.deps.env.STRIPE_SECRET_KEY = 'sk_test_x';
     ctx.deps.stripe = null;
     assert.equal((await exec(ctx)).code, 'STRIPE_CONFIG_MISSING');
@@ -174,7 +174,7 @@ test('exécution refusée en production, clé live ou sans client Stripe', async
 
 // --- Décision --------------------------------------------------------------------------------------------------------
 
-test('décision : note obligatoire, pourcentage entier, 100/0 renvoyé vers la libération standard', async () => {
+test('décision : note obligatoire, pourcentage entier', async () => {
     const world = makeWorld();
     const deps = makeDeps(world, createFakeStripe(world));
     const base = { disputeId: 'disp-1', adminId: ADMIN, deps };
@@ -182,15 +182,16 @@ test('décision : note obligatoire, pourcentage entier, 100/0 renvoyé vers la l
     assert.equal((await decideSettlement({ ...base, pct: 50.5, note: 'x' })).code, 'INVALID_PERCENT');
     assert.equal((await decideSettlement({ ...base, pct: -5, note: 'x' })).code, 'INVALID_PERCENT');
     assert.equal((await decideSettlement({ ...base, pct: '50', note: 'x' })).code, 'INVALID_PERCENT');
-    assert.equal((await decideSettlement({ ...base, pct: 100, note: 'x' })).code, 'USE_STANDARD_RELEASE');
-    assert.equal(world.dispute.settlement_status, null);
+    assert.equal((await decideSettlement({ ...base, pct: 100, note: 'x' })).ok, true);
+    assert.equal(world.dispute.settlement_status, 'PLANNED');
+    assert.equal(world.dispute.status, 'UNDER_REVIEW');
 });
 
 test('décision : rien n’est exécuté, les deux parties sont prévenues, l’audit est écrit', async () => {
     const ctx = await decided(70);
     assert.equal(ctx.stripe.calls.length, 0);
     assert.equal(ctx.world.dispute.settlement_status, 'PLANNED');
-    assert.equal(ctx.world.dispute.status, 'RESOLVED_PARTIAL');
+    assert.equal(ctx.world.dispute.status, 'UNDER_REVIEW');
     assert.equal(ctx.world.dispute.settlement_refund_cents, 600);
     assert.equal(ctx.world.dispute.settlement_release_cents, 1358);
     assert.deepEqual(ctx.world.notifications, [{ phase: 'decided', id: 'disp-1' }]);
@@ -292,6 +293,7 @@ test('exécution : l’ordre est contrôles, compte Connect, remboursement, tran
 
 test('exécution 0/100 : même clé d’idempotence que le remboursement standard, aucun transfert', async () => {
     const ctx = await decided(0);
+    assert.equal(ctx.world.dispute.status, 'UNDER_REVIEW');
     const result = await exec(ctx);
     assert.equal(result.ok, true, JSON.stringify(result));
     const refunds = ops(ctx.stripe, 'refunds.create');
@@ -302,6 +304,25 @@ test('exécution 0/100 : même clé d’idempotence que le remboursement standar
     assert.equal(ctx.world.payment.payment_status, 'REFUNDED');
     assert.equal(ctx.world.milestone.status, 'CANCELLED');
     assert.equal(ctx.world.dispute.settlement_status, 'DONE');
+    assert.equal(ctx.world.dispute.status, 'RESOLVED_CLIENT');
+});
+
+test('exécution 100/0 : un seul versement, aucun remboursement, litige résolu après Stripe', async () => {
+    const ctx = await decided(100);
+    assert.equal(ctx.world.dispute.status, 'UNDER_REVIEW');
+    assert.equal(ctx.world.dispute.settlement_refund_cents, 0);
+    assert.equal(ctx.world.dispute.settlement_release_cents, ctx.world.payment.provider_net_cents);
+    const result = await exec(ctx);
+    assert.equal(result.ok, true, JSON.stringify(result));
+    assert.equal(ops(ctx.stripe, 'refunds.create').length, 0);
+    const transfers = ops(ctx.stripe, 'transfers.create');
+    assert.equal(transfers.length, 1);
+    assert.equal(transfers[0].params.amount, ctx.world.payment.provider_net_cents);
+    assert.equal(ctx.world.payment.payment_status, 'SUCCEEDED');
+    assert.equal(ctx.world.payment.transfer_status, 'TRANSFERRED');
+    assert.equal(ctx.world.milestone.status, 'RELEASED');
+    assert.equal(ctx.world.dispute.settlement_status, 'DONE');
+    assert.equal(ctx.world.dispute.status, 'RESOLVED_PROVIDER');
 });
 
 test('exécution 0/100 : la mission est annulée, l’annonce est conservée (en pause), ni annulée ni rouverte', async () => {

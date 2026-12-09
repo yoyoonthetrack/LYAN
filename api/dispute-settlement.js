@@ -45,7 +45,8 @@ const DISPUTE_CLOSED = new Set([
 // sa répartition. Un litige tranché pour le Lyanneur ou annulé ne le peut pas.
 const DISPUTE_SETTLEABLE_AFTER_CLOSE = new Set(['RESOLVED_CLIENT', 'RESOLVED_PARTIAL']);
 
-const PRODUCTION_SUPABASE_REF = 'gzispjfoywklpqatjyop';
+const LEGACY_PRODUCTION_REF = 'gzispjfoywklpqatjyop';
+const LIVE_PRODUCTION_REF = 'bmbmdnytctdxktwjmmqn';
 
 function refuse(http, code, extra) {
     return { ok: false, http, code, ...(extra || {}) };
@@ -152,15 +153,23 @@ function computeSettlement(payment, providerPct) {
 
 // --- 2. Protections ---------------------------------------------------------------------------------------------------
 
-// Verrou de code de l'exécution Live. PRÉPARÉ, NON LEVÉ : tant que cette constante vaut false, executionGate ne peut s'ouvrir
-// que sur Stripe Test et hors production, quelles que soient les variables d'environnement. Le lever est une décision
-// explicite et séparée : modifier cette constante ET remplacer `rejectProduction` dans api/server.js (voir
-// docs/LIVE_EXECUTION_HARDENING.md). Un test garde ce verrou fermé.
-const LIVE_EXECUTION_CODE_UNLOCKED = false;
+// Exécution Live autorisée seulement si liveExecutionReadiness est complète. L'ancienne base reste refusée.
+// La nouvelle production (bmbmdnyt) est la seule cible. Stripe Test hors production ne change pas.
+const LIVE_EXECUTION_CODE_UNLOCKED = true;
 const LIVE_ARM_MAX_HOURS = 24;
 
+function supabaseUrl(e) {
+    return String((e && e.SUPABASE_URL) || '');
+}
+
+function isLegacyProduction(e) {
+    return supabaseUrl(e).includes(LEGACY_PRODUCTION_REF);
+}
+
 function isProductionTarget(e, productionTarget) {
-    return productionTarget === true || String(e.SUPABASE_URL || '').includes(PRODUCTION_SUPABASE_REF);
+    if (isLegacyProduction(e)) return false;
+    if (supabaseUrl(e).includes(LIVE_PRODUCTION_REF)) return true;
+    return productionTarget === true;
 }
 
 // Conditions cumulatives d'une exécution Live. Rien n'est supposé : chaque condition manquante est nommée.
@@ -189,10 +198,10 @@ function liveExecutionReadiness(env, { productionTarget, adminId, now, codeUnloc
 function executionGate(env, { productionTarget, adminId, now } = {}) {
     const e = env || {};
     if (String(e.LYANN_DISPUTE_SETTLEMENT_EXECUTION || '') !== '1') return { open: false, code: 'EXECUTION_DISABLED' };
+    if (isLegacyProduction(e)) return { open: false, code: 'PRODUCTION_FORBIDDEN' };
     const testKey = String(e.STRIPE_SECRET_KEY || '').startsWith('sk_test_') && String(e.STRIPE_LIVE_ENABLED || '') !== 'true';
     const production = isProductionTarget(e, productionTarget);
     if (testKey && !production) return { open: true, code: 'OPEN', mode: 'test' };
-    // Tout le reste est Live (clé Live, mode Live ou base de production) : fermé dans le code.
     if (!LIVE_EXECUTION_CODE_UNLOCKED) return { open: false, code: testKey ? 'PRODUCTION_FORBIDDEN' : 'STRIPE_TEST_ONLY' };
     const readiness = liveExecutionReadiness(e, { productionTarget, adminId, now });
     if (!readiness.ready) return { open: false, code: 'LIVE_NOT_READY', unmet: readiness.unmet };
@@ -315,7 +324,6 @@ async function decideSettlement({ disputeId, adminId, pct, note, deps }) {
     const cleanNote = String(note || '').trim().slice(0, 2000);
     if (!cleanNote) return refuse(400, 'NOTE_REQUIRED');
     if (typeof pct !== 'number' || !Number.isInteger(pct) || pct < 0 || pct > 100) return refuse(400, 'INVALID_PERCENT');
-    if (pct === 100) return refuse(409, 'USE_STANDARD_RELEASE');
     const loaded = await store.load(disputeId);
     if (!loaded || !loaded.dispute) return refuse(404, 'DISPUTE_NOT_FOUND');
     const { dispute, payment } = loaded;
@@ -361,10 +369,14 @@ async function executeSettlement({ disputeId, adminId, deps }) {
 
     const plan = planFromDispute(dispute, payment);
     if (!plan.ok) return plan;
-    if (plan.kind === KIND.STANDARD_RELEASE) return refuse(409, 'USE_STANDARD_RELEASE');
     if (gate.mode === 'live') {
         const ceiling = liveCeilingCheck(plan, env);
         if (!ceiling.ok) return ceiling;
+        if (String(payment.stripe_funds || '') !== 'live') {
+            return refuse(403, 'LIVE_BETA_FORBIDDEN', { stripe_called: false });
+        }
+        const allowed = typeof deps.liveBetaAllowed === 'function' ? await deps.liveBetaAllowed(payment) : false;
+        if (allowed !== true) return refuse(403, 'LIVE_BETA_FORBIDDEN', { stripe_called: false });
     }
 
     const claim = await store.claim({ disputeId, adminId, leaseSeconds: LEASE_SECONDS });
@@ -375,9 +387,11 @@ async function executeSettlement({ disputeId, adminId, deps }) {
 
     let outcome;
     try {
-        outcome = claim.status === STATUS.REFUND_DONE
-            ? await transferStage(ctx, dispute.settlement_refund_id)
-            : await refundStage(ctx);
+        outcome = plan.refund_cents === 0
+            ? await transferStage(ctx, null)
+            : (claim.status === STATUS.REFUND_DONE
+                ? await transferStage(ctx, dispute.settlement_refund_id)
+                : await refundStage(ctx));
     } catch (err) {
         // Erreur inattendue : l'état persistant reste le dernier état sûr, la reprise relit Stripe.
         console.error('[dispute-settlement] unexpected', String(err && err.message || err).slice(0, 160));
@@ -717,7 +731,8 @@ function registerDisputeSettlement(app, deps) {
             env: process.env,
             stripe: deps.getStripe ? deps.getStripe() : null,
             productionTarget: deps.productionTarget,
-            connectAccount: deps.connectAccount
+            connectAccount: deps.connectAccount,
+            liveBetaAllowed: deps.liveBetaAllowed
         };
     }
 

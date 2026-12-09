@@ -5190,8 +5190,8 @@ document.addEventListener('DOMContentLoaded', async () => {
                     const actions = open
                         ? `<div style="display:flex;flex-wrap:wrap;gap:6px;">
                             <button class="admin-btn admin-btn-sm admin-btn-secondary" onclick="window.adminDecideDispute('${row.id}','keep_frozen')">Garder gelé</button>
-                            <button class="admin-btn admin-btn-sm admin-btn-primary" onclick="window.adminDecideDispute('${row.id}','resolve_provider')">Libérer Lyanneur</button>
-                            <button class="admin-btn admin-btn-sm admin-btn-danger" onclick="window.adminDecideDispute('${row.id}','resolve_client')">Trancher client</button>
+                            <button class="admin-btn admin-btn-sm admin-btn-primary" onclick="window.adminSettleDispute('${row.id}',100)">Verser au Lyanneur</button>
+                            <button class="admin-btn admin-btn-sm admin-btn-danger" onclick="window.adminSettleDispute('${row.id}',0)">Rembourser le demandeur</button>
                             ${settleButtons}
                           </div>`
                         : settlement
@@ -5604,7 +5604,11 @@ document.addEventListener('DOMContentLoaded', async () => {
         TRANSFER_TO_VERIFY: 'Un versement existant doit être vérifié : vérification manuelle requise.',
         NOTE_REQUIRED: 'Une justification est obligatoire.',
         INVALID_PERCENT: 'Le pourcentage doit être un entier de 0 à 100.',
-        USE_STANDARD_RELEASE: '100/0 passe par « Libérer Lyanneur ».',
+        USE_STANDARD_RELEASE: '100/0 passe par « Verser au Lyanneur ».',
+        LIVE_NOT_READY: 'Exécution Live fermée : une condition d’armement manque. Aucun mouvement d’argent.',
+        LIVE_BETA_FORBIDDEN: 'Ce paiement n’est pas un paiement de la bêta Live. Aucune opération.',
+        LIVE_CEILING_EXCEEDED: 'Le montant dépasse le plafond d’exécution Live. Aucune opération.',
+        LIVE_CEILING_MISSING: 'Le plafond d’exécution Live n’est pas défini. Aucune opération.',
         ALREADY_DECIDED: 'Une répartition est déjà enregistrée pour ce litige.',
         DISPUTE_CLOSED: 'Ce litige est clos : aucune répartition possible.',
         PAYMENT_STATE: 'Le paiement n’est plus gelé : aucune répartition possible.',
@@ -5630,10 +5634,6 @@ document.addEventListener('DOMContentLoaded', async () => {
                 return;
             }
             pct = Number(String(raw).trim());
-        }
-        if (pct === 100) {
-            await window.adminDecideDispute(disputeId, 'resolve_provider');
-            return;
         }
         if (!Number.isInteger(pct) || pct < 0 || pct > 100) {
             window.adminShowOutcome(SETTLEMENT_MESSAGES.INVALID_PERCENT, true);
@@ -5680,7 +5680,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         if (res.ok) window.loadAdminSection('sec-disputes');
     };
     window.adminExecuteSettlement = async function(disputeId) {
-        if (!window.confirm('Exécuter maintenant le règlement ? Le remboursement puis le versement seront créés chez Stripe (mode Test). Cette action ne se rejoue pas à la main : en cas d’interruption, relancez-la, elle reprend sans doublon.')) return;
+        if (!window.confirm('Exécuter maintenant le règlement ? Le remboursement puis le versement prévus seront créés chez Stripe. Cette action ne se rejoue pas à la main : en cas d’interruption, relancez-la, elle reprend sans doublon.')) return;
         const res = await window.fetchWithAdminAuth(`/v1/admin/ops/disputes/${disputeId}/settlement/execute`, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },

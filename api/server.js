@@ -2462,14 +2462,16 @@ registerAdminOperations(app, { supabaseAdmin, verifyAdminPermission });
 const { registerAdminOpsDesk, handleOpsResource } = require('./admin-ops-desk');
 registerAdminOpsDesk(app, { supabaseAdmin, verifyAdminPermission, notifyDealParty });
 require('./cancellation-desk').registerCancellationDesk(app, { supabaseAdmin, verifyAdminPermission });
-// Répartition partielle d'un litige. Les opérations Stripe restent fermées tant que
-// LYANN_DISPUTE_SETTLEMENT_EXECUTION n'est pas "1" (Stripe Test uniquement, jamais la cible de production).
+// Répartition d'un litige. Stripe Test hors production quand l'indicateur vaut "1".
+// Live : seulement la nouvelle production, armement daté, et un paiement de la bêta.
+// L'ancienne base (isProductionSupabaseTarget) reste refusée.
 require('./dispute-settlement').registerDisputeSettlement(app, {
     supabaseAdmin,
     verifyAdminPermission,
     notifyDealParty,
     getStripe: () => stripeRuntime().stripe,
     productionTarget: () => isProductionSupabaseTarget(),
+    liveBetaAllowed: (payment) => liveBetaPaymentAllowed(payment),
     rejectProduction: (req, res) => {
         if (!isProductionSupabaseTarget()) return false;
         res.status(403).json({ success: false, code: 'PRODUCTION_FORBIDDEN', error: 'Répartition de litige indisponible sur la cible de production.' });

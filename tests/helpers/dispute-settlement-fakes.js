@@ -85,7 +85,6 @@ function createMemoryStore(world) {
         async decide({ pct, note, plan, adminId }) {
             if (d().settlement_status) return { ok: false, http: 409, code: 'ALREADY_DECIDED' };
             Object.assign(d(), {
-                status: pct === 0 ? 'RESOLVED_CLIENT' : 'RESOLVED_PARTIAL',
                 resolution_note: note,
                 provider_share_pct: pct,
                 settlement_total_cents: plan.total_cents,
@@ -146,6 +145,8 @@ function createMemoryStore(world) {
             });
             d().settlement_refund_id = refundId;
             if (full) {
+                d().status = 'RESOLVED_CLIENT';
+                d().resolution_type = 'FULL_REFUND';
                 world.milestone.status = 'CANCELLED';
                 // Migration 106 : toutes les étapes du devis retenu sont annulées, la mission l'est aussi ; l'annonce est conservée,
                 // en pause (jamais annulée, jamais rouverte automatiquement).
@@ -175,11 +176,18 @@ function createMemoryStore(world) {
         async recordTransfer({ token, transferId }) {
             if (failNext('recordTransfer')) return { ok: false, code: 'DB_ERROR' };
             if (d().settlement_status === 'DONE' && d().settlement_transfer_id === transferId) return { ok: true, idempotent: true };
-            if (!tokenOk(token) || d().settlement_status !== 'REFUND_DONE') return { ok: false, code: 'CLAIM_LOST' };
-            Object.assign(p(), { transfer_status: 'TRANSFERRED', stripe_transfer_id: transferId });
+            const providerOnly = Number(d().settlement_refund_cents) === 0 && d().settlement_status === 'PLANNED';
+            if (!tokenOk(token) || (d().settlement_status !== 'REFUND_DONE' && !providerOnly)) return { ok: false, code: 'CLAIM_LOST' };
+            Object.assign(p(), {
+                transfer_status: 'TRANSFERRED',
+                stripe_transfer_id: transferId,
+                payment_status: providerOnly ? 'SUCCEEDED' : p().payment_status
+            });
             world.milestone.status = 'RELEASED';
             d().settlement_transfer_id = transferId;
             d().settlement_status = 'DONE';
+            d().status = providerOnly ? 'RESOLVED_PROVIDER' : 'RESOLVED_PARTIAL';
+            d().resolution_type = providerOnly ? 'FULL_RELEASE' : 'PARTIAL_SETTLEMENT';
             world.audit.push('DISPUTE_SETTLEMENT_TRANSFERRED');
             return { ok: true };
         }
