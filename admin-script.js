@@ -5187,7 +5187,11 @@ document.addEventListener('DOMContentLoaded', async () => {
                                 ? `<button class="admin-btn admin-btn-sm admin-btn-primary" onclick="window.adminExecuteSettlement('${row.id}')">${settlement.settlement_status === 'PLANNED' ? 'Exécuter le règlement' : 'Reprendre l’exécution'}</button>`
                                 : '')
                         : '';
-                    const actions = open
+                    // Une décision enregistrée reste exécutable tant que Stripe n'a pas abouti, même si le litige est encore OPEN.
+                    const settlementPending = settlement && (settlement.settlement_status === 'PLANNED' || settlement.settlement_status === 'REFUND_DONE');
+                    const actions = settlementPending
+                        ? `<div style="display:flex;flex-direction:column;gap:6px;">${settlementSummary}</div>`
+                        : open
                         ? `<div style="display:flex;flex-wrap:wrap;gap:6px;">
                             <button class="admin-btn admin-btn-sm admin-btn-secondary" onclick="window.adminDecideDispute('${row.id}','keep_frozen')">Garder gelé</button>
                             <button class="admin-btn admin-btn-sm admin-btn-primary" onclick="window.adminSettleDispute('${row.id}',100)">Verser au Lyanneur</button>

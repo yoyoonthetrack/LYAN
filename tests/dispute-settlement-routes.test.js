@@ -198,6 +198,8 @@ test('interface : la fiche de litige existante reçoit les choix rapides, l’ap
     assert.match(script, /settlement-preview\?pct=/);
     assert.match(script, /window\.adminSettleDispute = async function/);
     assert.match(script, /window\.adminExecuteSettlement = async function/);
+    assert.match(script, /const settlementPending = settlement && \(settlement\.settlement_status === 'PLANNED' \|\| settlement\.settlement_status === 'REFUND_DONE'\)/);
+    assert.match(script, /const actions = settlementPending\s*\?\s*`<div style="display:flex;flex-direction:column;gap:6px;">\$\{settlementSummary\}<\/div>`/);
     assert.doesNotMatch(script, /pct === 100[\s\S]{0,120}resolve_provider/);
     assert.match(script, /Justification de la décision \(obligatoire\)/);
     assert.match(script, /confirm: true/);
