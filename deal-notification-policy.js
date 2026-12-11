@@ -69,6 +69,13 @@
         return KEEP_IN_APP_AND_PUSH.indexOf(String(type || '').toUpperCase()) !== -1;
     }
 
+    function isCancellationNotice(type) {
+        const name = String(type || '').toUpperCase();
+        return name === 'MISSION_CANCEL_REQUESTED'
+            || name === 'MISSION_CANCEL_ACCEPTED'
+            || name === 'MISSION_CANCEL_REFUSED';
+    }
+
     function isDealTimelineType(type) {
         return DEAL_TIMELINE_TYPES.indexOf(String(type || '')) !== -1;
     }
@@ -93,8 +100,16 @@
         const entityId = notif && notif.entity_id != null ? String(notif.entity_id) : '';
         if (type === 'NEW_MESSAGE') return entityId || null;
         if (type === 'PAYOUT_READY') return null;
-        if (isKeptDealType(type) && entityId) return entityId.split(':')[0] || null;
+        if ((isKeptDealType(type) || isCancellationNotice(type)) && entityId) return entityId.split(':')[0] || null;
         return null;
+    }
+
+    function shouldRefreshOpenDeal(notif, activeContactId) {
+        const type = String(notif && notif.type || '').toUpperCase();
+        if (!isKeptDealType(type) && !isCancellationNotice(type)) return false;
+        const contactId = contactIdFromNotification(notif);
+        if (!contactId || !activeContactId) return false;
+        return String(contactId) === String(activeContactId);
     }
 
     function requestIdFromNotification(notif) {
@@ -968,6 +983,8 @@
         DEAL_TIMELINE_BODIES,
         VISIT_TYPES,
         isKeptDealType,
+        isCancellationNotice,
+        shouldRefreshOpenDeal,
         isDealTimelineType,
         isDealTimelineBody,
         shouldSkipNewMessagePush,

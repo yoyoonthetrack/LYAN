@@ -7310,9 +7310,14 @@ function paintActiveDossierCard() {
         const paymentOk = paymentRow && String(paymentRow.payment_status).toUpperCase() === 'SUCCEEDED';
         const mStatus = String(milestone.status || '').toUpperCase();
         // « Paiement sécurisé » seulement tant que le jalon n'a pas avancé ; ensuite l'état réel du jalon (en cours, validé, libéré…).
-        const payState = paymentOk && (!mStatus || mStatus === 'PENDING' || mStatus === 'FUNDED')
-            ? 'Paiement sécurisé'
-            : (paymentRow && String(paymentRow.payment_status).toUpperCase() === 'FAILED' ? 'Paiement refusé' : milestoneStatusLabel(milestone.status));
+        const cancelState = String(milestone.cancellation_status || '').toUpperCase();
+        const payState = cancelState === 'REQUESTED'
+            ? 'Annulation demandée'
+            : (cancelState === 'ACCEPTED'
+                ? 'Annulation acceptée'
+                : (paymentOk && (!mStatus || mStatus === 'PENDING' || mStatus === 'FUNDED')
+                    ? 'Paiement sécurisé'
+                    : (paymentRow && String(paymentRow.payment_status).toUpperCase() === 'FAILED' ? 'Paiement refusé' : milestoneStatusLabel(milestone.status))));
         // Affichage seulement (aucune règle de paiement) : titre, montant et état lisibles, en trois blocs distincts.
         line.className = 'chat-timeline-meta chat-dossier-milestone';
         line.dataset.milestoneStatus = String(milestone.status || '').toUpperCase();
@@ -11075,6 +11080,16 @@ function applyFanoutWake(payload) {
     const openHere = openConversationIsVisible()
         && currentChatContact
         && String(currentChatContact.conversationId || '') === convId;
+    const sameConversation = currentChatContact
+        && String(currentChatContact.conversationId || '') === convId;
+    if (payload.kind === 'deal' && sameConversation && !openHere) {
+        void (async () => {
+            if (typeof loadPairDossiers === 'function') await loadPairDossiers(currentChatContact);
+            if (typeof paintPendingActionBanner === 'function') paintPendingActionBanner();
+            void refreshDealContext('fanout');
+        })();
+        return;
+    }
     if (openHere) {
         if (!live) scheduleCatchUpBurst(payload.kind === 'deal' ? 'fanout-deal' : 'fanout-wake');
         if (payload.kind === 'deal') {

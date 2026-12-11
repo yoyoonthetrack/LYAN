@@ -681,9 +681,8 @@ async function startLyannNotificationLiveFeed(options) {
                 window.LyannNotificationEngine.ingestServerNotification(row, userId, { chime: true });
             }
             const policy = window.LYANN_DEAL_NOTIFICATION_POLICY;
-            const contactId = policy?.contactIdFromNotification?.(row);
             const activeId = window.LYANN_ACTIVE_CHAT_CONTACT?.id || window.LYANN_ACTIVE_CHAT_CONTACT?.contactId;
-            if (policy?.isKeptDealType?.(row?.type) && contactId && activeId && String(contactId) === String(activeId)) {
+            if (policy?.shouldRefreshOpenDeal?.(row, activeId)) {
                 window.refreshDealContext?.('notif-deal');
             }
             updateHeaderNotificationBadge();

@@ -2735,6 +2735,7 @@ const LYANN_API_CLIENT = {
             body: JSON.stringify(body)
         }, { retryAuth: true, retryTransport: false });
         if (outcome.error) return { error: { message: outcome.error.message || "Demande d’annulation impossible.", code: outcome.error.code } };
+        emitLyannClientEvent('lyann:deal-mutated', { rpc: 'requestMilestoneCancel', milestoneId });
         return { data: outcome.data };
     },
 
@@ -2748,6 +2749,7 @@ const LYANN_API_CLIENT = {
         if (outcome.data && outcome.data.success === false) {
             return { error: { message: outcome.data.error || 'Confirmation impossible.', code: outcome.data.code } };
         }
+        emitLyannClientEvent('lyann:deal-mutated', { rpc: 'confirmPartialCancel', milestoneId });
         return { data: outcome.data };
     },
 
@@ -2758,6 +2760,7 @@ const LYANN_API_CLIENT = {
             body: JSON.stringify({ milestone_id: milestoneId, accept: accept === true })
         }, { retryAuth: true, retryTransport: false });
         if (outcome.error) return { error: { message: outcome.error.message || "Réponse d’annulation impossible.", code: outcome.error.code } };
+        emitLyannClientEvent('lyann:deal-mutated', { rpc: 'decideMilestoneCancel', milestoneId });
         return { data: outcome.data };
     },
 

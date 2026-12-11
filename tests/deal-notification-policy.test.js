@@ -89,6 +89,19 @@ test('E6: chat-logic no longer raises actor success alerts for accept/done/relea
     assert.match(source, /La proposition n.a pas pu être acceptée/);
 });
 
+test('a cancellation notice reloads the open dossier of the other participant', () => {
+    const requester = '7fc0945b-3fda-43cc-8c62-b2490bda7927';
+    const provider = '960eea7d-1111-4111-8111-111111111111';
+    const notice = {
+        type: 'MISSION_CANCEL_REQUESTED',
+        entity_id: requester + ':milestone-1:request-1'
+    };
+    assert.equal(policy.isKeptDealType(notice.type), false);
+    assert.equal(policy.shouldRefreshOpenDeal(notice, provider), true);
+    assert.equal(policy.shouldRefreshOpenDeal(notice, requester), false);
+    assert.equal(policy.shouldRefreshOpenDeal({ type: 'MISSION_CANCEL_ACCEPTED', entity_id: provider + ':milestone-1' }, requester), true);
+});
+
 test('E6: hydrate stays silent; live INSERT still chimes except skipped deal noise', () => {
     const engine = fs.readFileSync(path.join(__dirname, '..', 'notification-engine.js'), 'utf8');
     assert.match(engine, /rememberNotificationIds\(mapped, \{ chime: false \}\)/);

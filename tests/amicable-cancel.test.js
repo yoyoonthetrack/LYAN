@@ -203,6 +203,24 @@ test('the card shows the cents before confirmation and keeps the simple cancel b
             cancellation_reason: encodeOffer(provider, 0)
         }]
     });
+    const askedByRequester = quote({
+        milestones: [{
+            id: 'milestone-1',
+            title: 'Prestation',
+            status: 'FUNDED',
+            amount: 10,
+            cancellation_status: 'REQUESTED',
+            cancellation_reason: encodeOffer(requester, 0)
+        }]
+    });
+    const requesterAfterAsk = missionCard(askedByRequester, requester, 'active');
+    const providerAsked = missionCard(askedByRequester, provider, 'active');
+    assert.equal(requesterAfterAsk.status, 'Annulation demandée');
+    assert.equal(requesterAfterAsk.actions.length, 0);
+    assert.equal(providerAsked.status, 'Annulation demandée');
+    assert.deepEqual(providerAsked.actions.map((action) => action.id), ['accept_cancel', 'refuse_cancel']);
+    assert.equal(providerAsked.actions.some((action) => action.id === 'start'), false);
+
     assert.equal(missionCard(askedByProvider, requester, 'active').actions[0].id, 'accept_cancel');
     assert.match(missionCard(askedByProvider, requester, 'active').context, /11,49 €/);
     assert.equal(missionCard(askedByProvider, provider, 'active').actions.length, 0);
