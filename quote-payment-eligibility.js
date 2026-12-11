@@ -9,8 +9,12 @@
     // one PENDING milestone of an accepted quote whose mission is still payable,
     // and only when that milestone has no succeeded payment.
     let payoutPromptApi = null;
+    let feePolicyApi = null;
     try {
         if (typeof require === 'function') payoutPromptApi = require('./payout-prompt.js');
+    } catch (_) {}
+    try {
+        if (typeof require === 'function') feePolicyApi = require('./fee-policy.js');
     } catch (_) {}
 
     function guidanceApi() {
@@ -332,6 +336,121 @@
         return (cents / 100).toLocaleString('fr-FR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + ' €';
     }
 
+    function quoteHasLiveFunds(quote) {
+        return ((quote && quote.payments) || []).some((row) => {
+            return row && String(row.payment_status || '').toUpperCase() === 'SUCCEEDED' && String(row.stripe_funds || '') === 'live';
+        });
+    }
+
+    function feePolicyOf(version) {
+        const api = (typeof window !== 'undefined' && window.LYANN_FEE_POLICY) || feePolicyApi;
+        if (!version || !api || typeof api.find !== 'function') return null;
+        return api.find(version);
+    }
+
+    function halfUpShare(cents, numerator, denominator) {
+        return Number((BigInt(cents) * BigInt(numerator) + BigInt(denominator) / 2n) / BigInt(denominator));
+    }
+
+    function cancellationOffer(milestone, requesterId) {
+        const line = String(milestone && milestone.cancellation_reason || '').split('\n')[0].trim();
+        const match = /^lyann-cancel:v1:([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}):(\d{1,2})$/i.exec(line);
+        if (match) {
+            const pct = Number(match[2]);
+            if (Number.isInteger(pct) && pct >= 0 && pct <= 99) return { by: match[1].toLowerCase(), pct: pct };
+        }
+        const status = String(milestone && milestone.cancellation_status || '').toUpperCase();
+        if (status !== 'REQUESTED' && status !== 'ACCEPTED' && status !== 'REFUSED') return null;
+        const by = String(requesterId || '').toLowerCase();
+        return by ? { by: by, pct: 0, legacy: true } : null;
+    }
+
+    function amicableAmounts(payment, pct, versionFallback) {
+        const n = Number(pct);
+        if (!payment || !Number.isInteger(n) || n < 0 || n > 99) return null;
+        const service = Number(payment.service_amount_cents);
+        const fee = Number(payment.customer_fee_cents);
+        const total = Number(payment.customer_total_cents);
+        if (![service, fee, total].every((value) => Number.isInteger(value) && value >= 0)) return null;
+        if (service <= 0 || total !== service + fee) return null;
+        if (n === 0) {
+            return {
+                ok: true,
+                kind: 'full_refund',
+                provider_share_pct: 0,
+                refund_cents: total,
+                transfer_cents: 0,
+                retained_cents: 0,
+                customer_fee_cents: fee,
+                total_cents: total
+            };
+        }
+        const providerFee = Number(payment.provider_fee_cents);
+        const providerNet = Number(payment.provider_net_cents);
+        const version = payment.fee_policy_version || versionFallback;
+        const policy = feePolicyOf(version);
+        if (!policy || ![providerFee, providerNet].every((value) => Number.isInteger(value) && value >= 0)) return null;
+        if (providerNet !== service - providerFee || providerFee !== halfUpShare(service, policy.providerPercent, 100)) return null;
+        const gross = halfUpShare(service, n, 100);
+        const commission = halfUpShare(gross, policy.providerPercent, 100);
+        const transfer = gross - commission;
+        const refund = service - gross;
+        const retained = fee + commission;
+        if (transfer <= 0 || refund <= 0 || refund + transfer + retained !== total) return null;
+        return {
+            ok: true,
+            kind: 'partial',
+            provider_share_pct: n,
+            refund_cents: refund,
+            transfer_cents: transfer,
+            retained_cents: retained,
+            customer_fee_cents: fee,
+            commission_cents: commission,
+            total_cents: total
+        };
+    }
+
+    function paymentForAmicableCopy(quote, milestone) {
+        const rows = ((quote && quote.payments) || []).filter((row) => {
+            return row && String(row.milestone_id) === String(milestone && milestone.id);
+        });
+        return rows.find((row) => String(row.payment_status || '').toUpperCase() === 'SUCCEEDED')
+            || rows.find((row) => {
+                const status = String(row.payment_status || '').toUpperCase();
+                return status === 'PARTIALLY_REFUNDED' && !row.stripe_transfer_id && String(row.transfer_status || '') !== 'TRANSFERRED';
+            })
+            || null;
+    }
+
+    function amicableConfirmCopy(quote, milestone, pct, moment) {
+        const pay = paymentForAmicableCopy(quote, milestone);
+        const plan = amicableAmounts(pay, pct, quote && quote.fee_policy_version);
+        if (!plan) return '';
+        const live = String(pay.stripe_funds || '') === 'live';
+        if (plan.kind === 'full_refund') {
+            const lines = [
+                'Remboursement intégral : ' + centsLabel(plan.refund_cents) + '.',
+                (live ? 'Frais de service LYANN remboursés : ' : 'Frais de service LYANN : ') + centsLabel(plan.customer_fee_cents) + '.',
+                'Aucun versement au Lyanneur.'
+            ];
+            if (moment === 'accept') lines.push('Le demandeur confirme ensuite le remboursement.');
+            else if (!live) lines.push('Aucun remboursement automatique n’est lancé par cet accord.');
+            else lines.push('L’autre personne doit accepter ces montants.');
+            return lines.join('\n');
+        }
+        const tail = moment === 'confirm'
+            ? 'Ces montants partent dès cette confirmation.'
+            : (moment === 'agreed'
+                ? 'Le demandeur confirme pour lancer ces montants.'
+                : 'Aucun virement ne part au moment de cette confirmation.');
+        return [
+            'Remboursement au demandeur : ' + centsLabel(plan.refund_cents) + '.',
+            'Rémunération du Lyanneur : ' + centsLabel(plan.transfer_cents) + '.',
+            'Conservé par LYANN : ' + centsLabel(plan.retained_cents) + '.',
+            tail
+        ].join('\n');
+    }
+
     function succeededPaymentForMilestone(quote, milestone) {
         return ((quote && quote.payments) || []).find((row) => {
             return row && String(row.milestone_id) === String(milestone && milestone.id)
@@ -356,16 +475,25 @@
         const refundLabel = centsLabel(remainingService);
         const feeLabel = centsLabel(fee);
         const paidLabel = centsLabel(total);
+        const refundNow = centsLabel(remainingTotal);
+        const live = String(pay.stripe_funds || '') === 'live';
         return {
             amount_cents: remainingService,
             label: 'Demander l’annulation (' + refundLabel + ')',
-            confirmCopy: [
-                'Montant de prestation concerné : ' + refundLabel + '.',
-                'Frais de service LYANN conservés : ' + feeLabel + '.',
-                'Total payé : ' + paidLabel + '.',
-                'Aucun remboursement automatique n’est lancé.',
-                'L’équipe LYANN traite les fonds après validation (assistance).'
-            ].join('\n')
+            confirmCopy: live
+                ? [
+                    'Montant de prestation concerné : ' + refundLabel + '.',
+                    'Frais de service LYANN remboursés : ' + feeLabel + '.',
+                    'Total payé : ' + paidLabel + '.',
+                    'Le remboursement de ' + refundNow + ' part dès cette confirmation.'
+                ].join('\n')
+                : [
+                    'Montant de prestation concerné : ' + refundLabel + '.',
+                    'Frais de service LYANN conservés : ' + feeLabel + '.',
+                    'Total payé : ' + paidLabel + '.',
+                    'Aucun remboursement automatique n’est lancé.',
+                    'L’équipe LYANN traite les fonds après validation (assistance).'
+                ].join('\n')
         };
     }
 
@@ -526,21 +654,23 @@
                     // Accepted by the Lyanneur but not refunded: never reads as finished, the funds are still secured.
                     const cancelAccepted = !cancelAsked && milestones.some((milestone) => milestone
                         && String(milestone.cancellation_status || '').toUpperCase() === 'ACCEPTED'
-                        && milestone.status === 'IN_PROGRESS');
+                        && (milestone.status === 'IN_PROGRESS' || milestone.status === 'FUNDED'));
                     status = cancelAsked ? 'Annulation demandée' : (cancelAccepted ? 'Annulation à traiter' : 'Paiement sécurisé');
                     actorToAct = cancelAsked ? 'provider' : (started ? 'provider' : 'provider');
                     if (cancelAccepted) {
                         actorToAct = null;
                         context = 'Annulation acceptée par le Lyanneur. Les fonds restent sécurisés : rien n’est encore remboursé. L’assistance LYANN traite le dossier.';
                     } else if (cancelAsked && role === 'requester') {
-                        context = 'Annulation envoyée. Le Lyanneur doit accepter ou continuer. Un remboursement n’est pas automatique : l’assistance LYANN peut traiter les fonds.';
+                        context = quoteHasLiveFunds(quote)
+                            ? 'Annulation envoyée. Le Lyanneur doit accepter. Vous confirmerez ensuite le remboursement intégral, frais de service LYANN compris.'
+                            : 'Annulation envoyée. Le Lyanneur doit accepter ou continuer. Un remboursement n’est pas automatique : l’assistance LYANN peut traiter les fonds.';
                     } else if (cancelAsked) {
                         context = 'Le demandeur veut annuler. Accepter l’annulation ouvre le traitement manuel des fonds. Continuer garde la mission.';
                     } else if (!started && role === 'requester') {
                         status = 'En attente du professionnel';
                         context = 'Le paiement est sécurisé. Le professionnel n’a pas encore commencé.';
                     } else if (!started) {
-                        context = 'Le paiement est sécurisé. Touchez J’ai commencé quand vous démarrez : le demandeur ne pourra plus annuler seul.';
+                        context = 'Le paiement est sécurisé. Touchez J’ai commencé quand vous démarrez. Avant le démarrage, l’annulation rembourse tout, après accord des deux.';
                     } else {
                         context = role === 'provider'
                             ? 'Le paiement est sécurisé par LYANN. Réalisez la prestation puis déclarez-la terminée.'
@@ -583,24 +713,38 @@
                                     : 'Sécuriser le paiement');
                             actions.push({ id: 'pay', label: payLabel, milestoneId: milestone.id, stepLabel: stepPrefix });
                         }
-                        if (step === 'prestation' && milestone.status === 'FUNDED') {
-                            if (role === 'provider') {
-                                actions.push({ id: 'start', label: 'J’ai commencé', milestoneId: milestone.id });
-                            }
-                        }
-                        if (step === 'prestation' && milestone.status === 'IN_PROGRESS') {
+                        if (step === 'prestation' && (milestone.status === 'FUNDED' || milestone.status === 'IN_PROGRESS')) {
+                            const offer = cancellationOffer(milestone, quote.requester_id);
+                            const askedByViewer = !!(offer && String(offer.by) === String(userId).toLowerCase());
                             if (cancel === 'REQUESTED') {
-                                if (role === 'provider') {
+                                if (!askedByViewer) {
+                                    const acceptCopy = amicableConfirmCopy(quote, milestone, offer ? offer.pct : 0, 'accept');
                                     actions.push({
                                         id: 'accept_cancel',
                                         label: 'Accepter l’annulation',
                                         milestoneId: milestone.id,
                                         confirm: true,
-                                        confirmCopy: 'Vous acceptez l’annulation. Aucun remboursement Stripe automatique n’est lancé. L’assistance LYANN traite les fonds.'
+                                        confirmCopy: acceptCopy || 'Accepter l’annulation ? Les montants s’affichent avant de confirmer.'
                                     });
-                                    actions.push({ id: 'refuse_cancel', label: 'Je continue', milestoneId: milestone.id, tone: 'secondary' });
+                                    actions.push({
+                                        id: 'refuse_cancel',
+                                        label: role === 'provider' ? 'Je continue' : 'Refuser',
+                                        milestoneId: milestone.id,
+                                        tone: 'secondary'
+                                    });
                                 }
-                            } else if (cancel === 'ACCEPTED' && role === 'requester') {
+                            } else if (cancel === 'ACCEPTED' && offer && offer.pct > 0 && role === 'requester' && milestone.status !== 'RELEASED') {
+                                const confirmCopy = amicableConfirmCopy(quote, milestone, offer.pct, 'confirm');
+                                if (confirmCopy) {
+                                    actions.push({
+                                        id: 'confirm_partial',
+                                        label: 'Confirmer les montants',
+                                        milestoneId: milestone.id,
+                                        confirm: true,
+                                        confirmCopy
+                                    });
+                                }
+                            } else if (cancel === 'ACCEPTED' && role === 'requester' && (!offer || offer.pct === 0)) {
                                 const refundView = retainRefundView(quote, milestone);
                                 if (refundView) {
                                     actions.push({
@@ -611,16 +755,45 @@
                                         confirmCopy: refundView.confirmCopy
                                     });
                                 }
-                            } else if (role === 'provider' && cancel !== 'ACCEPTED') {
-                                actions.push({ id: 'done', label: 'Déclarer la prestation terminée', milestoneId: milestone.id });
-                            } else if (role === 'requester' && cancel !== 'REFUSED' && cancel !== 'ACCEPTED') {
+                            } else if (cancel === 'REFUSED') {
+                                if (milestone.status === 'FUNDED' && role === 'provider') {
+                                    actions.push({ id: 'start', label: 'J’ai commencé', milestoneId: milestone.id });
+                                } else if (milestone.status === 'IN_PROGRESS' && role === 'provider') {
+                                    actions.push({ id: 'done', label: 'Déclarer la prestation terminée', milestoneId: milestone.id });
+                                }
+                                actions.push({
+                                    id: 'report',
+                                    label: 'Ouvrir un litige',
+                                    milestoneId: milestone.id,
+                                    tone: 'secondary'
+                                });
+                            } else if (cancel !== 'ACCEPTED') {
+                                if (milestone.status === 'FUNDED' && role === 'provider') {
+                                    actions.push({ id: 'start', label: 'J’ai commencé', milestoneId: milestone.id });
+                                } else if (milestone.status === 'IN_PROGRESS' && role === 'provider') {
+                                    actions.push({ id: 'done', label: 'Déclarer la prestation terminée', milestoneId: milestone.id });
+                                }
+                                const requestCopy = amicableConfirmCopy(quote, milestone, 0, 'request');
                                 actions.push({
                                     id: 'request_cancel',
                                     label: 'Demander l’annulation',
                                     milestoneId: milestone.id,
                                     tone: 'secondary',
-                                    confirm: true
+                                    confirm: true,
+                                    confirmCopy: requestCopy,
+                                    providerPct: 0
                                 });
+                                const probe = succeededPaymentForMilestone(quote, milestone);
+                                if (milestone.status === 'IN_PROGRESS' && amicableAmounts(probe, 50, quote.fee_policy_version)) {
+                                    actions.push({
+                                        id: 'request_partial',
+                                        label: 'Proposer une rémunération partielle',
+                                        milestoneId: milestone.id,
+                                        tone: 'secondary',
+                                        confirm: true,
+                                        askShare: true
+                                    });
+                                }
                             }
                         }
                         if (step === 'validation' && role === 'requester' && milestone.status === 'COMPLETED' && !milestoneFundsReleased(quote, milestone)) {
@@ -642,10 +815,10 @@
                                 : 'Sécurisez ce paiement avant le début de la mission.');
                     } else if (firstAction.id === 'start') {
                         status = 'Paiement sécurisé';
-                        context = 'Le paiement est sécurisé. Touchez J’ai commencé quand vous démarrez : le demandeur ne pourra plus se rembourser tout seul.';
+                        context = 'Le paiement est sécurisé. Touchez J’ai commencé quand vous démarrez. Avant le démarrage, l’annulation rembourse tout, après accord des deux.';
                     } else if (firstAction.id === 'accept_cancel') {
                         status = 'Annulation demandée';
-                        context = 'Le demandeur veut annuler. Accepter rembourse les fonds. Continuer garde la mission.';
+                        context = firstAction.confirmCopy || 'L’autre personne veut annuler. Les montants s’affichent avant de confirmer. Refuser permet d’ouvrir un litige.';
                     } else if (firstAction.id === 'done') {
                         status = 'Paiement sécurisé';
                         context = role === 'provider'
@@ -654,6 +827,12 @@
                     } else if (firstAction.id === 'release') {
                         status = 'Prestation à valider';
                         context = 'Le Lyanneur a déclaré la prestation terminée. Vérifiez le travail avant de confirmer.';
+                    } else if (firstAction.id === 'confirm_partial') {
+                        status = 'Répartition à confirmer';
+                        context = firstAction.confirmCopy;
+                    } else if (firstAction.id === 'refund' && quoteHasLiveFunds(quote)) {
+                        status = 'Annulation acceptée';
+                        context = 'Le Lyanneur a accepté l’annulation. Confirmez pour être remboursé de la totalité payée, frais de service LYANN compris.';
                     }
                 } else if (actions.some((action) => action.id === 'refund')) {
                     actorToAct = 'requester';
@@ -661,8 +840,22 @@
                     context = role === 'requester'
                         ? 'Le Lyanneur n’a pas encore commencé. Vous pouvez annuler et récupérer vos fonds.'
                         : 'Le demandeur peut encore annuler tant que vous n’avez pas touché J’ai commencé.';
-                } else if (actions.some((action) => action.id === 'request_cancel')) {
-                    context = 'Le Lyanneur a commencé. Une annulation a besoin de son accord.';
+                } else if (actions.some((action) => action.id === 'request_cancel') && milestones.some((milestone) => milestone && milestone.status === 'IN_PROGRESS')) {
+                    context = 'Le Lyanneur a commencé. Une annulation a besoin de l’accord de l’autre personne. Les montants s’affichent avant l’envoi.';
+                }
+                const agreedPartial = milestones.find((milestone) => {
+                    const offer = cancellationOffer(milestone, quote.requester_id);
+                    return offer && offer.pct > 0 && String(milestone.cancellation_status || '').toUpperCase() === 'ACCEPTED'
+                        && (milestone.status === 'IN_PROGRESS' || milestone.status === 'FUNDED');
+                });
+                if (agreedPartial && !actions.some((action) => action.id === 'confirm_partial')) {
+                    const agreedOffer = cancellationOffer(agreedPartial, quote.requester_id);
+                    const agreedCopy = amicableConfirmCopy(quote, agreedPartial, agreedOffer.pct, 'agreed');
+                    if (agreedCopy) {
+                        status = 'Répartition acceptée';
+                        actorToAct = null;
+                        context = agreedCopy;
+                    }
                 }
             }
         } else if (phase === 'paiement' && payoutBlocked) {
@@ -677,14 +870,15 @@
 
         // One jalon family in the header. Paired actions for that same
         // milestone stay together (accept + continue). Later jalons stay in details.
+        const openWork = milestones.find((milestone) => milestone && ['IN_PROGRESS', 'COMPLETED', 'VALIDATED'].includes(milestone.status)
+            && actions.some((action) => action.milestoneId === milestone.id));
+        const headerAnchor = (openWork && actions.find((action) => action.milestoneId === openWork.id))
+            || actions.find((action) => action.milestoneId && action.tone !== 'secondary')
+            || actions.find((action) => action.milestoneId);
+        const headerMilestoneId = headerAnchor ? headerAnchor.milestoneId : null;
         const headerActions = [];
         actions.forEach((action) => {
-            if (!action.milestoneId) {
-                headerActions.push(action);
-                return;
-            }
-            const headerMilestone = headerActions.find((item) => item.milestoneId);
-            if (!headerMilestone || headerMilestone.milestoneId === action.milestoneId) {
+            if (!action.milestoneId || !headerMilestoneId || action.milestoneId === headerMilestoneId) {
                 headerActions.push(action);
             }
         });
@@ -1032,6 +1226,9 @@
         quoteSettled,
         dealRecap,
         retainRefundView,
+        amicableAmounts,
+        amicableConfirmCopy,
+        cancellationOffer,
         PAYMENT_ROUTE
     };
 });

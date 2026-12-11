@@ -2726,13 +2726,28 @@ const LYANN_API_CLIENT = {
         return { data: outcome.data };
     },
 
-    async requestMilestoneCancel(milestoneId) {
+    async requestMilestoneCancel(milestoneId, providerPct) {
+        const body = { milestone_id: milestoneId };
+        if (Number.isInteger(providerPct)) body.provider_pct = providerPct;
         const outcome = await this.authorizedBackendJson('/v1/milestones/request-cancel', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(body)
+        }, { retryAuth: true, retryTransport: false });
+        if (outcome.error) return { error: { message: outcome.error.message || "Demande d’annulation impossible.", code: outcome.error.code } };
+        return { data: outcome.data };
+    },
+
+    async confirmPartialCancel(milestoneId) {
+        const outcome = await this.authorizedBackendJson('/v1/milestones/confirm-partial-cancel', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ milestone_id: milestoneId })
         }, { retryAuth: true, retryTransport: false });
-        if (outcome.error) return { error: { message: outcome.error.message || "Demande d’annulation impossible.", code: outcome.error.code } };
+        if (outcome.error) return { error: { message: outcome.error.message || 'Confirmation impossible.', code: outcome.error.code } };
+        if (outcome.data && outcome.data.success === false) {
+            return { error: { message: outcome.data.error || 'Confirmation impossible.', code: outcome.data.code } };
+        }
         return { data: outcome.data };
     },
 

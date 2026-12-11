@@ -776,6 +776,23 @@
     if (quoteIds.length && payments && payments.error) {
       payments = await client.supabase.from('payments').select('id,quote_id,milestone_id,payment_status').in('quote_id', quoteIds);
     }
+    if (quoteIds.length && payments && !payments.error) {
+      const marked = await client.supabase.from('payments').select('id,stripe_funds').in('quote_id', quoteIds);
+      if (marked && !marked.error && Array.isArray(marked.data)) {
+        const fundsById = new Map(marked.data.map((row) => [row.id, row.stripe_funds]));
+        (payments.data || []).forEach((payment) => {
+          if (payment && fundsById.has(payment.id)) payment.stripe_funds = fundsById.get(payment.id);
+        });
+      }
+      const versioned = await client.supabase.from('payments').select('id,fee_policy_version').in('quote_id', quoteIds);
+      if (versioned && !versioned.error && Array.isArray(versioned.data)) {
+        const versionById = new Map(versioned.data.map((row) => [row.id, row.fee_policy_version]));
+        (payments.data || []).forEach((payment) => {
+          const version = payment && versionById.get(payment.id);
+          if (version) payment.fee_policy_version = version;
+        });
+      }
+    }
     if (payments && !payments.error) {
       (payments.data || []).forEach((payment) => {
         if (!paymentsByQuote.has(payment.quote_id)) paymentsByQuote.set(payment.quote_id, []);

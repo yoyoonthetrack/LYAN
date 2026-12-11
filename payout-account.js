@@ -519,19 +519,26 @@
         };
     }
 
+    function connectClientKey(publishable, secret) {
+        const key = String(publishable || '');
+        const live = key.startsWith('pk_live_');
+        const test = key.startsWith('pk_test_');
+        if (!secret || live === test) return null;
+        return { publishable: key, secret: String(secret) };
+    }
+
     async function fetchAccountSession(intent) {
         const body = await connectRequest('/v1/payments/connect/account-session', {
             method: 'POST',
             body: JSON.stringify({ intent: intent === 'update' ? 'update' : 'onboarding' })
         });
-        const publishable = String(body && body.publishable_key || '');
-        const secret = String(body && body.client_secret || '');
-        if (!secret || !publishable.startsWith('pk_test_') || publishable.startsWith('pk_live_')) {
+        const accepted = connectClientKey(body && body.publishable_key, body && body.client_secret);
+        if (!accepted) {
             const error = new Error('session');
             error.code = 'CONNECT_SESSION_UNAVAILABLE';
             throw error;
         }
-        return { publishable, secret };
+        return accepted;
     }
 
     let connectInstance = null;
@@ -1010,5 +1017,5 @@
         else boot();
     }
 
-    return { payoutAccountState, payoutReturnUrls, payoutReturnUrlsFromLocation, payoutLinkPath, shouldUseEmbeddedOnboarding, nativeConnectRoute, connectReturnPlan, payoutReturnNotice, presentNativeConnect, onboardingCollectionOptions, embeddedComponentForIntent, resolveConnectInitializer, connectAppearance, connectClickPlan, readConnectOpenTiming, readConnectParam, clearConnectParam, renderPayoutAccount, mount, refresh, fetchReadiness, beginPayoutSetup, resumeSetup, rememberPayoutReturn, readPayoutReturn, clearPayoutReturn, simulateConnect, connectSimulationBody, readConnectSimulation, handleExternalReturn };
+    return { payoutAccountState, payoutReturnUrls, payoutReturnUrlsFromLocation, payoutLinkPath, shouldUseEmbeddedOnboarding, nativeConnectRoute, connectReturnPlan, payoutReturnNotice, presentNativeConnect, connectClientKey, onboardingCollectionOptions, embeddedComponentForIntent, resolveConnectInitializer, connectAppearance, connectClickPlan, readConnectOpenTiming, readConnectParam, clearConnectParam, renderPayoutAccount, mount, refresh, fetchReadiness, beginPayoutSetup, resumeSetup, rememberPayoutReturn, readPayoutReturn, clearPayoutReturn, simulateConnect, connectSimulationBody, readConnectSimulation, handleExternalReturn };
 });

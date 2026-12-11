@@ -846,6 +846,11 @@ function alreadyTransferredPayment(milestone, payment) {
     return milestone && milestone.status === 'RELEASED';
 }
 
+function cancellationHoldsFunds(milestone) {
+    const status = String(milestone && milestone.cancellation_status || '').toUpperCase();
+    return status === 'REQUESTED' || status === 'ACCEPTED';
+}
+
 function releasePaymentDecision({ authUid, requesterId, milestone, payment }) {
     if (!canValidateRelease(authUid, requesterId)) {
         return { action: 'forbidden', http: 403, exposePayment: false, createTransfer: false };
@@ -869,6 +874,15 @@ function releasePaymentDecision({ authUid, requesterId, milestone, payment }) {
             action: 'reject',
             http: 400,
             code: 'MILESTONE_NOT_COMPLETED',
+            createTransfer: false,
+            exposePayment: true
+        };
+    }
+    if (cancellationHoldsFunds(milestone)) {
+        return {
+            action: 'reject',
+            http: 409,
+            code: 'CANCELLATION_PENDING',
             createTransfer: false,
             exposePayment: true
         };
@@ -968,6 +982,9 @@ function testWebhookFanoutRisk(endpoint) {
 }
 
 function evaluateTransfer({ payment, milestone, providerAccountId, destinationAccountId }) {
+    if (cancellationHoldsFunds(milestone)) {
+        return { ok: false, code: 'CANCELLATION_PENDING' };
+    }
     if (milestone?.status === 'DISPUTED' || payment?.payment_status === 'DISPUTED') {
         return { ok: false, code: 'DISPUTED' };
     }
@@ -1177,7 +1194,14 @@ function classifyPreTransferRefundBusiness({ payment, milestone, mission, provid
     if (status === 'COMPLETED') {
         return { auto: false, decision: 'NEEDS_ADMIN', code: 'BUSINESS_POLICY_REQUIRED' };
     }
-    if (status === 'FUNDED' || status === 'PENDING') {
+    // Avant démarrage, le remboursement intégral suit le même accord que la prestation commencée.
+    if (status === 'FUNDED') {
+        if (providerConsented === true) {
+            return { auto: true, decision: 'AUTO_ELIGIBLE', code: 'AUTO_ELIGIBLE' };
+        }
+        return { auto: false, decision: 'NEEDS_PROVIDER_OR_ADMIN', code: 'BUSINESS_POLICY_REQUIRED' };
+    }
+    if (status === 'PENDING') {
         return { auto: true, decision: 'AUTO_ELIGIBLE', code: 'AUTO_ELIGIBLE' };
     }
     return { auto: false, decision: 'NEEDS_ADMIN', code: 'BUSINESS_POLICY_REQUIRED' };
@@ -2526,8 +2550,13 @@ function postTransferWebhookPersistDecision(decision) {
     };
 }
 
-function raiseDisputeDecision({ authUid, requesterId, milestone, payment }) {
-    if (!canValidateRelease(authUid, requesterId)) {
+function raiseDisputeDecision({ authUid, requesterId, providerId, milestone, payment }) {
+    const requester = canValidateRelease(authUid, requesterId);
+    const refused = String(milestone && milestone.cancellation_status || '').toUpperCase() === 'REFUSED';
+    const provider = providerId
+        && String(authUid) === String(providerId)
+        && String(authUid) !== String(requesterId || '');
+    if (!requester && !(refused && provider)) {
         return { action: 'forbidden', http: 403, freeze: false };
     }
     if (!milestone || !payment) return { action: 'not_found', http: 404, freeze: false };
@@ -3556,6 +3585,7 @@ module.exports = {
     confirmWebhookEventAtSource,
     paymentWritePaths,
     alreadyTransferredPayment,
+    cancellationHoldsFunds,
     releasePaymentDecision,
     classifyFinanceCircuit,
     admitStripeWebhookEvent,

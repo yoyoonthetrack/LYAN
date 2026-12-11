@@ -61,6 +61,7 @@ function prepare(overrides) {
         livemode: false,
         grantActive: false,
         grantEvaluation: { ok: false, write: false, code: 'GRANT_INACTIVE' },
+        providerConsented: true,
         ...overrides
     });
 }
@@ -107,7 +108,7 @@ test('6.15 cases 1-12 refusals without Stripe', () => {
         payment: { ...PAY, payment_status: 'DISPUTED' },
         milestone: { status: 'DISPUTED' }
     }).code, 'DISPUTED');
-    assert.equal(prepare({ milestone: { status: 'IN_PROGRESS' } }).code, 'BUSINESS_POLICY_REQUIRED');
+    assert.equal(prepare({ milestone: { status: 'IN_PROGRESS' }, providerConsented: false }).code, 'BUSINESS_POLICY_REQUIRED');
     assert.equal(prepare({ milestone: { status: 'COMPLETED' } }).code, 'BUSINESS_POLICY_REQUIRED');
     assert.equal(prepare({ body: { amount_cents: 1 } }).code, 'CLIENT_AMOUNT_FORBIDDEN');
     assert.equal(prepare({ body: { payment_intent: 'pi_evil' } }).code, 'CLIENT_PI_FORBIDDEN');
@@ -238,6 +239,12 @@ test('6.15 business classification does not invent auto-refund for started work'
         payment: PAY,
         milestone: { status: 'FUNDED' },
         mission: { status: 'AGREED' }
+    }).decision, 'NEEDS_PROVIDER_OR_ADMIN');
+    assert.equal(classifyPreTransferRefundBusiness({
+        payment: PAY,
+        milestone: { status: 'FUNDED' },
+        mission: { status: 'AGREED' },
+        providerConsented: true
     }).decision, 'AUTO_ELIGIBLE');
     assert.equal(classifyPreTransferRefundBusiness({
         payment: PAY,

@@ -101,10 +101,30 @@ test('le versement et le remboursement Live restent fermés hors bêta, et l’e
         mission: { status: 'AGREED' },
         livemode: true,
         env: armed,
-        liveBetaControlled: true
+        liveBetaControlled: true,
+        providerConsented: true
     });
     assert.equal(prepared.execute, true);
     assert.equal(prepared.code, 'LIVE_BETA_REFUND');
+    const needsAgreement = preparePreTransferRefund({
+        authUid: A,
+        requesterId: A,
+        payment: {
+            id: 'pay',
+            payment_status: 'SUCCEEDED',
+            transfer_status: 'PENDING_VALIDATION',
+            stripe_payment_intent_id: 'pi_live',
+            customer_total_cents: 2149,
+            customer_fee_cents: 149
+        },
+        milestone: { status: 'FUNDED' },
+        mission: { status: 'AGREED' },
+        livemode: true,
+        env: armed,
+        liveBetaControlled: true
+    });
+    assert.equal(needsAgreement.execute, false);
+    assert.equal(needsAgreement.code, 'BUSINESS_POLICY_REQUIRED');
     const blocked = preparePreTransferRefund({
         authUid: A,
         requesterId: A,

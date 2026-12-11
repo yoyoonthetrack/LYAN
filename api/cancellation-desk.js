@@ -4,6 +4,8 @@
 // follow-up, but it is not a dispute: both parties agree. The desk is derived from the existing rows (milestone,
 // payment, quote, mission) so it can never drift from them. Nothing here moves money.
 
+const { humanReason, parseOffer } = require('./amicable-cancel');
+
 const TAKEN = 'CANCELLATION_TAKEN_IN_CHARGE';
 const NOTE = 'CANCELLATION_NOTE';
 const REFUND_EXECUTION = Object.freeze({
@@ -106,6 +108,7 @@ async function loadCancellationRows(supabaseAdmin, { limit = 200 } = {}) {
     return list.map((m) => {
         const quote = m.quotes || {};
         const payment = paymentByMilestone[m.id] || null;
+        const offer = parseOffer(m.cancellation_reason);
         const mine = events.filter((e) => e.target_id === m.id);
         const taken = mine.find((e) => e.action === TAKEN) || null;
         const verdict = classifyCancellation({ milestone: m, payment, handled: taken });
@@ -126,9 +129,9 @@ async function loadCancellationRows(supabaseAdmin, { limit = 200 } = {}) {
             provider_id: quote.provider_id || null,
             provider_name: displayName(profileMap[quote.provider_id]),
             requested_at: m.cancellation_requested_at,
-            requested_by: quote.requester_id || null,
-            requested_by_name: displayName(profileMap[quote.requester_id]),
-            reason: m.cancellation_reason || null,
+            requested_by: (offer && offer.by) || quote.requester_id || null,
+            requested_by_name: displayName(profileMap[(offer && offer.by) || quote.requester_id]),
+            reason: humanReason(m.cancellation_reason),
             decided_at: m.cancellation_decided_at,
             payment: payment ? {
                 id: payment.id,

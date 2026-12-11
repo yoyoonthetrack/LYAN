@@ -2,7 +2,7 @@
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { payoutAccountState, payoutReturnUrls, payoutLinkPath, shouldUseEmbeddedOnboarding, nativeConnectRoute, connectReturnPlan, payoutReturnNotice, presentNativeConnect, onboardingCollectionOptions, embeddedComponentForIntent, resolveConnectInitializer, connectAppearance, connectClickPlan, readConnectParam, clearConnectParam, renderPayoutAccount } = require('../payout-account.js');
+const { payoutAccountState, payoutReturnUrls, payoutLinkPath, shouldUseEmbeddedOnboarding, nativeConnectRoute, connectReturnPlan, payoutReturnNotice, presentNativeConnect, connectClientKey, onboardingCollectionOptions, embeddedComponentForIntent, resolveConnectInitializer, connectAppearance, connectClickPlan, readConnectParam, clearConnectParam, renderPayoutAccount } = require('../payout-account.js');
 
 const ready = {
     success: true,
@@ -113,6 +113,13 @@ test('return and refresh urls stay on the finances page', () => {
     assert.equal(readConnectParam('?action=finances&connect=return'), 'return');
     assert.equal(readConnectParam('?action=finances&connect=refresh'), 'refresh');
     assert.equal(clearConnectParam('https://lyann.app/?action=finances&connect=return'), '/?action=finances');
+});
+
+test('a live publishable key opens the embedded Connect form', () => {
+    assert.equal(connectClientKey('pk_live_unit', 'cs_live').publishable, 'pk_live_unit');
+    assert.equal(connectClientKey('pk_test_unit', 'cs_test').secret, 'cs_test');
+    assert.equal(connectClientKey('pk_live_unit', ''), null);
+    assert.equal(connectClientKey('pk_unknown', 'cs'), null);
 });
 
 test('an API failure is not presented as an active account', () => {

@@ -3191,7 +3191,7 @@ function patchOpenMilestoneStatus(milestoneId, status) {
     return changed;
 }
 
-function patchOpenMilestoneCancel(milestoneId, cancellationStatus) {
+function patchOpenMilestoneCancel(milestoneId, cancellationStatus, reason) {
     const contact = currentChatContact || window.LYANN_ACTIVE_CHAT_CONTACT;
     if (!milestoneId) return false;
     const next = String(cancellationStatus || '').toUpperCase();
@@ -3199,8 +3199,11 @@ function patchOpenMilestoneCancel(milestoneId, cancellationStatus) {
     const visit = (quote) => {
         (quote && quote.milestones || []).forEach((milestone) => {
             if (!milestone || String(milestone.id) !== String(milestoneId)) return;
-            if (String(milestone.cancellation_status || '').toUpperCase() === next) return;
+            const sameStatus = String(milestone.cancellation_status || '').toUpperCase() === next;
+            const sameReason = reason === undefined || milestone.cancellation_reason === reason;
+            if (sameStatus && sameReason) return;
             milestone.cancellation_status = next || null;
+            if (reason !== undefined) milestone.cancellation_reason = reason;
             changed = true;
         });
     };
@@ -3707,6 +3710,51 @@ async function handleChatAction(actionId, missionOrExtra = null, extraDataInput 
         return;
     }
 
+    else if (actionId === 'CONFIRM_PARTIAL') {
+        const preferred = extraData.milestoneId || (mission && mission.milestoneId);
+        const lockKey = preferred || (mission && mission.id) || 'confirm_partial';
+        if (dealMutationGuard && dealMutationGuard.isBusy('confirm_partial', lockKey)) return;
+        try {
+            await runDealMutation('confirm_partial', lockKey, {
+                execute: async (handle) => {
+                    let milestoneId = await resolveChatMilestoneId(preferred, ['FUNDED', 'IN_PROGRESS'], milestoneScope);
+                    if (!milestoneId) milestoneId = milestoneFromContact(['FUNDED', 'IN_PROGRESS']);
+                    if (!milestoneId || !window.LYANN_API_CLIENT || typeof window.LYANN_API_CLIENT.confirmPartialCancel !== 'function') {
+                        throw new Error('La confirmation n’est pas encore prête. Rouvrez le dossier, puis réessayez.');
+                    }
+                    if (dealMutationGuard && !dealMutationGuard.shouldApply(handle)) {
+                        const stale = new Error('__deal_mutation_stale__');
+                        stale.dealMutationStale = true;
+                        throw stale;
+                    }
+                    const result = await window.LYANN_API_CLIENT.confirmPartialCancel(milestoneId);
+                    if (result && result.error) throw result.error;
+                    if (result && result.data && result.data.status === 'DONE') {
+                        patchOpenMilestoneStatus(milestoneId, 'RELEASED');
+                    }
+                    return result;
+                },
+                apply: async (result) => {
+                    const idempotent = result && result.data && result.data.idempotent === true;
+                    if (typeof window.showToast === 'function') {
+                        window.showToast(
+                            idempotent
+                                ? 'Ces montants sont déjà partis.'
+                                : 'Remboursement et versement lancés.',
+                            'success'
+                        );
+                    }
+                    invalidateActiveQuoteContext();
+                    await refreshOpenBusinessCards();
+                }
+            });
+        } catch (err) {
+            if (err && (err.dealMutationStale || err.message === '__deal_mutation_stale__')) return;
+            notifyActionUnavailable(err);
+        }
+        return;
+    }
+
     else if (actionId === 'REQUEST_CANCEL') {
         const preferred = extraData.milestoneId || (mission && mission.milestoneId);
         const lockKey = preferred || (mission && mission.id) || 'request_cancel';
@@ -3714,8 +3762,8 @@ async function handleChatAction(actionId, missionOrExtra = null, extraDataInput 
         try {
             await runDealMutation('request_cancel', lockKey, {
                 execute: async (handle) => {
-                    let milestoneId = await resolveChatMilestoneId(preferred, ['IN_PROGRESS'], milestoneScope);
-                    if (!milestoneId) milestoneId = milestoneFromContact(['IN_PROGRESS']);
+                    let milestoneId = await resolveChatMilestoneId(preferred, ['FUNDED', 'IN_PROGRESS'], milestoneScope);
+                    if (!milestoneId) milestoneId = milestoneFromContact(['FUNDED', 'IN_PROGRESS']);
                     if (!milestoneId || !window.LYANN_API_CLIENT || typeof window.LYANN_API_CLIENT.requestMilestoneCancel !== 'function') {
                         throw new Error('La demande d’annulation n’est pas encore prête.');
                     }
@@ -3724,14 +3772,16 @@ async function handleChatAction(actionId, missionOrExtra = null, extraDataInput 
                         stale.dealMutationStale = true;
                         throw stale;
                     }
-                    const result = await window.LYANN_API_CLIENT.requestMilestoneCancel(milestoneId);
+                    const pct = Number.isInteger(extraData.providerPct) ? extraData.providerPct : 0;
+                    const result = await window.LYANN_API_CLIENT.requestMilestoneCancel(milestoneId, pct);
                     if (result && result.error) throw result.error;
-                    patchOpenMilestoneCancel(milestoneId, 'REQUESTED');
+                    const me = typeof getMyId === 'function' ? getMyId() : '';
+                    patchOpenMilestoneCancel(milestoneId, 'REQUESTED', me ? ('lyann-cancel:v1:' + String(me).toLowerCase() + ':' + pct) : undefined);
                     return result;
                 },
                 apply: async () => {
                     if (typeof window.showToast === 'function') {
-                        window.showToast('Demande envoyée. Le Lyanneur doit accepter pour que les fonds reviennent.', 'success');
+                        window.showToast('Demande envoyée. L’autre personne doit accepter les montants indiqués.', 'success');
                     }
                     invalidateActiveQuoteContext();
                     await refreshOpenBusinessCards();
@@ -3752,8 +3802,8 @@ async function handleChatAction(actionId, missionOrExtra = null, extraDataInput 
         try {
             await runDealMutation('decide_cancel', lockKey, {
                 execute: async (handle) => {
-                    let milestoneId = await resolveChatMilestoneId(preferred, ['IN_PROGRESS'], milestoneScope);
-                    if (!milestoneId) milestoneId = milestoneFromContact(['IN_PROGRESS']);
+                    let milestoneId = await resolveChatMilestoneId(preferred, ['FUNDED', 'IN_PROGRESS'], milestoneScope);
+                    if (!milestoneId) milestoneId = milestoneFromContact(['FUNDED', 'IN_PROGRESS']);
                     if (!milestoneId || !window.LYANN_API_CLIENT || typeof window.LYANN_API_CLIENT.decideMilestoneCancel !== 'function') {
                         throw new Error('La réponse n’est pas encore prête.');
                     }
@@ -3767,11 +3817,14 @@ async function handleChatAction(actionId, missionOrExtra = null, extraDataInput 
                     patchOpenMilestoneCancel(milestoneId, accept ? 'ACCEPTED' : 'REFUSED');
                     return result;
                 },
-                apply: async () => {
+                apply: async (result) => {
+                    const agreedPartial = accept && result && result.data && result.data.code === 'AGREEMENT_RECORDED';
                     if (typeof window.showToast === 'function') {
                         window.showToast(
                             accept
-                                ? 'Annulation acceptée. Le remboursement n’est pas encore effectué.'
+                                ? (agreedPartial
+                                    ? 'Répartition acceptée. Le demandeur confirme pour lancer les montants.'
+                                    : 'Annulation acceptée. Le remboursement n’est pas encore effectué.')
                                 : 'Mission poursuivie. Les fonds restent sécurisés.',
                             accept ? 'warning' : 'success'
                         );
@@ -5253,12 +5306,30 @@ function runBannerDealAction(button, row, copy) {
         start(() => handleChatAction('REPORT_PROBLEM', { milestoneId: copy.milestoneId || (reportableMilestone([quote]) || {}).id }));
         return;
     }
+    if (actionId === 'request_partial') {
+        Promise.resolve(confirmPartialShare(quote, copy)).then((prepared) => {
+            if (!prepared || typeof window.lyannConfirm !== 'function') return;
+            window.lyannConfirm(prepared.copy).then((ok) => {
+                if (!ok) return;
+                start(() => handleChatAction('REQUEST_CANCEL', {
+                    id: quote.mission_id,
+                    milestoneId: copy.milestoneId,
+                    requestId: (row.dossier && row.dossier.requestId) || quote.request_id || null,
+                    invitationId: (row.dossier && row.dossier.invitationId) || quote.request_invitation_id || null,
+                    title: quote.description,
+                    providerPct: prepared.pct
+                }));
+            });
+        });
+        return;
+    }
     const chatAction = actionId === 'done' ? 'MARK_DONE'
         : actionId === 'start' ? 'START_WORK'
         : actionId === 'refund' ? 'REFUND_MILESTONE'
         : actionId === 'request_cancel' ? 'REQUEST_CANCEL'
         : actionId === 'accept_cancel' ? 'ACCEPT_CANCEL'
         : actionId === 'refuse_cancel' ? 'REFUSE_CANCEL'
+        : actionId === 'confirm_partial' ? 'CONFIRM_PARTIAL'
         : actionId === 'release' ? 'CONFIRM_DONE'
         : '';
     if (!chatAction) return;
@@ -5267,16 +5338,19 @@ function runBannerDealAction(button, row, copy) {
         milestoneId: copy.milestoneId,
         requestId: (row.dossier && row.dossier.requestId) || quote.request_id || null,
         invitationId: (row.dossier && row.dossier.invitationId) || quote.request_invitation_id || null,
-        title: quote.description
+        title: quote.description,
+        providerPct: copy.providerPct
     });
     if (copy.confirm && typeof window.lyannConfirm === 'function') {
         const confirmCopy = actionId === 'refund'
             ? (copy.confirmCopy || 'Annuler cette étape ? Seule la prestation sera remboursée. Les frais LYANN restent acquis. Le remboursement n’est pas encore effectué.')
             : actionId === 'request_cancel'
-                ? 'Demander l’annulation ? Le Lyanneur devra accepter pour que les fonds reviennent.'
+                ? (copy.confirmCopy || 'Demander l’annulation ? L’autre personne doit accepter les montants.')
                 : actionId === 'accept_cancel'
-                    ? 'Accepter l’annulation ? Les fonds pourront être rendus au demandeur. Vous ne serez pas payé pour cette étape.'
-                    : 'Valider le travail et libérer le paiement ? Cette action est définitive.';
+                    ? (copy.confirmCopy || 'Accepter l’annulation ? Les fonds pourront être rendus au demandeur. Vous ne serez pas payé pour cette étape.')
+                    : actionId === 'confirm_partial'
+                        ? (copy.confirmCopy || 'Confirmer les montants acceptés ? Le remboursement et le versement partent dès cette confirmation.')
+                        : 'Valider le travail et libérer le paiement ? Cette action est définitive.';
         window.lyannConfirm(confirmCopy).then((ok) => {
             if (ok) start(run);
         });
@@ -5732,6 +5806,25 @@ function refreshDealChrome() {
     paintPendingActionBanner();
 }
 
+async function confirmPartialShare(quote, action) {
+    const api = window.LYANN_QUOTE_PAYMENT;
+    if (!api || typeof api.amicableConfirmCopy !== 'function' || typeof window.lyannPrompt !== 'function') return null;
+    const raw = await window.lyannPrompt('Part du Lyanneur, en % (entier de 1 à 99). Les montants s’affichent avant l’envoi.');
+    if (raw == null || String(raw).trim() === '') return null;
+    const n = Number(String(raw).replace(/\s|%/g, '').replace(',', '.'));
+    if (!Number.isInteger(n) || n < 1 || n > 99) {
+        if (typeof window.showToast === 'function') window.showToast('Indiquez un entier de 1 à 99.', 'error');
+        return null;
+    }
+    const milestone = (quote && quote.milestones || []).find((row) => row && String(row.id) === String(action && action.milestoneId));
+    const copy = api.amicableConfirmCopy(quote, milestone, n, 'request');
+    if (!copy) {
+        if (typeof window.showToast === 'function') window.showToast('Les montants de cette répartition ne sont pas lisibles.', 'error');
+        return null;
+    }
+    return { copy: copy, pct: n };
+}
+
 function bindMissionAction(parent, quote, action) {
     const button = document.createElement('button');
     button.type = 'button';
@@ -5800,6 +5893,26 @@ function bindMissionAction(parent, quote, action) {
             });
             return;
         }
+        if (action.id === 'request_partial') {
+            Promise.resolve(confirmPartialShare(quote, action)).then((prepared) => {
+                if (!prepared || !window.lyannConfirm) return;
+                window.lyannConfirm(prepared.copy).then((ok) => {
+                    if (!ok) return;
+                    setButtonBusy(button, true);
+                    Promise.resolve(handleChatAction('REQUEST_CANCEL', {
+                        id: quote.mission_id,
+                        milestoneId: action.milestoneId,
+                        requestId: quote.request_id || quote.requestId || null,
+                        invitationId: quote.request_invitation_id || null,
+                        title: quote.description,
+                        providerPct: prepared.pct
+                    })).finally(() => {
+                        if (button.isConnected) setButtonBusy(button, false);
+                    });
+                });
+            });
+            return;
+        }
         if (action.id === 'setup') {
             const setup = window.LYANN_PAYOUT_ACCOUNT && window.LYANN_PAYOUT_ACCOUNT.beginPayoutSetup;
             const contact = currentChatContact || window.LYANN_ACTIVE_CHAT_CONTACT || {};
@@ -5823,13 +5936,15 @@ function bindMissionAction(parent, quote, action) {
             : action.id === 'request_cancel' ? 'REQUEST_CANCEL'
             : action.id === 'accept_cancel' ? 'ACCEPT_CANCEL'
             : action.id === 'refuse_cancel' ? 'REFUSE_CANCEL'
+            : action.id === 'confirm_partial' ? 'CONFIRM_PARTIAL'
             : 'CONFIRM_DONE';
         const run = () => handleChatAction(chatAction, {
             id: quote.mission_id,
             milestoneId: action.milestoneId,
             requestId: quote.request_id || quote.requestId || null,
             invitationId: quote.request_invitation_id || null,
-            title: quote.description
+            title: quote.description,
+            providerPct: action.providerPct
         });
         if (action.id === 'pay') {
             const payload = window.LYANN_QUOTE_PAYMENT.payMissionPayload(quote, (quote.milestones || []).find((milestone) => milestone.id === action.milestoneId));
@@ -5843,10 +5958,12 @@ function bindMissionAction(parent, quote, action) {
             const confirmCopy = action.id === 'refund'
                 ? (action.confirmCopy || 'Annuler cette étape ? Seule la prestation sera remboursée. Les frais LYANN restent acquis. Le remboursement n’est pas encore effectué.')
                 : action.id === 'request_cancel'
-                    ? 'Demander l’annulation ? Le Lyanneur devra accepter pour que les fonds reviennent.'
+                    ? (action.confirmCopy || 'Demander l’annulation ? L’autre personne doit accepter les montants.')
                     : action.id === 'accept_cancel'
-                        ? 'Accepter l’annulation ? Les fonds pourront être rendus au demandeur. Vous ne serez pas payé pour cette étape.'
-                        : 'Valider le travail et libérer le paiement ? Cette action est définitive.';
+                        ? (action.confirmCopy || 'Accepter l’annulation ? Les fonds pourront être rendus au demandeur. Vous ne serez pas payé pour cette étape.')
+                        : action.id === 'confirm_partial'
+                            ? (action.confirmCopy || 'Confirmer les montants acceptés ? Le remboursement et le versement partent dès cette confirmation.')
+                            : 'Valider le travail et libérer le paiement ? Cette action est définitive.';
             window.lyannConfirm(confirmCopy).then((ok) => {
                 if (!ok) return;
                 setButtonBusy(button, true);

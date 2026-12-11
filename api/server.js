@@ -70,6 +70,7 @@ const {
     transferLockAcquireFrom,
     planTransferLock,
     stripeTransferFailureAction,
+    cancellationHoldsFunds,
     releasePaymentDecision,
     admitStripeWebhookEvent,
     evaluateTransfer,
@@ -118,7 +119,18 @@ const {
 } = require('./stripe-policy');
 const { fundsReleasedCopy, refundConfirmedCopy, paymentSecuredCopy } = require('./deal-notification-copy');
 const { chargeWithRefunds, recordExternalRefundFinding, runRefundReconciliation } = require('./refund-reconciliation');
-const { paymentCoveredBySettlement } = require('./dispute-settlement');
+const { paymentCoveredBySettlement, executeAgreedPartial, createSupabaseAmicableStore } = require('./dispute-settlement');
+const {
+    encodeOffer,
+    offerFromMilestone,
+    readShare,
+    amountsFor,
+    partyRole,
+    mayRespond,
+    sameOffer,
+    amicableFullRefundBlocked,
+    publicPlan
+} = require('./amicable-cancel');
 // The customer fee policy is an explicit server setting. Only an explicit "retain" lowers the expected refund.
 function customerFeeRetained() {
     return customerFeeRefundPolicy(process.env).includeCustomerFee === false;
@@ -5672,6 +5684,12 @@ app.post('/v1/milestones/start-work', async (req, res) => {
                 error: `Impossible de démarrer les travaux : la Partie doit être au statut FUNDED (statut actuel: ${milestone.status}).`
             });
         }
+        if (cancellationHoldsFunds(milestone)) {
+            return res.status(409).json({
+                code: 'CANCELLATION_PENDING',
+                error: 'Une annulation est en cours. Les fonds restent protégés.'
+            });
+        }
 
         // 6. Atomic Update: FUNDED -> IN_PROGRESS
         const { data: updatedMilestone, error: updateErr } = await supabaseAdmin
@@ -5682,6 +5700,7 @@ app.post('/v1/milestones/start-work', async (req, res) => {
             })
             .eq('id', milestone.id)
             .eq('status', 'FUNDED')
+            .or('cancellation_status.is.null,cancellation_status.eq.REFUSED')
             .select()
             .single();
 
@@ -5781,6 +5800,12 @@ app.post('/v1/milestones/submit-completion', async (req, res) => {
                 error: `Impossible de déclarer terminée : la Partie doit être au statut FUNDED ou IN_PROGRESS (statut actuel: ${milestone.status}).`
             });
         }
+        if (cancellationHoldsFunds(milestone)) {
+            return res.status(409).json({
+                code: 'CANCELLATION_PENDING',
+                error: 'Une annulation est en cours. Les fonds restent protégés.'
+            });
+        }
 
         // 6. Atomic Update: FUNDED/IN_PROGRESS -> COMPLETED
         const updatePayload = {
@@ -5800,6 +5825,7 @@ app.post('/v1/milestones/submit-completion', async (req, res) => {
             .update(updatePayload)
             .eq('id', milestone.id)
             .in('status', ['FUNDED', 'IN_PROGRESS'])
+            .or('cancellation_status.is.null,cancellation_status.eq.REFUSED')
             .select()
             .single();
 
@@ -5813,6 +5839,7 @@ app.post('/v1/milestones/submit-completion', async (req, res) => {
                 })
                 .eq('id', milestone.id)
                 .in('status', ['FUNDED', 'IN_PROGRESS'])
+                .or('cancellation_status.is.null,cancellation_status.eq.REFUSED')
                 .select()
                 .single();
 
@@ -5889,6 +5916,14 @@ async function retryMilestoneTransfer(milestoneId) {
 
     if (milestone.status !== 'COMPLETED') {
         return { success: false, error: "La Partie doit être au statut COMPLETED.", code: "MILESTONE_NOT_COMPLETED" };
+    }
+    if (cancellationHoldsFunds(milestone)) {
+        return {
+            success: false,
+            mutated: false,
+            code: 'CANCELLATION_PENDING',
+            error: 'Une annulation est en cours. Les fonds restent protégés.'
+        };
     }
 
     const quote = milestone.quotes;
@@ -6343,6 +6378,13 @@ app.post('/v1/milestones/release-payment', async (req, res) => {
             });
         }
         if (decision.action === 'reject') {
+            if (decision.code === 'CANCELLATION_PENDING') {
+                return res.status(409).json({
+                    code: 'CANCELLATION_PENDING',
+                    error: 'Une annulation est en cours. Les fonds restent protégés.',
+                    createTransfer: false
+                });
+            }
             if (decision.code === 'PAYMENT_NOT_SUCCEEDED') {
                 return res.status(400).json({ error: "Le paiement de cette Partie doit être au statut SUCCEEDED." });
             }
@@ -6640,10 +6682,12 @@ app.post('/v1/milestones/raise-dispute', async (req, res) => {
         }
 
         const { data: payment, error: pErr } = await milestoneMoneyPayment(milestone_id);
+        const providerId = (payment && payment.provider_id) || quote.provider_id || mission.helper_id || mission.provider_id || null;
 
         const dispute = raiseDisputeDecision({
             authUid,
             requesterId: mission.requester_id,
+            providerId,
             milestone,
             payment: payment || null
         });
@@ -6653,7 +6697,6 @@ app.post('/v1/milestones/raise-dispute', async (req, res) => {
         if (dispute.action === 'not_found' || pErr || !payment) {
             return res.status(404).json({ error: "Paiement introuvable pour cette Partie." });
         }
-        const providerId = payment.provider_id || quote.provider_id || mission.helper_id || mission.provider_id || null;
         const reportText = String(reason || '').trim();
         const metaReason = payment.metadata && typeof payment.metadata === 'object'
             ? String(payment.metadata.dispute_reason || '').trim()
@@ -6682,16 +6725,18 @@ app.post('/v1/milestones/raise-dispute', async (req, res) => {
                 console.error('[raise-dispute] admin dispute missing provider_id', milestone.id);
                 return { disputeId: null, created: false, error: 'PROVIDER_MISSING' };
             }
+            const openedByProvider = String(authUid) !== String(mission.requester_id);
             const draft = disputeDraftRow({
                 missionId: mission.id,
                 milestoneId: milestone.id,
                 paymentId: payment.id,
                 requesterId: mission.requester_id,
                 providerId,
-                reason: sourceReason || metaReason || 'Signalement client',
+                reason: sourceReason || metaReason || (openedByProvider ? 'Annulation refusée' : 'Signalement client'),
                 description: sourceReason || metaReason || null,
                 frozenAmountCents: payment.customer_total_cents
             });
+            if (openedByProvider) draft.initiator_id = authUid;
             const inserted = await supabaseAdmin
                 .from('disputes')
                 .insert(draft)
@@ -6796,23 +6841,41 @@ app.post('/v1/milestones/raise-dispute', async (req, res) => {
             console.error('[raise-dispute] freeze ok but admin dispute missing', milestone.id, adminRow.error || '');
         }
         if (adminRow.created && providerId) {
-            await notifyDealParty({
-                ...DEAL_NOTIFICATION_COPY.disputeOpenedProvider,
-                userId: providerId,
-                counterpartId: mission.requester_id,
-                milestoneId: milestone.id,
-                requestId: mission.related_request_id
-            });
-            await notifyDealParty({
-                ...DEAL_NOTIFICATION_COPY.disputeOpenedRequester,
-                userId: mission.requester_id,
-                counterpartId: providerId,
-                milestoneId: milestone.id,
-                requestId: mission.related_request_id
-            });
+            const openedByProvider = String(authUid) !== String(mission.requester_id);
+            if (openedByProvider) {
+                await notifyDealParty({
+                    ...DEAL_NOTIFICATION_COPY.disputeOpenedByProvider,
+                    userId: mission.requester_id,
+                    counterpartId: providerId,
+                    milestoneId: milestone.id,
+                    requestId: mission.related_request_id
+                });
+                await notifyDealParty({
+                    ...DEAL_NOTIFICATION_COPY.disputeOpenedRequester,
+                    userId: providerId,
+                    counterpartId: mission.requester_id,
+                    milestoneId: milestone.id,
+                    requestId: mission.related_request_id
+                });
+            } else {
+                await notifyDealParty({
+                    ...DEAL_NOTIFICATION_COPY.disputeOpenedProvider,
+                    userId: providerId,
+                    counterpartId: mission.requester_id,
+                    milestoneId: milestone.id,
+                    requestId: mission.related_request_id
+                });
+                await notifyDealParty({
+                    ...DEAL_NOTIFICATION_COPY.disputeOpenedRequester,
+                    userId: mission.requester_id,
+                    counterpartId: providerId,
+                    milestoneId: milestone.id,
+                    requestId: mission.related_request_id
+                });
+            }
         }
 
-        console.log(`⚠️ [DISPUTE RAISED] Litige ouvert par le client sur Partie ${milestone.id}. Raison: ${reason}`);
+        console.log(`⚠️ [DISPUTE RAISED] Litige ouvert sur Partie ${milestone.id}.`);
 
         return res.json({
             success: true,
@@ -6943,10 +7006,13 @@ async function notifyRefundConfirmed({ milestoneId }) {
 }
 
 const DEAL_NOTIFICATION_COPY = Object.freeze({
-    cancelRequested: { type: 'MISSION_CANCEL_REQUESTED', title: 'Annulation demandée', body: 'Le demandeur souhaite annuler cette étape. Acceptez ou refusez depuis la conversation.' },
-    cancelAccepted: { type: 'MISSION_CANCEL_ACCEPTED', title: 'Annulation acceptée', body: 'Le Lyanneur a accepté l’annulation de cette étape. Les fonds restent sécurisés en attendant la suite.' },
-    cancelRefused: { type: 'MISSION_CANCEL_REFUSED', title: 'Annulation refusée', body: 'Le Lyanneur poursuit la prestation. Vous pouvez signaler un problème depuis la conversation.' },
+    cancelRequested: { type: 'MISSION_CANCEL_REQUESTED', title: 'Annulation demandée', body: 'Une annulation est demandée. Les montants sont indiqués dans la conversation. Acceptez ou refusez.' },
+    cancelAccepted: { type: 'MISSION_CANCEL_ACCEPTED', title: 'Annulation acceptée', body: 'L’annulation est acceptée. Le demandeur confirme ensuite le remboursement intégral.' },
+    cancelAcceptedPartial: { type: 'MISSION_CANCEL_ACCEPTED', title: 'Répartition acceptée', body: 'Les montants convenus sont enregistrés. Aucun virement ne part au moment de cet accord.' },
+    cancelPartialExecuted: { type: 'MISSION_CANCEL_ACCEPTED', title: 'Répartition confirmée', body: 'Le demandeur a confirmé les montants. Le remboursement et le versement sont lancés.' },
+    cancelRefused: { type: 'MISSION_CANCEL_REFUSED', title: 'Annulation refusée', body: 'L’annulation est refusée. Chacun peut ouvrir un litige depuis la conversation.' },
     disputeOpenedProvider: { type: 'MISSION_DISPUTE_OPENED', title: 'Litige ouvert', body: 'Le demandeur a signalé un problème sur cette étape. Le versement est gelé le temps de l’examen par LYANN.' },
+    disputeOpenedByProvider: { type: 'MISSION_DISPUTE_OPENED', title: 'Litige ouvert', body: 'Le Lyanneur a ouvert un litige après le refus d’annulation. Le versement est gelé.' },
     disputeOpenedRequester: { type: 'MISSION_DISPUTE_RECEIVED', title: 'Signalement reçu', body: 'Votre litige est enregistré. Le versement reste gelé et LYANN l’examine.' }
 });
 
@@ -6958,42 +7024,60 @@ app.post('/v1/milestones/request-cancel', async (req, res) => {
         if (!milestoneId) return res.status(400).json({ error: 'Le paramètre milestone_id est obligatoire.' });
         const loaded = await loadMilestoneDeal(milestoneId);
         if (loaded.error) return res.status(loaded.error.http).json(loaded.error.body);
-        const { milestone, mission } = loaded;
-        if (String(mission.requester_id) !== String(user.id)) {
-            return res.status(403).json({ error: 'Seul le demandeur peut demander l’annulation.' });
+        const { milestone, quote, mission } = loaded;
+        const providerId = mission.helper_id || quote.provider_id;
+        if (!partyRole(user.id, mission.requester_id, [providerId, quote.provider_id, mission.provider_id])) {
+            return res.status(403).json({ error: 'Seuls les deux participants peuvent demander l’annulation.' });
         }
         if (missionBlocksMoneyStep(mission)) {
             return res.status(409).json(MISSION_CANCELLED_BODY);
         }
-        if (milestone.status !== 'IN_PROGRESS') {
+        const share = readShare(req.body, milestone.status);
+        if (!share.ok) {
+            return res.status(share.http).json({ error: 'Cette répartition n’est pas acceptée pour cette étape.', code: share.code, stripe_called: false });
+        }
+        const existing = offerFromMilestone(milestone, mission.requester_id);
+        const cancelStatus = String(milestone.cancellation_status || '').toUpperCase();
+        if (cancelStatus === 'REQUESTED') {
+            if (sameOffer(existing, user.id, share.pct)) {
+                const { data: payment } = await supabaseAdmin.from('payments').select('*').eq('milestone_id', milestone.id).not('payment_status', 'in', '(FAILED,CANCELLED)').maybeSingle();
+                return res.json(Object.assign({ success: true, idempotent: true, cancellation_status: 'REQUESTED' }, publicPlan(amountsFor(payment, share.pct))));
+            }
+            return res.status(409).json({ error: 'Une demande d’annulation est déjà en attente.', code: 'ALREADY_REQUESTED', stripe_called: false });
+        }
+        if (cancelStatus === 'ACCEPTED' || cancelStatus === 'REFUSED') {
             return res.status(409).json({
-                error: milestone.status === 'FUNDED'
-                    ? 'Cette étape n’a pas encore commencé. Annulez pour récupérer vos fonds.'
-                    : 'Cette étape ne peut plus être annulée ainsi.',
-                code: 'BUSINESS_POLICY_REQUIRED'
+                error: cancelStatus === 'REFUSED'
+                    ? 'L’annulation a été refusée. Un litige peut être ouvert depuis la conversation.'
+                    : 'Cette annulation est déjà acceptée.',
+                code: cancelStatus === 'REFUSED' ? 'OPEN_DISPUTE' : 'ALREADY_DECIDED',
+                stripe_called: false
             });
         }
-        if (String(milestone.cancellation_status || '') === 'REQUESTED') {
-            return res.json({ success: true, idempotent: true, cancellation_status: 'REQUESTED' });
+        const { data: payment } = await supabaseAdmin.from('payments').select('*').eq('milestone_id', milestone.id).not('payment_status', 'in', '(FAILED,CANCELLED)').maybeSingle();
+        const plan = amountsFor(payment, share.pct);
+        if (share.pct > 0 && !plan.ok) {
+            return res.status(409).json({ error: 'Les montants de cette répartition ne sont pas lisibles.', code: plan.code || 'AMOUNTS_UNREADABLE', stripe_called: false });
         }
         const nowIso = new Date().toISOString();
         const { data: updated, error } = await supabaseAdmin.from('milestones').update({
             cancellation_status: 'REQUESTED',
             cancellation_requested_at: nowIso,
-            cancellation_reason: String((req.body && req.body.reason) || '').trim().slice(0, 500) || null,
+            cancellation_reason: encodeOffer(user.id, share.pct),
             updated_at: nowIso
-        }).eq('id', milestone.id).eq('status', 'IN_PROGRESS').select('id,cancellation_status').maybeSingle();
+        }).eq('id', milestone.id).in('status', ['FUNDED', 'IN_PROGRESS']).is('cancellation_status', null).select('id,cancellation_status').maybeSingle();
         if (error || !updated) {
-            return res.status(409).json({ error: 'La demande d’annulation n’a pas abouti.' });
+            return res.status(409).json({ error: 'La demande d’annulation n’a pas abouti.', code: 'ALREADY_REQUESTED', stripe_called: false });
         }
+        const otherId = String(user.id) === String(mission.requester_id) ? providerId : mission.requester_id;
         await notifyDealParty({
             ...DEAL_NOTIFICATION_COPY.cancelRequested,
-            userId: loaded.mission.helper_id || loaded.quote.provider_id,
+            userId: otherId,
             counterpartId: user.id,
             milestoneId: milestone.id,
             requestId: mission.related_request_id
         });
-        return res.json({ success: true, cancellation_status: 'REQUESTED' });
+        return res.json(Object.assign({ success: true, cancellation_status: 'REQUESTED' }, publicPlan(plan)));
     } catch (e) {
         return res.status(500).json({ error: 'Demande d’annulation impossible.' });
     }
@@ -7009,15 +7093,36 @@ app.post('/v1/milestones/decide-cancel', async (req, res) => {
         const loaded = await loadMilestoneDeal(milestoneId);
         if (loaded.error) return res.status(loaded.error.http).json(loaded.error.body);
         const { milestone, quote, mission } = loaded;
-        const assignedHelperId = mission.helper_id || quote.provider_id;
-        if (!canDeclareWorkDone(user.id, assignedHelperId)) {
-            return res.status(403).json({ error: 'Seul le Lyanneur peut répondre à l’annulation.' });
+        const providerId = mission.helper_id || quote.provider_id;
+        const offer = offerFromMilestone(milestone, mission.requester_id);
+        if (!partyRole(user.id, mission.requester_id, [providerId, quote.provider_id, mission.provider_id]) || !mayRespond(user.id, offer)) {
+            return res.status(403).json({ error: 'Seul l’autre participant peut répondre à cette annulation.' });
         }
         if (missionBlocksMoneyStep(mission)) {
             return res.status(409).json(MISSION_CANCELLED_BODY);
         }
-        if (String(milestone.cancellation_status || '') !== 'REQUESTED') {
-            return res.status(409).json({ error: 'Aucune demande d’annulation en attente.', code: 'NO_CANCEL_REQUEST' });
+        const cancelStatus = String(milestone.cancellation_status || '').toUpperCase();
+        if (cancelStatus === 'ACCEPTED' && accept) {
+            const { data: samePayment } = await supabaseAdmin.from('payments').select('*').eq('milestone_id', milestone.id).not('payment_status', 'in', '(FAILED,CANCELLED)').maybeSingle();
+            return res.json(Object.assign({
+                success: true,
+                idempotent: true,
+                cancellation_status: 'ACCEPTED',
+                refunded: false,
+                code: offer.pct > 0 ? 'AGREEMENT_RECORDED' : 'REFUND_PENDING_REQUESTER',
+                execute: false
+            }, publicPlan(amountsFor(samePayment, offer.pct))));
+        }
+        if (cancelStatus === 'REFUSED' && !accept) {
+            return res.json({ success: true, idempotent: true, cancellation_status: 'REFUSED', stripe_called: false });
+        }
+        if (cancelStatus !== 'REQUESTED') {
+            return res.status(409).json({ error: 'Aucune demande d’annulation en attente.', code: 'NO_CANCEL_REQUEST', stripe_called: false });
+        }
+        const { data: payment } = await supabaseAdmin.from('payments').select('*').eq('milestone_id', milestone.id).not('payment_status', 'in', '(FAILED,CANCELLED)').maybeSingle();
+        const plan = amountsFor(payment, offer.pct);
+        if (accept && offer.pct > 0 && !plan.ok) {
+            return res.status(409).json({ error: 'Les montants de cette répartition ne sont pas lisibles.', code: plan.code || 'AMOUNTS_UNREADABLE', stripe_called: false });
         }
         const nowIso = new Date().toISOString();
         const nextStatus = accept ? 'ACCEPTED' : 'REFUSED';
@@ -7027,20 +7132,29 @@ app.post('/v1/milestones/decide-cancel', async (req, res) => {
             updated_at: nowIso
         }).eq('id', milestone.id).eq('cancellation_status', 'REQUESTED').select('id,cancellation_status,status').maybeSingle();
         if (error || !updated) {
-            return res.status(409).json({ error: 'La réponse n’a pas abouti.' });
+            return res.status(409).json({ error: 'La réponse n’a pas abouti.', stripe_called: false });
         }
+        const askerId = offer.by;
         await notifyDealParty({
-            ...(accept ? DEAL_NOTIFICATION_COPY.cancelAccepted : DEAL_NOTIFICATION_COPY.cancelRefused),
-            userId: mission.requester_id,
+            ...(accept ? (offer.pct > 0 ? DEAL_NOTIFICATION_COPY.cancelAcceptedPartial : DEAL_NOTIFICATION_COPY.cancelAccepted) : DEAL_NOTIFICATION_COPY.cancelRefused),
+            userId: askerId,
             counterpartId: user.id,
             milestoneId: milestone.id,
             requestId: mission.related_request_id
         });
         if (!accept) {
-            return res.json({ success: true, cancellation_status: 'REFUSED' });
+            return res.json({ success: true, cancellation_status: 'REFUSED', stripe_called: false });
+        }
+        if (offer.pct > 0) {
+            return res.json(Object.assign({
+                success: true,
+                cancellation_status: 'ACCEPTED',
+                refunded: false,
+                execute: false,
+                code: 'AGREEMENT_RECORDED'
+            }, publicPlan(plan)));
         }
         milestone.cancellation_status = 'ACCEPTED';
-        const { data: payment } = await supabaseAdmin.from('payments').select('*').eq('milestone_id', milestone.id).not('payment_status', 'in', '(FAILED,CANCELLED)').maybeSingle();
         const grant = loadPreTransferRefundGrant();
         const facts = grantFactsFromPayment(payment, {
             requesterId: mission.requester_id,
@@ -7078,6 +7192,115 @@ app.post('/v1/milestones/decide-cancel', async (req, res) => {
         });
     } catch (e) {
         return res.status(500).json({ error: 'Réponse d’annulation impossible.' });
+    }
+});
+
+const PARTIAL_CONFIRM_ERRORS = {
+    AGREEMENT_REQUIRED: 'Aucun accord de rémunération partielle.',
+    NOT_PARTIAL: 'Cet accord n’est pas une rémunération partielle.',
+    DISPUTED: 'Un litige est ouvert. Cette confirmation ne déplace aucun fonds.',
+    LIVE_BETA_FORBIDDEN: 'Ce paiement n’est pas autorisé pour la bêta. Aucune opération n’a été lancée.',
+    LIVE_REFUNDS_CLOSED: 'Les remboursements Live sont fermés. Aucune opération n’a été lancée.',
+    PRODUCTION_FORBIDDEN: 'Cette exécution n’est pas autorisée sur cette base. Aucune opération n’a été lancée.',
+    CONNECT_NOT_READY: 'Le compte de versement n’est pas prêt. Aucun remboursement n’a été lancé.',
+    CONNECT_REQUIRED: 'Le compte de versement n’est pas prêt. Aucun remboursement n’a été lancé.',
+    REFUND_REFUSED: 'Le remboursement a été refusé. Aucun versement n’a été lancé.',
+    REFUND_UNCERTAIN: 'Le remboursement n’a pas pu être confirmé. Rien n’est relancé automatiquement.',
+    TRANSFER_REFUSED: 'Le remboursement est enregistré. Le versement n’a pas abouti. Vous pourrez le reprendre.',
+    TRANSFER_UNCERTAIN: 'Le versement n’a pas pu être confirmé. Le remboursement n’est pas relancé.',
+    SETTLEMENT_IN_PROGRESS: 'Une confirmation est déjà en cours.',
+    REVIEW_REQUIRED: 'Les montants demandent une vérification. Aucune nouvelle opération n’est lancée.',
+    PAYMENT_STATE: 'Le paiement n’est pas dans un état qui permet cette répartition.',
+    CLIENT_AMOUNT_FORBIDDEN: 'Les montants sont calculés par le serveur.'
+};
+
+app.post('/v1/milestones/confirm-partial-cancel', async (req, res) => {
+    try {
+        const user = await requireBearerUser(req);
+        if (!user) return res.status(401).json({ error: 'Authentification requise.', stripe_called: false });
+        const share = readShare(req.body || {});
+        if (!share.ok && share.code === 'CLIENT_AMOUNT_FORBIDDEN') {
+            return res.status(400).json({
+                error: PARTIAL_CONFIRM_ERRORS.CLIENT_AMOUNT_FORBIDDEN,
+                code: 'CLIENT_AMOUNT_FORBIDDEN',
+                stripe_called: false
+            });
+        }
+        const milestoneId = req.body && req.body.milestone_id;
+        if (!milestoneId) return res.status(400).json({ error: 'Le paramètre milestone_id est obligatoire.', stripe_called: false });
+        const loaded = await loadMilestoneDeal(milestoneId);
+        if (loaded.error) return res.status(loaded.error.http).json(Object.assign({ stripe_called: false }, loaded.error.body));
+        const { milestone, quote, mission } = loaded;
+        if (String(user.id) !== String(mission.requester_id)) {
+            return res.status(403).json({ error: 'Seul le demandeur confirme ces montants.', code: 'REQUESTER_ONLY', stripe_called: false });
+        }
+        if (missionBlocksMoneyStep(mission)) {
+            return res.status(409).json(Object.assign({ stripe_called: false }, MISSION_CANCELLED_BODY));
+        }
+        const offer = offerFromMilestone(milestone, mission.requester_id);
+        if (String(milestone.cancellation_status || '').toUpperCase() !== 'ACCEPTED' || !offer || offer.pct <= 0) {
+            return res.status(409).json({ error: PARTIAL_CONFIRM_ERRORS.AGREEMENT_REQUIRED, code: 'AGREEMENT_REQUIRED', stripe_called: false });
+        }
+        const { data: payment } = await supabaseAdmin.from('payments').select('*').eq('milestone_id', milestone.id).not('payment_status', 'in', '(FAILED,CANCELLED)').maybeSingle();
+        if (!payment) return res.status(404).json({ error: 'Paiement introuvable.', code: 'PAYMENT_NOT_FOUND', stripe_called: false });
+        const plan = amountsFor(payment, offer.pct);
+        if (!plan.ok) {
+            return res.status(409).json({ error: 'Les montants de cette répartition ne sont pas lisibles.', code: plan.code || 'AMOUNTS_UNREADABLE', stripe_called: false });
+        }
+        const runtime = stripeRuntime();
+        const result = await executeAgreedPartial({
+            payment,
+            milestone,
+            pct: offer.pct,
+            deps: {
+                env: process.env,
+                stripe: runtime.stripe,
+                productionTarget: () => isProductionSupabaseTarget(),
+                liveBetaAllowed: (row) => liveBetaPaymentAllowed(row),
+                connectAccount: async (providerId) => {
+                    if (!runtime.stripe) return { ok: false, code: 'STRIPE_CONFIG_MISSING' };
+                    const loadedAccount = await loadConnectProfile(providerId, runtime.inspected && runtime.inspected.mode);
+                    const accountId = loadedAccount && loadedAccount.profile && loadedAccount.profile.stripe_account_id;
+                    if (!accountId) return { ok: false, code: 'CONNECT_REQUIRED' };
+                    try {
+                        const account = await runtime.stripe.v2.core.accounts.retrieve(accountId, { include: ['configuration.recipient'] });
+                        const ready = connectPayoutReady(account);
+                        return { ok: ready.ok === true, code: ready.code, accountId };
+                    } catch (_) {
+                        return { ok: false, code: 'CONNECT_CHECK_FAILED' };
+                    }
+                },
+                store: createSupabaseAmicableStore(supabaseAdmin, { paymentId: payment.id, milestoneId: milestone.id, plan })
+            }
+        });
+        if (result.ok && result.idempotent !== true) {
+            const providerId = mission.helper_id || quote.provider_id;
+            try {
+                await notifyDealParty({
+                    ...DEAL_NOTIFICATION_COPY.cancelPartialExecuted,
+                    userId: providerId,
+                    counterpartId: user.id,
+                    milestoneId: milestone.id,
+                    requestId: mission.related_request_id
+                });
+            } catch (_) {}
+        }
+        const http = result.ok ? 200 : (result.http || 409);
+        return res.status(http).json({
+            success: result.ok === true,
+            idempotent: result.idempotent === true,
+            code: result.ok ? (result.idempotent ? 'ALREADY_DONE' : 'PARTIAL_EXECUTED') : result.code,
+            status: result.status || null,
+            refund_cents: result.refund_cents,
+            transfer_cents: result.transfer_cents,
+            retained_cents: result.retained_cents,
+            resumable: result.resumable === true,
+            stripe_called: result.stripe_called === true,
+            error: result.ok ? undefined : (PARTIAL_CONFIRM_ERRORS[result.code] || 'La confirmation n’a pas abouti. Aucune nouvelle opération n’est relancée automatiquement.')
+        });
+    } catch (e) {
+        console.error('[amicable-partial] route', String(e && e.message || e).slice(0, 160));
+        return res.status(500).json({ error: 'Exécution impossible.', code: 'EXECUTION_FAILED', resumable: true, stripe_called: false });
     }
 });
 
@@ -7264,6 +7487,15 @@ app.post('/v1/payments/refund-untransferred', async (req, res) => {
             return res.status(400).json({ error: 'Mission associée introuvable.' });
         }
         const { data: payment } = await supabaseAdmin.from('payments').select('*').eq('milestone_id', milestoneId).not('payment_status', 'in', '(FAILED,CANCELLED)').maybeSingle();
+        const blockedAgreement = amicableFullRefundBlocked(milestone, mission.requester_id);
+        if (blockedAgreement) {
+            return res.status(blockedAgreement.http).json({
+                code: blockedAgreement.code,
+                error: blockedAgreement.error,
+                create: false,
+                stripe_called: false
+            });
+        }
         const grant = loadPreTransferRefundGrant();
         const facts = grantFactsFromPayment(payment, {
             requesterId: mission.requester_id,

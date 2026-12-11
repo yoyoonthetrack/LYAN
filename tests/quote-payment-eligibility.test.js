@@ -277,7 +277,9 @@ test('one mission card replaces the stack and keeps a single primary action', ()
         ]
     });
     const mixed = missionCard(two, provider, 'active');
-    assert.equal(mixed.actions.length, 1);
+    assert.equal(mixed.primaryAction.id, 'start');
+    assert.equal(mixed.actions.filter((action) => action.tone !== 'secondary').length, 1);
+    assert.equal(mixed.actions.some((action) => action.id === 'request_cancel'), true);
     assert.equal(mixed.details.find((line) => line.id === 'b').action, null);
 });
 

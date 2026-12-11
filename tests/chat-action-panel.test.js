@@ -94,7 +94,9 @@ test('E3 matrix: demandeur × état → primary action', () => {
     const waitWork = missionCard(funded, requester, 'active');
     assert.equal(waitWork.status, 'En attente du professionnel');
     assert.equal(waitWork.actorToAct, 'provider');
-    assert.equal(waitWork.actions.length, 0);
+    assert.equal(waitWork.primaryAction, null);
+    assert.equal(waitWork.actions.some((action) => action.id === 'request_cancel'), true);
+    assert.equal(waitWork.actions.some((action) => action.id === 'refund'), false);
 
     const done = quote();
     done.milestones[0].status = 'COMPLETED';

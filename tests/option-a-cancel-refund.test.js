@@ -100,8 +100,8 @@ test('retain refunds 8,00 € service and keeps 1,49 € LYANN fee', () => {
 
 test('auto-refund execution stays off without commercial fee policy', () => {
     assert.equal(preTransferRefundExecutionEnabled(), false);
-    assert.equal(prepare().code, 'EXECUTION_DISABLED');
-    assert.equal(prepare({ env: { STRIPE_TEST_AUTO_REFUND: 'true' } }).code, 'FEE_POLICY_UNDECIDED');
+    assert.equal(prepare({ providerConsented: true }).code, 'EXECUTION_DISABLED');
+    assert.equal(prepare({ providerConsented: true, env: { STRIPE_TEST_AUTO_REFUND: 'true' } }).code, 'FEE_POLICY_UNDECIDED');
     assert.equal(prepare({ livemode: true }).code, 'LIVE_REFUND_BLOCKED');
 });
 
@@ -188,6 +188,42 @@ test('dossier CTAs follow option A without hiding report after a refusal', () =>
     assert.equal(missionCard(validated, requester, 'active').actions.some((action) => action.id === 'refund'), false);
 });
 
+test('a live payment confirmation refunds the fee and starts the refund', () => {
+    const livePay = {
+        id: 'pay-10',
+        milestone_id: 'milestone-1',
+        payment_status: 'SUCCEEDED',
+        transfer_status: 'PENDING_VALIDATION',
+        service_amount_cents: 1000,
+        customer_fee_cents: 149,
+        customer_total_cents: 1149,
+        amount_refunded_cents: 0,
+        customer_fee_refunded_cents: 0,
+        stripe_funds: 'live'
+    };
+    const live = quote({
+        payments: [livePay],
+        total_amount: 10,
+        milestones: [{ id: 'milestone-1', title: 'Prestation', status: 'IN_PROGRESS', amount: 10, cancellation_status: 'ACCEPTED' }]
+    });
+    const copy = retainRefundView(live, live.milestones[0]);
+    assert.match(copy.label, /10,00/);
+    assert.doesNotMatch(copy.label, /11,49/);
+    assert.match(copy.confirmCopy, /Frais de service LYANN remboursés : 1,49/);
+    assert.match(copy.confirmCopy, /Le remboursement de 11,49 € part dès cette confirmation/);
+    assert.doesNotMatch(copy.confirmCopy, /conservés/);
+    assert.doesNotMatch(copy.confirmCopy, /Aucun remboursement automatique/);
+    assert.doesNotMatch(copy.confirmCopy, /assistance/);
+    const waiting = quote({
+        payments: [livePay],
+        total_amount: 10,
+        milestones: [{ id: 'milestone-1', title: 'Prestation', status: 'IN_PROGRESS', amount: 10, cancellation_status: 'REQUESTED' }]
+    });
+    assert.match(missionCard(waiting, requester, 'active').context, /remboursement intégral, frais de service LYANN compris/);
+    assert.doesNotMatch(missionCard(waiting, requester, 'active').context, /pas automatique/);
+    assert.match(missionCard(live, requester, 'active').context, /totalité payée, frais de service LYANN compris/);
+});
+
 test('migration 88 is additive to 87 and blocks closing a paid request', () => {
     const sql87 = fs.readFileSync(path.join(__dirname, '../87_lyann_mission_cancel_after_payment_guard_staging.sql'), 'utf8');
     const sql88 = fs.readFileSync(path.join(__dirname, '../88_milestone_cancellation_option_a_staging.sql'), 'utf8');
@@ -237,12 +273,14 @@ test('abandoned, failed and in-flight payments stay off the retain refund path',
 
 test('execution stays disabled even when retain and test auto-refund are both set', () => {
     const prepared = prepare({
-        env: { LYANN_CUSTOMER_FEE_REFUND: 'retain', STRIPE_TEST_AUTO_REFUND: 'false' }
+        env: { LYANN_CUSTOMER_FEE_REFUND: 'retain', STRIPE_TEST_AUTO_REFUND: 'false' },
+        providerConsented: true
     });
     assert.equal(prepared.execute, false);
     assert.equal(prepared.code, 'EXECUTION_DISABLED');
     const wouldReady = prepare({
-        env: { LYANN_CUSTOMER_FEE_REFUND: 'retain', STRIPE_TEST_AUTO_REFUND: 'true' }
+        env: { LYANN_CUSTOMER_FEE_REFUND: 'retain', STRIPE_TEST_AUTO_REFUND: 'true' },
+        providerConsented: true
     });
     assert.equal(wouldReady.execute, true);
     assert.equal(wouldReady.amount_cents, 800);

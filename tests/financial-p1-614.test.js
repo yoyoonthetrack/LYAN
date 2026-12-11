@@ -141,7 +141,8 @@ test('6.14 refund-untransferred requires owner, ignores client money fields, sta
         requesterId: A,
         payment: FUNDED,
         milestone: { status: 'FUNDED' },
-        body: { milestone_id: 'm' }
+        body: { milestone_id: 'm' },
+        providerConsented: true
     });
     assert.equal(owner.execute, false);
     assert.equal(owner.createRefund, false);

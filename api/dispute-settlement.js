@@ -13,6 +13,7 @@
 // Les écritures en base passent par des fonctions SQL transactionnelles (migration 105) ; ce module reçoit son accès
 // (store) et son client Stripe par injection, ce qui permet de tout tester sans réseau.
 
+const crypto = require('crypto');
 const {
     refundReservationId,
     refundIdempotencyKey,
@@ -443,7 +444,10 @@ async function refundStage(ctx) {
         if (!adopted.ok) return toReview(ctx, 'REFUND_TO_VERIFY');
         refundId = listed[0].id;
     } else {
-        if (String(payment.payment_status || '') !== 'DISPUTED') return refuse(409, 'PAYMENT_STATE');
+        const agreedHold = ctx.agreedCancellation === true
+            && String(payment.payment_status || '') === 'SUCCEEDED'
+            && String(ctx.loaded.milestone && ctx.loaded.milestone.cancellation_status || '').toUpperCase() === 'ACCEPTED';
+        if (String(payment.payment_status || '') !== 'DISPUTED' && !agreedHold) return refuse(409, 'PAYMENT_STATE');
         if (hasTransferEvidence(payment) || whole(payment.amount_refunded_cents)) return refuse(409, 'TRANSFER_EXISTS');
         if (payment.stripe_refund_id && !isRefundReservation(payment.stripe_refund_id)) return refuse(409, 'REFUND_EXISTS');
         const fresh = chargeCheck(charge, payment, 0, { live: ctx.live });
@@ -453,14 +457,19 @@ async function refundStage(ctx) {
         if (!reserved || reserved.ok !== true) return refuse(409, (reserved && reserved.code) || 'CONCURRENCY_LOCK_FAILED');
 
         // 0/100 : même clé d'idempotence que le remboursement standard, donc jamais deux remboursements du même paiement.
-        const key = plan.kind === KIND.FULL_REFUND
-            ? refundIdempotencyKey(payment.id)
-            : `lyann:dispute:${ctx.disputeId}:refund`;
+        const key = ctx.refundIdempotencyKey
+            || (plan.kind === KIND.FULL_REFUND
+                ? refundIdempotencyKey(payment.id)
+                : `lyann:dispute:${ctx.disputeId}:refund`);
         try {
             const refund = await stripe.refunds.create({
                 payment_intent: payment.stripe_payment_intent_id,
                 amount: plan.refund_cents,
-                metadata: { dispute_id: String(ctx.disputeId), payment_id: String(payment.id), kind: 'dispute_settlement' }
+                metadata: {
+                    payment_id: String(payment.id),
+                    kind: ctx.agreedCancellation ? 'amicable_partial' : 'dispute_settlement',
+                    ...(ctx.agreedCancellation ? {} : { dispute_id: String(ctx.disputeId) })
+                }
             }, { idempotencyKey: key });
             refundId = refund.id;
         } catch (err) {
@@ -546,17 +555,21 @@ async function transferStage(ctx, refundId) {
                 currency: 'eur',
                 destination: connect.accountId,
                 source_transaction: payment.stripe_charge_id,
-                description: `Versement Partie LYANN ${milestone.id} (litige ${ctx.disputeId})`,
+                description: ctx.agreedCancellation
+                    ? `Versement Partie LYANN ${milestone.id} (annulation amiable)`
+                    : `Versement Partie LYANN ${milestone.id} (litige ${ctx.disputeId})`,
                 metadata: {
                     milestone_id: String(milestone.id),
                     payment_id: String(payment.id),
                     mission_id: String(payment.mission_id || ''),
                     provider_id: String(payment.provider_id || ''),
-                    dispute_id: String(ctx.disputeId),
-                    kind: 'dispute_settlement',
-                    provider_share_pct: String(plan.provider_share_pct)
+                    kind: ctx.agreedCancellation ? 'amicable_partial' : 'dispute_settlement',
+                    provider_share_pct: String(plan.provider_share_pct),
+                    ...(ctx.agreedCancellation ? {} : { dispute_id: String(ctx.disputeId) })
                 }
-            }, { idempotencyKey: `lyann:dispute:${ctx.disputeId}:transfer:${ctx.attempt}` });
+            }, { idempotencyKey: ctx.transferIdempotencyKey
+                ? `${ctx.transferIdempotencyKey}:${ctx.attempt}`
+                : `lyann:dispute:${ctx.disputeId}:transfer:${ctx.attempt}` });
             transferId = transfer.id;
         } catch (err) {
             const recovered = err && (err.transfer || (err.raw && err.raw.transfer));
@@ -593,6 +606,407 @@ async function finish(ctx, { refund_id, transfer_id, adopt }) {
         await ctx.notify({ phase: 'executed', dispute: after.dispute, requestId: after.requestId, plan });
     }
     return { ok: true, status: STATUS.DONE, refund_id, transfer_id, adopted: adopt === true };
+}
+
+// Annulation amiable partielle : mêmes étapes Stripe que le règlement de litige (remboursement, puis transfert,
+// clôture seulement après les deux). Pas d'armement administrateur. Le paiement reste SUCCEEDED et le jalon ACCEPTED.
+function amicableExecutionGate(env, { payment, liveBetaAllowed, productionTarget } = {}) {
+    const e = env || {};
+    const secret = String(e.STRIPE_SECRET_KEY || '');
+    const liveKey = secret.startsWith('sk_live_');
+    const fundsLive = String(payment && payment.stripe_funds || '') === 'live';
+    if (fundsLive || liveKey) {
+        if (isLegacyProduction(e)) return { open: false, code: 'PRODUCTION_FORBIDDEN' };
+        if (!liveKey || String(e.STRIPE_LIVE_ENABLED || '') !== 'true') return { open: false, code: 'LIVE_REFUNDS_CLOSED' };
+        if (!fundsLive || liveBetaAllowed !== true) return { open: false, code: 'LIVE_BETA_FORBIDDEN' };
+        if (!isProductionTarget(e, productionTarget === true)) return { open: false, code: 'PRODUCTION_FORBIDDEN' };
+        return { open: true, mode: 'live' };
+    }
+    if (secret && !secret.startsWith('sk_test_')) return { open: false, code: 'STRIPE_CONFIG_MISSING' };
+    return { open: true, mode: 'test' };
+}
+
+async function executeAgreedPartial({ payment, milestone, pct, deps }) {
+    const env = (deps && deps.env) || {};
+    const plan = computeSettlement(payment, pct);
+    if (!plan.ok) return { ...plan, stripe_called: false };
+    if (plan.kind !== KIND.SPLIT) return refuse(409, 'NOT_PARTIAL', { stripe_called: false });
+    if (!milestone || String(milestone.cancellation_status || '').toUpperCase() !== 'ACCEPTED') {
+        return refuse(409, 'AGREEMENT_REQUIRED', { stripe_called: false });
+    }
+    if (String(milestone.status || '') === 'DISPUTED' || String(payment.payment_status || '') === 'DISPUTED') {
+        return refuse(409, 'DISPUTED', { stripe_called: false });
+    }
+    const fundsLive = String(payment.stripe_funds || '') === 'live';
+    const liveKey = String(env.STRIPE_SECRET_KEY || '').startsWith('sk_live_');
+    let liveBetaAllowed = false;
+    if (fundsLive || liveKey) {
+        liveBetaAllowed = typeof deps.liveBetaAllowed === 'function'
+            ? await deps.liveBetaAllowed(payment)
+            : deps.liveBetaAllowed === true;
+    }
+    const gate = amicableExecutionGate(env, {
+        payment,
+        liveBetaAllowed,
+        productionTarget: deps.productionTarget && deps.productionTarget()
+    });
+    if (!gate.open) return refuse(gate.code === 'LIVE_REFUNDS_CLOSED' ? 409 : 403, gate.code, { stripe_called: false });
+    if (!deps.stripe) return refuse(503, 'STRIPE_CONFIG_MISSING', { stripe_called: false });
+    if (!deps.store) return refuse(500, 'STORE_MISSING', { stripe_called: false });
+
+    const store = deps.store;
+    const disputeId = milestone.id;
+    const loaded = await store.load(disputeId);
+    if (!loaded || !loaded.payment || !loaded.milestone) return refuse(404, 'PAYMENT_NOT_FOUND', { stripe_called: false });
+    if (loaded.dispute.settlement_status === STATUS.DONE && String(loaded.milestone.status || '') === 'RELEASED') {
+        return {
+            ok: true,
+            idempotent: true,
+            status: STATUS.DONE,
+            stripe_called: false,
+            refund_cents: plan.refund_cents,
+            transfer_cents: plan.transfer_cents,
+            retained_cents: plan.retained_cents
+        };
+    }
+    if (loaded.dispute.settlement_status === STATUS.REVIEW) return refuse(409, 'REVIEW_REQUIRED', { stripe_called: false });
+
+    const claim = await store.claim({ disputeId, leaseSeconds: LEASE_SECONDS });
+    if (!claim || claim.ok !== true) {
+        return refuse(409, (claim && claim.code) || 'SETTLEMENT_IN_PROGRESS', { stripe_called: false });
+    }
+    const ctx = {
+        ...deps,
+        store,
+        disputeId,
+        token: claim.token,
+        attempt: Number(claim.attempt) || 1,
+        plan,
+        loaded,
+        live: gate.mode === 'live',
+        agreedCancellation: true,
+        refundIdempotencyKey: `lyann:amicable:${payment.id}:refund`,
+        transferIdempotencyKey: `lyann:amicable:${payment.id}:transfer`
+    };
+    let outcome;
+    try {
+        if (claim.status === STATUS.DONE) {
+            outcome = await finish(ctx, {
+                refund_id: loaded.dispute.settlement_refund_id,
+                transfer_id: loaded.dispute.settlement_transfer_id,
+                adopt: true
+            });
+        } else {
+            outcome = claim.status === STATUS.REFUND_DONE
+                ? await transferStage(ctx, loaded.dispute.settlement_refund_id)
+                : await refundStage(ctx);
+        }
+    } catch (err) {
+        console.error('[amicable-partial] unexpected', String(err && err.message || err).slice(0, 160));
+        outcome = refuse(500, 'SETTLEMENT_ERROR', { resumable: true });
+    }
+    if (outcome.release !== false) {
+        await store.release({ disputeId, token: claim.token, error: outcome.ok ? null : outcome.code });
+    }
+    return {
+        ...outcome,
+        stripe_called: outcome.ok ? outcome.idempotent !== true && outcome.adopted !== true : outcome.stripe_called === true,
+        refund_cents: plan.refund_cents,
+        transfer_cents: plan.transfer_cents,
+        retained_cents: plan.retained_cents
+    };
+}
+
+function amicableSettlementView(payment, milestone, plan, meta) {
+    const refundId = payment && payment.stripe_refund_id && !isRefundReservation(payment.stripe_refund_id)
+        ? payment.stripe_refund_id
+        : null;
+    let status = STATUS.PLANNED;
+    if (refundId && payment.stripe_transfer_id && Number(payment.amount_refunded_cents) === plan.refund_cents) status = STATUS.DONE;
+    else if (meta && meta.amicable_review) status = STATUS.REVIEW;
+    else if (refundId && payment.payment_status === 'PARTIALLY_REFUNDED' && !payment.stripe_transfer_id
+        && Number(payment.amount_refunded_cents) === plan.refund_cents) status = STATUS.REFUND_DONE;
+    return {
+        id: milestone && milestone.id,
+        provider_id: payment && payment.provider_id,
+        provider_share_pct: plan.provider_share_pct,
+        settlement_status: status,
+        settlement_refund_cents: plan.refund_cents,
+        settlement_release_cents: plan.transfer_cents,
+        settlement_retained_cents: plan.retained_cents,
+        settlement_total_cents: plan.total_cents,
+        settlement_refund_id: refundId,
+        settlement_transfer_id: payment && payment.stripe_transfer_id || null,
+        settlement_attempt: Number(meta && meta.amicable_attempt) || 1
+    };
+}
+
+function createAmicableMemoryStore(world) {
+    const clone = (value) => JSON.parse(JSON.stringify(value));
+    const payment = () => world.payment;
+    const milestone = () => world.milestone;
+    const plan = () => world.plan;
+    const pending = () => refundReservationId(payment().id);
+    const meta = () => payment().metadata || {};
+    const view = () => amicableSettlementView(payment(), milestone(), plan(), meta());
+    const now = () => (world.clock ? world.clock.t : Date.now());
+    const tokenOk = (token) => !!(world.lease && world.lease.token === token);
+    return {
+        async load() {
+            return { dispute: view(), payment: clone(payment()), milestone: clone(milestone()), requestId: world.requestId || null };
+        },
+        async claim({ leaseSeconds }) {
+            const status = view().settlement_status;
+            if (status === STATUS.DONE && milestone().status === 'RELEASED') return { ok: false, code: 'ALREADY_DONE' };
+            if (status === STATUS.REVIEW) return { ok: false, code: 'REVIEW_REQUIRED' };
+            if (world.lease && world.lease.until > now()) return { ok: false, code: 'SETTLEMENT_IN_PROGRESS' };
+            const token = `amicable-${now()}-${Math.random().toString(16).slice(2)}`;
+            world.lease = { token, until: now() + (leaseSeconds || LEASE_SECONDS) * 1000 };
+            return { ok: true, token, status, attempt: view().settlement_attempt };
+        },
+        async release({ token, error }) {
+            if (tokenOk(token)) {
+                world.lease = null;
+                world.lastError = error || null;
+            }
+            return { ok: true };
+        },
+        async reserveRefund({ token }) {
+            if (!tokenOk(token)) return { ok: false, code: 'CLAIM_LOST' };
+            const row = payment();
+            if (row.stripe_refund_id === pending()) return { ok: true };
+            if (row.payment_status === 'SUCCEEDED' && !row.stripe_refund_id && !row.stripe_transfer_id) {
+                row.stripe_refund_id = pending();
+                return { ok: true };
+            }
+            return { ok: false, code: 'CONCURRENCY_LOCK_FAILED' };
+        },
+        async unreserveRefund({ token }) {
+            if (!tokenOk(token)) return { ok: false, code: 'CLAIM_LOST' };
+            if (payment().stripe_refund_id === pending()) payment().stripe_refund_id = null;
+            return { ok: true };
+        },
+        async recordRefund({ token, refundId, amountCents }) {
+            if (!tokenOk(token)) return { ok: false, code: 'CLAIM_LOST' };
+            const row = payment();
+            const ledger = plan().ledger;
+            if (row.payment_status === 'PARTIALLY_REFUNDED' && row.stripe_refund_id === refundId
+                && Number(row.amount_refunded_cents) === amountCents && milestone().status !== 'RELEASED') {
+                return { ok: true, idempotent: true };
+            }
+            if (row.payment_status !== 'SUCCEEDED' || row.stripe_refund_id !== pending() || amountCents !== plan().refund_cents) {
+                return { ok: false, code: 'CONCURRENCY_LOCK_FAILED' };
+            }
+            Object.assign(row, {
+                payment_status: 'PARTIALLY_REFUNDED',
+                stripe_refund_id: refundId,
+                amount_refunded_cents: ledger.amount_refunded_cents,
+                service_refunded_cents: ledger.service_refunded_cents,
+                customer_fee_refunded_cents: ledger.customer_fee_refunded_cents,
+                provider_fee_reversed_cents: ledger.provider_fee_reversed_cents,
+                provider_net_reversed_cents: ledger.provider_net_reversed_cents
+            });
+            return { ok: true };
+        },
+        async bumpAttempt({ token }) {
+            if (!tokenOk(token)) return { ok: false, code: 'CLAIM_LOST' };
+            payment().metadata = Object.assign({}, meta(), { amicable_attempt: (Number(meta().amicable_attempt) || 1) + 1 });
+            return { ok: true };
+        },
+        async review({ token, reason }) {
+            if (!tokenOk(token)) return { ok: false, code: 'CLAIM_LOST' };
+            payment().metadata = Object.assign({}, meta(), { amicable_review: reason });
+            world.lease = null;
+            return { ok: true };
+        },
+        async recordTransfer({ token, transferId, amountCents }) {
+            if (!tokenOk(token)) return { ok: false, code: 'CLAIM_LOST' };
+            const row = payment();
+            if (amountCents !== plan().transfer_cents || Number(row.amount_refunded_cents) !== plan().refund_cents) {
+                return { ok: false, code: 'AMOUNT_MISMATCH' };
+            }
+            if (row.payment_status !== 'PARTIALLY_REFUNDED' || isRefundReservation(row.stripe_refund_id)) {
+                return { ok: false, code: 'REFUND_NOT_DONE' };
+            }
+            if (row.stripe_transfer_id && row.stripe_transfer_id !== transferId) return { ok: false, code: 'TRANSFER_EXISTS' };
+            row.stripe_transfer_id = transferId;
+            row.transfer_status = 'TRANSFERRED';
+            milestone().status = 'RELEASED';
+            if (row.metadata) delete row.metadata.amicable_review;
+            return { ok: true };
+        }
+    };
+}
+
+function createSupabaseAmicableStore(supabaseAdmin, { paymentId, milestoneId, plan }) {
+    const pending = refundReservationId(paymentId);
+    let heldToken = null;
+    async function read() {
+        const { data: payment } = await supabaseAdmin.from('payments').select('*').eq('id', paymentId).maybeSingle();
+        const { data: milestone } = await supabaseAdmin.from('milestones').select('id, status, cancellation_status, quote_id').eq('id', milestoneId).maybeSingle();
+        return { payment: payment || null, milestone: milestone || null };
+    }
+    function metaOf(payment) {
+        return payment && payment.metadata && typeof payment.metadata === 'object' ? payment.metadata : {};
+    }
+    return {
+        async load() {
+            const row = await read();
+            if (!row.payment || !row.milestone) return null;
+            return {
+                dispute: amicableSettlementView(row.payment, row.milestone, plan, metaOf(row.payment)),
+                payment: row.payment,
+                milestone: row.milestone,
+                requestId: null
+            };
+        },
+        async claim() {
+            const row = await read();
+            if (!row.payment) return { ok: false, code: 'PAYMENT_NOT_FOUND' };
+            const dispute = amicableSettlementView(row.payment, row.milestone, plan, metaOf(row.payment));
+            if (dispute.settlement_status === STATUS.DONE && row.milestone && row.milestone.status === 'RELEASED') {
+                return { ok: false, code: 'ALREADY_DONE' };
+            }
+            if (dispute.settlement_status === STATUS.REVIEW) return { ok: false, code: 'REVIEW_REQUIRED' };
+            const meta = metaOf(row.payment);
+            if (Date.parse(meta.amicable_claim_until || 0) > Date.now()) return { ok: false, code: 'SETTLEMENT_IN_PROGRESS' };
+            const token = crypto.randomUUID();
+            const next = Object.assign({}, meta, {
+                amicable_claim_token: token,
+                amicable_claim_until: new Date(Date.now() + LEASE_SECONDS * 1000).toISOString()
+            });
+            const { data } = await supabaseAdmin.from('payments').update({ metadata: next }).eq('id', paymentId).select('metadata').maybeSingle();
+            if (!data || !data.metadata || data.metadata.amicable_claim_token !== token) {
+                return { ok: false, code: 'SETTLEMENT_IN_PROGRESS' };
+            }
+            heldToken = token;
+            return { ok: true, token, status: dispute.settlement_status, attempt: dispute.settlement_attempt };
+        },
+        async release({ token }) {
+            if (token !== heldToken) return { ok: true };
+            const row = await read();
+            const meta = Object.assign({}, metaOf(row.payment));
+            if (meta.amicable_claim_token !== token) return { ok: true };
+            delete meta.amicable_claim_token;
+            delete meta.amicable_claim_until;
+            await supabaseAdmin.from('payments').update({ metadata: meta }).eq('id', paymentId);
+            heldToken = null;
+            return { ok: true };
+        },
+        async reserveRefund({ token }) {
+            const row = await read();
+            if (metaOf(row.payment).amicable_claim_token !== token) return { ok: false, code: 'CLAIM_LOST' };
+            const { data } = await supabaseAdmin.from('payments').update({ stripe_refund_id: pending })
+                .eq('id', paymentId)
+                .eq('payment_status', 'SUCCEEDED')
+                .is('stripe_refund_id', null)
+                .is('stripe_transfer_id', null)
+                .select('id')
+                .maybeSingle();
+            if (data && data.id) return { ok: true };
+            const again = await read();
+            if (again.payment && again.payment.stripe_refund_id === pending && metaOf(again.payment).amicable_claim_token === token) {
+                return { ok: true };
+            }
+            return { ok: false, code: 'CONCURRENCY_LOCK_FAILED' };
+        },
+        async unreserveRefund({ token }) {
+            const row = await read();
+            if (metaOf(row.payment).amicable_claim_token !== token) return { ok: false, code: 'CLAIM_LOST' };
+            if (row.payment && row.payment.stripe_refund_id === pending) {
+                await supabaseAdmin.from('payments').update({ stripe_refund_id: null })
+                    .eq('id', paymentId)
+                    .eq('stripe_refund_id', pending)
+                    .eq('payment_status', 'SUCCEEDED');
+            }
+            return { ok: true };
+        },
+        async recordRefund({ token, refundId, amountCents }) {
+            const row = await read();
+            if (metaOf(row.payment).amicable_claim_token !== token) return { ok: false, code: 'CLAIM_LOST' };
+            if (amountCents !== plan.refund_cents) return { ok: false, code: 'AMOUNT_MISMATCH' };
+            const ledger = plan.ledger;
+            if (row.payment && row.payment.payment_status === 'PARTIALLY_REFUNDED' && row.payment.stripe_refund_id === refundId
+                && Number(row.payment.amount_refunded_cents) === amountCents && row.milestone && row.milestone.status !== 'RELEASED') {
+                return { ok: true, idempotent: true };
+            }
+            const { data } = await supabaseAdmin.from('payments').update({
+                payment_status: 'PARTIALLY_REFUNDED',
+                stripe_refund_id: refundId,
+                amount_refunded_cents: ledger.amount_refunded_cents,
+                service_refunded_cents: ledger.service_refunded_cents,
+                customer_fee_refunded_cents: ledger.customer_fee_refunded_cents,
+                provider_fee_reversed_cents: ledger.provider_fee_reversed_cents,
+                provider_net_reversed_cents: ledger.provider_net_reversed_cents
+            }).eq('id', paymentId)
+                .eq('payment_status', 'SUCCEEDED')
+                .eq('stripe_refund_id', pending)
+                .is('stripe_transfer_id', null)
+                .select('id')
+                .maybeSingle();
+            if (data && data.id) return { ok: true };
+            const again = await read();
+            if (again.payment && again.payment.stripe_refund_id === refundId && again.payment.payment_status === 'PARTIALLY_REFUNDED'
+                && again.milestone && again.milestone.status !== 'RELEASED') {
+                return { ok: true, idempotent: true };
+            }
+            return { ok: false, code: 'REFUND_NOT_RECORDED' };
+        },
+        async bumpAttempt({ token }) {
+            const row = await read();
+            const meta = metaOf(row.payment);
+            if (meta.amicable_claim_token !== token) return { ok: false, code: 'CLAIM_LOST' };
+            await supabaseAdmin.from('payments').update({
+                metadata: Object.assign({}, meta, { amicable_attempt: (Number(meta.amicable_attempt) || 1) + 1 })
+            }).eq('id', paymentId);
+            return { ok: true };
+        },
+        async review({ token, reason }) {
+            const row = await read();
+            const meta = metaOf(row.payment);
+            if (meta.amicable_claim_token !== token) return { ok: false, code: 'CLAIM_LOST' };
+            const next = Object.assign({}, meta, { amicable_review: reason });
+            delete next.amicable_claim_token;
+            delete next.amicable_claim_until;
+            await supabaseAdmin.from('payments').update({ metadata: next }).eq('id', paymentId);
+            heldToken = null;
+            return { ok: true };
+        },
+        async recordTransfer({ token, transferId, amountCents }) {
+            const row = await read();
+            if (metaOf(row.payment).amicable_claim_token !== token) return { ok: false, code: 'CLAIM_LOST' };
+            if (amountCents !== plan.transfer_cents) return { ok: false, code: 'AMOUNT_MISMATCH' };
+            const already = row.payment && row.payment.stripe_transfer_id === transferId;
+            if (!already) {
+                const { data } = await supabaseAdmin.from('payments').update({
+                    stripe_transfer_id: transferId,
+                    transfer_status: 'TRANSFERRED'
+                }).eq('id', paymentId)
+                    .eq('payment_status', 'PARTIALLY_REFUNDED')
+                    .eq('amount_refunded_cents', plan.refund_cents)
+                    .is('stripe_transfer_id', null)
+                    .select('id')
+                    .maybeSingle();
+                if (!data || !data.id) {
+                    const again = await read();
+                    if (!again.payment || again.payment.stripe_transfer_id !== transferId) return { ok: false, code: 'TRANSFER_NOT_RECORDED' };
+                }
+            }
+            const { data: released } = await supabaseAdmin.from('milestones').update({
+                status: 'RELEASED',
+                updated_at: new Date().toISOString()
+            }).eq('id', milestoneId)
+                .in('status', ['FUNDED', 'IN_PROGRESS', 'COMPLETED'])
+                .eq('cancellation_status', 'ACCEPTED')
+                .select('id')
+                .maybeSingle();
+            if (!released || !released.id) {
+                const current = await read();
+                if (!current.milestone || current.milestone.status !== 'RELEASED') return { ok: false, code: 'MILESTONE_NOT_RELEASED' };
+            }
+            return { ok: true };
+        }
+    };
 }
 
 // --- 4. Accès base (fonctions SQL de la migration 105) ----------------------------------------------------------------
@@ -847,6 +1261,9 @@ module.exports = {
     previewSettlement,
     decideSettlement,
     executeSettlement,
+    executeAgreedPartial,
+    createAmicableMemoryStore,
+    createSupabaseAmicableStore,
     createSupabaseStore,
     createNotifier,
     registerDisputeSettlement,
