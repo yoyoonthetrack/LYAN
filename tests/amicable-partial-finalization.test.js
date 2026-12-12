@@ -99,7 +99,12 @@ function seedRefundAndTransfer(stripe, transferExtra) {
         reversed: false,
         amount_reversed: 0,
         source_transaction: 'ch_1',
-        metadata: { milestone_id: 'ms-ami', kind: 'amicable_partial' }
+        metadata: {
+            milestone_id: 'ms-ami',
+            payment_id: 'pay-ami',
+            kind: 'amicable_partial',
+            provider_share_pct: '30'
+        }
     }, transferExtra || {}));
 }
 
@@ -224,6 +229,7 @@ test('resume after a partial failure adopts the existing Stripe objects and clos
     assert.equal(ops(stripe, 'refunds.create').length, 0);
     assert.equal(ops(stripe, 'transfers.create').length, 0);
     assert.equal(ops(stripe, 'transfers.retrieve').length, 1);
+    assert.equal(ops(stripe, 'transfers.list').length, 1);
     assert.equal(row.payment.provider_fee_reversed_cents, 35);
     assert.equal(row.payment.provider_net_reversed_cents, 665);
     assert.equal(row.payment.stripe_transfer_id, 'tr_existing');
@@ -275,6 +281,44 @@ test('a resume with the wrong destination, a reversal or a second refund writes 
         { id: 're_existing', amount: 700, status: 'succeeded' },
         { id: 're_second', amount: 100, status: 'succeeded' }
     ]);
+});
+
+test('a second transfer for the same milestone blocks the resume and creates nothing', async () => {
+    const row = world({
+        payment_status: 'PARTIALLY_REFUNDED',
+        transfer_status: 'TRANSFERRED',
+        stripe_refund_id: 're_existing',
+        stripe_transfer_id: 'tr_existing',
+        amount_refunded_cents: 700,
+        service_refunded_cents: 700,
+        customer_fee_refunded_cents: 0,
+        provider_fee_reversed_cents: 0,
+        provider_net_reversed_cents: 0
+    });
+    const stripe = createFakeStripe(row);
+    seedRefundAndTransfer(stripe);
+    stripe.transfers_list.push({
+        id: 'tr_second',
+        amount: 285,
+        currency: 'eur',
+        destination: 'acct_pro',
+        reversed: false,
+        amount_reversed: 0,
+        source_transaction: 'ch_1',
+        metadata: {
+            milestone_id: 'ms-ami',
+            payment_id: 'pay-ami',
+            kind: 'amicable_partial',
+            provider_share_pct: '30'
+        }
+    });
+    const result = await run(row, stripe);
+    assert.equal(result.ok, false);
+    assert.equal(result.code, 'STRIPE_EVIDENCE_MISMATCH');
+    assert.equal(ops(stripe, 'refunds.create').length, 0);
+    assert.equal(ops(stripe, 'transfers.create').length, 0);
+    assert.equal(row.payment.provider_fee_reversed_cents, 0);
+    assert.equal(row.milestone.status, 'IN_PROGRESS');
 });
 
 test('an amicable settlement is settled only when the accepted split matches, and an admin dispute is not reclassified', () => {

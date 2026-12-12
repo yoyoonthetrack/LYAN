@@ -253,7 +253,17 @@ async function readAmicableStripeEvidence(ctx, { refundId, transferId }) {
     const refunds = ((refundPage && refundPage.data) || []).filter((row) => row && row.id && !['canceled', 'failed'].includes(String(row.status || '')));
     const destination = stripeAccountId(transfer && transfer.destination);
     const source = stripeAccountId(transfer && transfer.source_transaction);
-    const milestoneMeta = transfer && transfer.metadata && transfer.metadata.milestone_id;
+    const meta = (transfer && transfer.metadata) || {};
+    const paidSince = Math.floor(new Date(payment.created_at || payment.funded_at || 0).getTime() / 1000);
+    const listParams = { destination: connect.accountId, limit: 100 };
+    if (paidSince > 0) listParams.created = { gte: paidSince - 3600 };
+    let earlier;
+    try {
+        earlier = await collect(ctx.stripe.transfers.list(listParams), 1000);
+    } catch (_) {
+        return refuse(502, 'STRIPE_READ_UNCERTAIN', { resumable: true, stripe_called: false });
+    }
+    const listed = existingMilestoneTransferDecision(earlier, milestone && milestone.id, plan.transfer_cents, connect.accountId);
     const matches = charge
         && charge.livemode === (ctx.live === true)
         && Number(charge.amount_refunded) === plan.refund_cents
@@ -267,9 +277,36 @@ async function readAmicableStripeEvidence(ctx, { refundId, transferId }) {
         && transfer.reversed !== true
         && Number(transfer.amount_reversed || 0) === 0
         && source === payment.stripe_charge_id
-        && (!milestoneMeta || String(milestoneMeta) === String(milestone && milestone.id));
+        && meta.kind === 'amicable_partial'
+        && String(meta.provider_share_pct) === String(plan.provider_share_pct)
+        && String(meta.payment_id) === String(payment.id)
+        && String(meta.milestone_id) === String(milestone && milestone.id)
+        && listed.action === 'complete'
+        && listed.transferId === transferId
+        && earlier.length < 1000;
     if (!matches) return refuse(409, 'STRIPE_EVIDENCE_MISMATCH', { resumable: true, stripe_called: false });
     return { ok: true };
+}
+
+// La reprise d'objets déjà créés ne reçoit que des lectures. Un create lève avant tout appel réseau.
+function readOnlyStripe(stripe) {
+    const forbid = (name) => async () => {
+        const error = new Error(name);
+        error.code = 'CREATE_FORBIDDEN';
+        throw error;
+    };
+    return {
+        charges: { retrieve: (...args) => stripe.charges.retrieve(...args) },
+        refunds: {
+            list: (...args) => stripe.refunds.list(...args),
+            create: forbid('refunds.create')
+        },
+        transfers: {
+            list: (...args) => stripe.transfers.list(...args),
+            retrieve: (...args) => stripe.transfers.retrieve(...args),
+            create: forbid('transfers.create')
+        }
+    };
 }
 
 // --- 2. Protections ---------------------------------------------------------------------------------------------------
@@ -816,7 +853,7 @@ async function executeAgreedPartial({ payment, milestone, pct, deps }) {
     let outcome;
     try {
         if (claim.status === STATUS.DONE) {
-            outcome = await finish(ctx, {
+            outcome = await finish(Object.assign({}, ctx, { stripe: readOnlyStripe(ctx.stripe) }), {
                 refund_id: loaded.dispute.settlement_refund_id,
                 transfer_id: loaded.dispute.settlement_transfer_id,
                 adopt: true
