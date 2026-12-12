@@ -8,6 +8,7 @@ const {
     computeSettlement,
     executeAgreedPartial,
     createAmicableMemoryStore,
+    createSupabaseAmicableStore,
     amicablePartialSettled
 } = require('../api/dispute-settlement');
 const { createFakeStripe } = require('./helpers/dispute-settlement-fakes');
@@ -358,4 +359,35 @@ test('migration 129 keeps the admin DONE branch and adds the amicable branch wit
     assert.match(server, /rpc\('lyann_amicable_partial_finalize'/);
     assert.match(server, /p_transfer_id: transferId/);
     assert.doesNotMatch(server.split('function createSupabaseAmicableStore')[1].split('function createSupabaseStore')[0], /from\('milestones'\)\s*\.update\(\{[^}]*status: 'RELEASED'/);
+});
+
+test('the production recorder uses the settlement ledger when the route plan has none', async () => {
+    const calls = [];
+    const supabase = {
+        rpc: async (name, args) => {
+            calls.push({ name, args });
+            return { data: { ok: true }, error: null };
+        }
+    };
+    const store = createSupabaseAmicableStore(supabase, {
+        paymentId: 'pay-ami',
+        milestoneId: 'ms-ami',
+        plan: { refund_cents: 700, transfer_cents: 285, retained_cents: 164 }
+    });
+    const missing = await store.recordTransfer({ token: 'claim', transferId: 'tr_existing', amountCents: 285 });
+    assert.equal(missing.ok, false);
+    assert.equal(missing.code, 'LEDGER_INCOMPLETE');
+    assert.equal(calls.length, 0);
+    const recorded = await store.recordTransfer({
+        token: 'claim',
+        transferId: 'tr_existing',
+        amountCents: 285,
+        ledger: { provider_fee_reversed_cents: 35, provider_net_reversed_cents: 665 }
+    });
+    assert.equal(recorded.ok, true);
+    assert.equal(calls[0].name, 'lyann_amicable_partial_finalize');
+    assert.equal(calls[0].args.p_fee_reversed, 35);
+    assert.equal(calls[0].args.p_net_reversed, 665);
+    assert.equal(calls[0].args.p_refund_cents, 700);
+    assert.equal(calls[0].args.p_transfer_cents, 285);
 });

@@ -780,7 +780,8 @@ async function finish(ctx, { refund_id, transfer_id, adopt }) {
             disputeId: ctx.disputeId,
             token: ctx.token,
             transferId: transfer_id,
-            amountCents: plan.transfer_cents
+            amountCents: plan.transfer_cents,
+            ledger: plan.ledger
         });
         if (!recorded || recorded.ok !== true) {
             return refuse(500, (recorded && recorded.code) || 'SETTLEMENT_NOT_RECORDED', { refund_id, transfer_id, resumable: true });
@@ -874,7 +875,6 @@ async function executeAgreedPartial({ payment, milestone, pct, deps }) {
         transferIdempotencyKey: `lyann:amicable:${payment.id}:transfer`
     };
     let outcome;
-    const stage = claim.status === STATUS.DONE ? 'done' : (claim.status === STATUS.REFUND_DONE ? 'refund-done' : 'planned');
     try {
         if (claim.status === STATUS.DONE) {
             outcome = await finish(Object.assign({}, ctx, { stripe: readOnlyStripe(ctx.stripe) }), {
@@ -888,13 +888,8 @@ async function executeAgreedPartial({ payment, milestone, pct, deps }) {
                 : await refundStage(ctx);
         }
     } catch (err) {
-        const where = String(err && err.stack || '').split('\n').slice(1, 4)
-            .map((line) => ((line.match(/at ([A-Za-z0-9_$.]+)/) || [])[1] || ''))
-            .filter(Boolean)
-            .join('>')
-            .slice(0, 100);
-        console.log('[amicable-partial] unexpected', stage, String(err && err.name || 'Error'), where);
-        outcome = refuse(500, 'SETTLEMENT_ERROR', { resumable: true, failure: stage + ':' + String(err && err.name || 'Error') + ':' + where });
+        console.log('[amicable-partial] unexpected', String(err && err.name || 'Error'), evidenceFrame(err));
+        outcome = refuse(500, 'SETTLEMENT_ERROR', { resumable: true });
     }
     if (outcome.release !== false) {
         await store.release({ disputeId, token: claim.token, error: outcome.ok ? null : outcome.code });
@@ -1203,7 +1198,9 @@ function createSupabaseAmicableStore(supabaseAdmin, { paymentId, milestoneId, pl
             heldToken = null;
             return { ok: true };
         },
-        async recordTransfer({ token, transferId, amountCents }) {
+        async recordTransfer({ token, transferId, amountCents, ledger }) {
+            const line = ledger || plan.ledger;
+            if (!line) return { ok: false, code: 'LEDGER_INCOMPLETE' };
             if (amountCents !== plan.transfer_cents) return { ok: false, code: 'AMOUNT_MISMATCH' };
             const { data, error } = await supabaseAdmin.rpc('lyann_amicable_partial_finalize', {
                 p_payment_id: paymentId,
@@ -1212,8 +1209,8 @@ function createSupabaseAmicableStore(supabaseAdmin, { paymentId, milestoneId, pl
                 p_transfer_id: transferId,
                 p_refund_cents: plan.refund_cents,
                 p_transfer_cents: plan.transfer_cents,
-                p_fee_reversed: plan.ledger.provider_fee_reversed_cents,
-                p_net_reversed: plan.ledger.provider_net_reversed_cents
+                p_fee_reversed: line.provider_fee_reversed_cents,
+                p_net_reversed: line.provider_net_reversed_cents
             });
             if (error) return { ok: false, code: 'DB_ERROR' };
             if (!data || data.ok !== true) return { ok: false, code: (data && data.code) || 'MILESTONE_NOT_RELEASED' };
