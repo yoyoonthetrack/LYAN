@@ -874,6 +874,7 @@ async function executeAgreedPartial({ payment, milestone, pct, deps }) {
         transferIdempotencyKey: `lyann:amicable:${payment.id}:transfer`
     };
     let outcome;
+    const stage = claim.status === STATUS.DONE ? 'done' : (claim.status === STATUS.REFUND_DONE ? 'refund-done' : 'planned');
     try {
         if (claim.status === STATUS.DONE) {
             outcome = await finish(Object.assign({}, ctx, { stripe: readOnlyStripe(ctx.stripe) }), {
@@ -887,8 +888,13 @@ async function executeAgreedPartial({ payment, milestone, pct, deps }) {
                 : await refundStage(ctx);
         }
     } catch (err) {
-        console.log('[amicable-partial] unexpected', String(err && err.name || 'Error'), evidenceFrame(err));
-        outcome = refuse(500, 'SETTLEMENT_ERROR', { resumable: true });
+        const where = String(err && err.stack || '').split('\n').slice(1, 4)
+            .map((line) => ((line.match(/at ([A-Za-z0-9_$.]+)/) || [])[1] || ''))
+            .filter(Boolean)
+            .join('>')
+            .slice(0, 100);
+        console.log('[amicable-partial] unexpected', stage, String(err && err.name || 'Error'), where);
+        outcome = refuse(500, 'SETTLEMENT_ERROR', { resumable: true, failure: stage + ':' + String(err && err.name || 'Error') + ':' + where });
     }
     if (outcome.release !== false) {
         await store.release({ disputeId, token: claim.token, error: outcome.ok ? null : outcome.code });

@@ -7297,6 +7297,7 @@ app.post('/v1/milestones/confirm-partial-cancel', async (req, res) => {
             retained_cents: result.retained_cents,
             resumable: result.resumable === true,
             stripe_called: result.stripe_called === true,
+            failure: typeof result.failure === 'string' ? result.failure.slice(0, 120) : undefined,
             error: result.ok ? undefined : (PARTIAL_CONFIRM_ERRORS[result.code] || 'La confirmation n’a pas abouti. Aucune nouvelle opération n’est relancée automatiquement.')
         });
     } catch (e) {
