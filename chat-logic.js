@@ -3772,7 +3772,9 @@ async function handleChatAction(actionId, missionOrExtra = null, extraDataInput 
                         stale.dealMutationStale = true;
                         throw stale;
                     }
-                    const pct = Number.isInteger(extraData.providerPct) ? extraData.providerPct : 0;
+                    const pct = Number.isInteger(extraData.providerPct)
+                        ? extraData.providerPct
+                        : (Number.isInteger(mission && mission.providerPct) ? mission.providerPct : 0);
                     const result = await window.LYANN_API_CLIENT.requestMilestoneCancel(milestoneId, pct);
                     if (result && result.error) throw result.error;
                     const me = typeof getMyId === 'function' ? getMyId() : '';
