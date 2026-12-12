@@ -259,6 +259,13 @@ function createFakeStripe(world, { livemode = false } = {}) {
                 if (fault('transfers.list')) return Promise.reject(network());
                 return Promise.resolve({ data: JSON.parse(JSON.stringify(transfers)) });
             },
+            async retrieve(id) {
+                calls.push({ op: 'transfers.retrieve', id });
+                if (fault('transfers.retrieve')) throw network();
+                const found = transfers.find((row) => row.id === id);
+                if (!found) throw Object.assign(new Error('missing'), { type: 'StripeInvalidRequestError', statusCode: 404 });
+                return JSON.parse(JSON.stringify(found));
+            },
             async create(params, options) {
                 calls.push({ op: 'transfers.create', params, key: options && options.idempotencyKey });
                 const f = fault('transfers.create');

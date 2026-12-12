@@ -152,6 +152,126 @@ function computeSettlement(payment, providerPct) {
     };
 }
 
+function reversalCents(payment) {
+    const fee = payment && payment.provider_fee_reversed_cents;
+    const net = payment && payment.provider_net_reversed_cents;
+    return {
+        fee: fee == null || fee === '' ? 0 : Number(fee),
+        net: net == null || net === '' ? 0 : Number(net)
+    };
+}
+
+function reversalsMatch(payment, ledger) {
+    const pair = reversalCents(payment);
+    return pair.fee === ledger.provider_fee_reversed_cents && pair.net === ledger.provider_net_reversed_cents;
+}
+
+// 0 sur une colonne veut dire « pas encore écrit » seulement si l'autre colonne n'est pas déjà une valeur différente
+// du plan. Une contrepassation réelle et différente est un conflit : on ne l'écrase pas.
+function reversalsBackfillable(payment, ledger) {
+    if (reversalsMatch(payment, ledger)) return false;
+    const pair = reversalCents(payment);
+    const feeOk = pair.fee === 0 || pair.fee === ledger.provider_fee_reversed_cents;
+    const netOk = pair.net === 0 || pair.net === ledger.provider_net_reversed_cents;
+    return feeOk && netOk;
+}
+
+function applyAmicableLedger(payment, ledger) {
+    payment.provider_fee_reversed_cents = ledger.provider_fee_reversed_cents;
+    payment.provider_net_reversed_cents = ledger.provider_net_reversed_cents;
+    payment.service_refunded_cents = ledger.service_refunded_cents;
+    payment.customer_fee_refunded_cents = ledger.customer_fee_refunded_cents;
+}
+
+function agreedPartialPct(reason) {
+    const line = String(reason || '').split('\n')[0].trim().toLowerCase();
+    const match = /^lyann-cancel:v1:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}:(\d{1,2})$/.exec(line);
+    if (!match) return null;
+    const pct = Number(match[1]);
+    if (!Number.isInteger(pct) || pct < 1 || pct > 99) return null;
+    return pct;
+}
+
+// Même critère que lyann_payment_amicable_partial_settled : un règlement amiable n'est soldé que si
+// l'accord accepté, le remboursement, le transfert et les contrepassations recomptent exactement.
+// Un litige, même clos, ne passe pas par cette branche.
+function amicablePartialSettled(payment, milestone, options) {
+    if (!payment || !milestone) return false;
+    if (options && options.hasDispute) return false;
+    if (payment.payment_status !== 'PARTIALLY_REFUNDED') return false;
+    if (payment.transfer_status !== 'TRANSFERRED') return false;
+    if (!payment.stripe_transfer_id || !String(payment.stripe_transfer_id).startsWith('tr_')) return false;
+    if (!payment.stripe_refund_id || !String(payment.stripe_refund_id).startsWith('re_')) return false;
+    if (payment.stripe_reversal_id) return false;
+    if (String(milestone.cancellation_status || '').toUpperCase() !== 'ACCEPTED') return false;
+    const pct = agreedPartialPct(milestone.cancellation_reason);
+    if (pct == null) return false;
+    const plan = computeSettlement(payment, pct);
+    if (!plan.ok || plan.kind !== KIND.SPLIT) return false;
+    if (Number(payment.amount_refunded_cents) !== plan.refund_cents) return false;
+    if (Number(payment.service_refunded_cents) !== plan.ledger.service_refunded_cents) return false;
+    if (Number(payment.customer_fee_refunded_cents) !== plan.ledger.customer_fee_refunded_cents) return false;
+    if (!reversalsMatch(payment, plan.ledger)) return false;
+    const transfer = Number(payment.provider_net_cents) - Number(payment.provider_net_reversed_cents);
+    return transfer === plan.transfer_cents && transfer > 0;
+}
+
+function stripeAccountId(value) {
+    if (!value) return null;
+    if (typeof value === 'string') return value;
+    return value.id || null;
+}
+
+// Lecture seule : un remboursement, un transfert, la destination Connect, le rattachement à la charge,
+// aucune contrepassation Stripe. N'appelle ni refunds.create ni transfers.create.
+async function readAmicableStripeEvidence(ctx, { refundId, transferId }) {
+    const payment = ctx.loaded && ctx.loaded.payment;
+    const milestone = ctx.loaded && ctx.loaded.milestone;
+    const plan = ctx.plan;
+    if (!payment || !plan || !refundId || !transferId) {
+        return refuse(409, 'STRIPE_EVIDENCE_MISMATCH', { resumable: true, stripe_called: false });
+    }
+    let connect;
+    try {
+        connect = await ctx.connectAccount(payment.provider_id);
+    } catch (_) {
+        return refuse(502, 'STRIPE_READ_UNCERTAIN', { resumable: true, stripe_called: false });
+    }
+    if (!connect || connect.ok !== true || !connect.accountId) {
+        return refuse(409, (connect && connect.code) || 'CONNECT_NOT_READY', { resumable: true, stripe_called: false });
+    }
+    let charge;
+    let refundPage;
+    let transfer;
+    try {
+        charge = await ctx.stripe.charges.retrieve(payment.stripe_charge_id);
+        refundPage = await ctx.stripe.refunds.list({ payment_intent: payment.stripe_payment_intent_id, limit: 10 });
+        transfer = await ctx.stripe.transfers.retrieve(transferId);
+    } catch (_) {
+        return refuse(502, 'STRIPE_READ_UNCERTAIN', { resumable: true, stripe_called: false });
+    }
+    const refunds = ((refundPage && refundPage.data) || []).filter((row) => row && row.id && !['canceled', 'failed'].includes(String(row.status || '')));
+    const destination = stripeAccountId(transfer && transfer.destination);
+    const source = stripeAccountId(transfer && transfer.source_transaction);
+    const milestoneMeta = transfer && transfer.metadata && transfer.metadata.milestone_id;
+    const matches = charge
+        && charge.livemode === (ctx.live === true)
+        && Number(charge.amount_refunded) === plan.refund_cents
+        && refunds.length === 1
+        && refunds[0].id === refundId
+        && Number(refunds[0].amount) === plan.refund_cents
+        && transfer
+        && Number(transfer.amount) === plan.transfer_cents
+        && String(transfer.currency || '').toLowerCase() === 'eur'
+        && destination === connect.accountId
+        && transfer.reversed !== true
+        && Number(transfer.amount_reversed || 0) === 0
+        && source === payment.stripe_charge_id
+        && (!milestoneMeta || String(milestoneMeta) === String(milestone && milestone.id));
+    if (!matches) return refuse(409, 'STRIPE_EVIDENCE_MISMATCH', { resumable: true, stripe_called: false });
+    return { ok: true };
+}
+
 // --- 2. Protections ---------------------------------------------------------------------------------------------------
 
 // Exécution Live autorisée seulement si liveExecutionReadiness est complète. L'ancienne base reste refusée.
@@ -589,6 +709,11 @@ async function transferStage(ctx, refundId) {
 
 async function finish(ctx, { refund_id, transfer_id, adopt }) {
     const { store, plan } = ctx;
+    // Reprise : relire les objets Stripe déjà créés. Aucun second remboursement, aucun second transfert.
+    if (adopt === true && plan.kind !== KIND.FULL_REFUND) {
+        const evidence = await readAmicableStripeEvidence(ctx, { refundId: refund_id, transferId: transfer_id });
+        if (!evidence.ok) return evidence;
+    }
     // 0/100 : l'enregistrement du remboursement clôt déjà le règlement (aucun transfert).
     if (plan.kind !== KIND.FULL_REFUND) {
         const recorded = await store.recordTransfer({
@@ -790,11 +915,15 @@ function createAmicableMemoryStore(world) {
             if (!tokenOk(token)) return { ok: false, code: 'CLAIM_LOST' };
             const row = payment();
             const ledger = plan().ledger;
+            if (amountCents !== plan().refund_cents) return { ok: false, code: 'AMOUNT_MISMATCH' };
             if (row.payment_status === 'PARTIALLY_REFUNDED' && row.stripe_refund_id === refundId
-                && Number(row.amount_refunded_cents) === amountCents && milestone().status !== 'RELEASED') {
-                return { ok: true, idempotent: true };
+                && Number(row.amount_refunded_cents) === amountCents && !isRefundReservation(row.stripe_refund_id)) {
+                if (reversalsMatch(row, ledger)) return { ok: true, idempotent: true };
+                if (!reversalsBackfillable(row, ledger)) return { ok: false, code: 'LEDGER_CONFLICT' };
+                applyAmicableLedger(row, ledger);
+                return { ok: true, backfilled: true };
             }
-            if (row.payment_status !== 'SUCCEEDED' || row.stripe_refund_id !== pending() || amountCents !== plan().refund_cents) {
+            if (row.payment_status !== 'SUCCEEDED' || row.stripe_refund_id !== pending()) {
                 return { ok: false, code: 'CONCURRENCY_LOCK_FAILED' };
             }
             Object.assign(row, {
@@ -822,18 +951,29 @@ function createAmicableMemoryStore(world) {
         async recordTransfer({ token, transferId, amountCents }) {
             if (!tokenOk(token)) return { ok: false, code: 'CLAIM_LOST' };
             const row = payment();
+            const ledger = plan().ledger;
             if (amountCents !== plan().transfer_cents || Number(row.amount_refunded_cents) !== plan().refund_cents) {
                 return { ok: false, code: 'AMOUNT_MISMATCH' };
             }
             if (row.payment_status !== 'PARTIALLY_REFUNDED' || isRefundReservation(row.stripe_refund_id)) {
                 return { ok: false, code: 'REFUND_NOT_DONE' };
             }
+            if (row.stripe_reversal_id) return { ok: false, code: 'REVERSAL_PRESENT' };
             if (row.stripe_transfer_id && row.stripe_transfer_id !== transferId) return { ok: false, code: 'TRANSFER_EXISTS' };
+            if (!reversalsMatch(row, ledger)) {
+                if (!reversalsBackfillable(row, ledger)) return { ok: false, code: 'LEDGER_CONFLICT' };
+                applyAmicableLedger(row, ledger);
+            }
+            if (!reversalsMatch(row, ledger)) return { ok: false, code: 'LEDGER_INCOMPLETE' };
+            const alreadyClosed = row.stripe_transfer_id === transferId
+                && row.transfer_status === 'TRANSFERRED'
+                && milestone().status === 'RELEASED';
             row.stripe_transfer_id = transferId;
             row.transfer_status = 'TRANSFERRED';
+            if (!row.released_at) row.released_at = new Date(now()).toISOString();
             milestone().status = 'RELEASED';
             if (row.metadata) delete row.metadata.amicable_review;
-            return { ok: true };
+            return { ok: true, idempotent: alreadyClosed };
         }
     };
 }
@@ -926,29 +1066,54 @@ function createSupabaseAmicableStore(supabaseAdmin, { paymentId, milestoneId, pl
             if (metaOf(row.payment).amicable_claim_token !== token) return { ok: false, code: 'CLAIM_LOST' };
             if (amountCents !== plan.refund_cents) return { ok: false, code: 'AMOUNT_MISMATCH' };
             const ledger = plan.ledger;
-            if (row.payment && row.payment.payment_status === 'PARTIALLY_REFUNDED' && row.payment.stripe_refund_id === refundId
-                && Number(row.payment.amount_refunded_cents) === amountCents && row.milestone && row.milestone.status !== 'RELEASED') {
-                return { ok: true, idempotent: true };
+            const sameRefund = row.payment
+                && row.payment.payment_status === 'PARTIALLY_REFUNDED'
+                && row.payment.stripe_refund_id === refundId
+                && Number(row.payment.amount_refunded_cents) === amountCents
+                && !isRefundReservation(row.payment.stripe_refund_id);
+            if (sameRefund && reversalsMatch(row.payment, ledger)) return { ok: true, idempotent: true };
+            if (sameRefund && !reversalsBackfillable(row.payment, ledger)) return { ok: false, code: 'LEDGER_CONFLICT' };
+            if (!sameRefund) {
+                const { data } = await supabaseAdmin.from('payments').update({
+                    payment_status: 'PARTIALLY_REFUNDED',
+                    stripe_refund_id: refundId,
+                    amount_refunded_cents: ledger.amount_refunded_cents,
+                    service_refunded_cents: ledger.service_refunded_cents,
+                    customer_fee_refunded_cents: ledger.customer_fee_refunded_cents,
+                    provider_fee_reversed_cents: ledger.provider_fee_reversed_cents,
+                    provider_net_reversed_cents: ledger.provider_net_reversed_cents
+                }).eq('id', paymentId)
+                    .eq('payment_status', 'SUCCEEDED')
+                    .eq('stripe_refund_id', pending)
+                    .is('stripe_transfer_id', null)
+                    .select('id')
+                    .maybeSingle();
+                if (data && data.id) return { ok: true };
             }
-            const { data } = await supabaseAdmin.from('payments').update({
-                payment_status: 'PARTIALLY_REFUNDED',
-                stripe_refund_id: refundId,
-                amount_refunded_cents: ledger.amount_refunded_cents,
+            const feeFilter = [0, ledger.provider_fee_reversed_cents];
+            const netFilter = [0, ledger.provider_net_reversed_cents];
+            const backfill = await supabaseAdmin.from('payments').update({
                 service_refunded_cents: ledger.service_refunded_cents,
                 customer_fee_refunded_cents: ledger.customer_fee_refunded_cents,
                 provider_fee_reversed_cents: ledger.provider_fee_reversed_cents,
                 provider_net_reversed_cents: ledger.provider_net_reversed_cents
             }).eq('id', paymentId)
-                .eq('payment_status', 'SUCCEEDED')
-                .eq('stripe_refund_id', pending)
-                .is('stripe_transfer_id', null)
+                .eq('payment_status', 'PARTIALLY_REFUNDED')
+                .eq('stripe_refund_id', refundId)
+                .eq('amount_refunded_cents', amountCents)
+                .in('provider_fee_reversed_cents', feeFilter)
+                .in('provider_net_reversed_cents', netFilter)
                 .select('id')
                 .maybeSingle();
-            if (data && data.id) return { ok: true };
+            if (backfill.data && backfill.data.id) return { ok: true, backfilled: true };
             const again = await read();
-            if (again.payment && again.payment.stripe_refund_id === refundId && again.payment.payment_status === 'PARTIALLY_REFUNDED'
-                && again.milestone && again.milestone.status !== 'RELEASED') {
+            if (again.payment && again.payment.stripe_refund_id === refundId
+                && again.payment.payment_status === 'PARTIALLY_REFUNDED'
+                && reversalsMatch(again.payment, ledger)) {
                 return { ok: true, idempotent: true };
+            }
+            if (again.payment && again.payment.stripe_refund_id === refundId && !reversalsBackfillable(again.payment, ledger)) {
+                return { ok: false, code: 'LEDGER_CONFLICT' };
             }
             return { ok: false, code: 'REFUND_NOT_RECORDED' };
         },
@@ -973,38 +1138,20 @@ function createSupabaseAmicableStore(supabaseAdmin, { paymentId, milestoneId, pl
             return { ok: true };
         },
         async recordTransfer({ token, transferId, amountCents }) {
-            const row = await read();
-            if (metaOf(row.payment).amicable_claim_token !== token) return { ok: false, code: 'CLAIM_LOST' };
             if (amountCents !== plan.transfer_cents) return { ok: false, code: 'AMOUNT_MISMATCH' };
-            const already = row.payment && row.payment.stripe_transfer_id === transferId;
-            if (!already) {
-                const { data } = await supabaseAdmin.from('payments').update({
-                    stripe_transfer_id: transferId,
-                    transfer_status: 'TRANSFERRED'
-                }).eq('id', paymentId)
-                    .eq('payment_status', 'PARTIALLY_REFUNDED')
-                    .eq('amount_refunded_cents', plan.refund_cents)
-                    .is('stripe_transfer_id', null)
-                    .select('id')
-                    .maybeSingle();
-                if (!data || !data.id) {
-                    const again = await read();
-                    if (!again.payment || again.payment.stripe_transfer_id !== transferId) return { ok: false, code: 'TRANSFER_NOT_RECORDED' };
-                }
-            }
-            const { data: released } = await supabaseAdmin.from('milestones').update({
-                status: 'RELEASED',
-                updated_at: new Date().toISOString()
-            }).eq('id', milestoneId)
-                .in('status', ['FUNDED', 'IN_PROGRESS', 'COMPLETED'])
-                .eq('cancellation_status', 'ACCEPTED')
-                .select('id')
-                .maybeSingle();
-            if (!released || !released.id) {
-                const current = await read();
-                if (!current.milestone || current.milestone.status !== 'RELEASED') return { ok: false, code: 'MILESTONE_NOT_RELEASED' };
-            }
-            return { ok: true };
+            const { data, error } = await supabaseAdmin.rpc('lyann_amicable_partial_finalize', {
+                p_payment_id: paymentId,
+                p_milestone_id: milestoneId,
+                p_claim_token: token,
+                p_transfer_id: transferId,
+                p_refund_cents: plan.refund_cents,
+                p_transfer_cents: plan.transfer_cents,
+                p_fee_reversed: plan.ledger.provider_fee_reversed_cents,
+                p_net_reversed: plan.ledger.provider_net_reversed_cents
+            });
+            if (error) return { ok: false, code: 'DB_ERROR' };
+            if (!data || data.ok !== true) return { ok: false, code: (data && data.code) || 'MILESTONE_NOT_RELEASED' };
+            return { ok: true, idempotent: data.idempotent === true };
         }
     };
 }
@@ -1251,6 +1398,7 @@ module.exports = {
     STATUS,
     KIND,
     computeSettlement,
+    amicablePartialSettled,
     executionGate,
     liveExecutionReadiness,
     liveCeilingCheck,

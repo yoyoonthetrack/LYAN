@@ -1104,6 +1104,30 @@ function preTransferRefundLedger(payment, amountCents) {
     };
 }
 
+// Le webhook charge.refunded ne connaît pas la répartition amiable. Il peut poser le remboursement
+// et la ventilation demandeur, jamais les contrepassations Lyanneur. S'il arrive après l'enregistreur,
+// il ne les écrase pas.
+function chargeRefundedPersistPatch(payment, synced, options) {
+    const coveredBySettlement = !!(options && options.coveredBySettlement);
+    if (!payment || !synced || synced.apply !== true || synced.persist === false) return null;
+    const patch = {
+        payment_status: synced.payment_status,
+        stripe_refund_id: synced.stripe_refund_id
+    };
+    if (synced.amount_refunded_cents != null) patch.amount_refunded_cents = synced.amount_refunded_cents;
+    const feeReversed = Number(payment.provider_fee_reversed_cents || 0);
+    const netReversed = Number(payment.provider_net_reversed_cents || 0);
+    const reversalsRecorded = feeReversed > 0 || netReversed > 0;
+    if (!coveredBySettlement && !payment.stripe_transfer_id && synced.amount_refunded_cents != null && !reversalsRecorded) {
+        const ledger = preTransferRefundLedger(payment, synced.amount_refunded_cents);
+        if (ledger.ok) {
+            patch.customer_fee_refunded_cents = ledger.customer_fee_refunded_cents;
+            patch.service_refunded_cents = ledger.service_refunded_cents;
+        }
+    }
+    return patch;
+}
+
 function planRefundLock(payment, milestone) {
     if (!payment) return { action: 'reject', code: 'PAYMENT_NOT_FOUND', createRefund: false };
     const realRefund = payment.stripe_refund_id && !isRefundReservation(payment.stripe_refund_id);
@@ -3605,6 +3629,7 @@ module.exports = {
     optionARefundBreakdown,
     optionARefundAmountCents,
     preTransferRefundLedger,
+    chargeRefundedPersistPatch,
     admitPreTransferRefundDispatch,
     classifyStripeDbGap,
     financialAuditEvent,
