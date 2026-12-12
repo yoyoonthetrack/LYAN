@@ -17,7 +17,8 @@ const {
     amicableFullRefundBlocked
 } = require('../api/amicable-cancel');
 const { classifyPreTransferRefundBusiness, raiseDisputeDecision } = require('../api/stripe-policy');
-const { missionCard, amicableAmounts, amicableConfirmCopy } = require('../quote-payment-eligibility.js');
+const { missionCard, amicableAmounts, amicableConfirmCopy, openPartialShare } = require('../quote-payment-eligibility.js');
+const dossier = require('../mission-dossier.js');
 
 const requester = '7fc0945b-3fda-43cc-8c62-b2490bda7927';
 const provider = '960eea7d-1111-4111-8111-111111111111';
@@ -259,6 +260,44 @@ test('the card shows the cents before confirmation and keeps the simple cancel b
     const providerAgreed = missionCard(agreed, provider, 'active');
     assert.equal(providerAgreed.actions.some((action) => action.id === 'confirm_partial'), false);
     assert.match(providerAgreed.context, /Le demandeur confirme pour lancer ces montants/);
+
+    const askedPartial = quote({
+        mission_status: 'AGREED',
+        milestones: [{
+            id: 'milestone-1',
+            title: 'Courses',
+            status: 'IN_PROGRESS',
+            amount: 10,
+            cancellation_status: 'REQUESTED',
+            cancellation_reason: encodeOffer(provider, 30)
+        }]
+    });
+    const requesterPending = missionCard(askedPartial, requester, 'active');
+    const providerPending = missionCard(askedPartial, provider, 'active');
+    assert.equal(requesterPending.status, 'Annulation demandée');
+    assert.deepEqual(requesterPending.actions.map((action) => action.id), ['accept_cancel', 'refuse_cancel']);
+    assert.equal(requesterPending.actions.some((action) => action.id === 'confirm_partial'), false);
+    assert.equal(providerPending.actions.length, 0);
+    assert.equal(providerPending.actions.some((action) => action.id === 'confirm_partial'), false);
+    assert.equal(providerPending.actorToAct, 'requester');
+    for (const card of [requesterPending, providerPending]) {
+        assert.match(card.context, /Remboursement au demandeur : 7,00 €/);
+        assert.match(card.context, /Rémunération du Lyanneur : 2,85 €/);
+        assert.match(card.context, /Conservé par LYANN : 1,64 €/);
+        assert.doesNotMatch(card.context, /traitement manuel/);
+        assert.doesNotMatch(card.context, /remboursement intégral, frais de service LYANN compris/);
+    }
+    assert.match(providerPending.context, /En attente de l’autre personne/);
+    const share = openPartialShare(askedPartial);
+    assert.equal(share.plan.refund_cents, 700);
+    assert.equal(share.plan.transfer_cents, 285);
+    assert.equal(share.plan.retained_cents, 164);
+    assert.equal(dossier.dossierStatus({
+        mission: { status: 'AGREED' },
+        quotes: [{ status: 'ACCEPTED', milestones: askedPartial.milestones }]
+    }).label, 'En cours');
+    assert.equal(dossier.nextActionLabel('payment_secured', 'lyanneur', askedPartial), 'Annulation en attente');
+    assert.equal(dossier.nextActionLabel('payment_secured', 'requester', askedPartial), 'Annulation en attente');
 
     const server = fs.readFileSync(path.join(__dirname, '../api/server.js'), 'utf8');
     const requestRoute = server.split("app.post('/v1/milestones/request-cancel'")[1].split("app.post('/v1/milestones/decide-cancel'")[0];

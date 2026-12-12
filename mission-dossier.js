@@ -76,6 +76,11 @@
                 const code = str(step && step.status).toUpperCase();
                 return code === 'FUNDED' || code === 'IN_PROGRESS' || code === 'COMPLETED' || code === 'VALIDATED' || code === 'RELEASED';
             }));
+            const started = quotes.some((quote) => (quote && quote.milestones || []).some((step) => {
+                const code = str(step && step.status).toUpperCase();
+                return code === 'IN_PROGRESS' || code === 'COMPLETED' || code === 'VALIDATED';
+            }));
+            if (started) return { code: 'in_progress', label: 'En cours' };
             if (secured && missionStatus !== 'IN_PROGRESS') return { code: 'payment_secured', label: 'Prête à démarrer' };
             return { code: 'quote_accepted', label: 'Paiement à sécuriser' };
         }
@@ -93,6 +98,13 @@
         if (statusCode === 'dispute') return 'Litige en cours';
         const steps = quote && Array.isArray(quote.milestones) ? quote.milestones : [];
         const stepStatus = (row) => String(row && row.status || '').toUpperCase();
+        const openCancel = steps.find((row) => {
+            const cancel = String(row && row.cancellation_status || '').toUpperCase();
+            const code = stepStatus(row);
+            return (cancel === 'REQUESTED' || cancel === 'ACCEPTED') && (code === 'FUNDED' || code === 'IN_PROGRESS');
+        });
+        if (openCancel && String(openCancel.cancellation_status || '').toUpperCase() === 'REQUESTED') return 'Annulation en attente';
+        if (openCancel) return roleCode === 'requester' ? 'Confirmer l’annulation' : 'En attente du demandeur';
         if (steps.some((row) => stepStatus(row) === 'COMPLETED') && roleCode === 'requester') return 'Valider la prestation';
         if (steps.some((row) => stepStatus(row) === 'FUNDED' || stepStatus(row) === 'IN_PROGRESS') && roleCode === 'lyanneur') return 'Déclarer la prestation terminée';
         if (steps.some((row) => stepStatus(row) === 'PENDING') && roleCode === 'requester') return 'Sécuriser le paiement';

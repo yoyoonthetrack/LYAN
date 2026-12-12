@@ -4728,9 +4728,15 @@ function paintDossierActions(host, dossier, quotes) {
         const summaryQuote = Object.assign({}, quote);
         if (!summaryQuote.requester_id && dossier.roleCode === 'requester') summaryQuote.requester_id = userId;
         if (!summaryQuote.provider_id && !summaryQuote.helper_id && dossier.roleCode === 'lyanneur') summaryQuote.provider_id = userId;
-        const text = typeof policy.dossierSummary === 'function'
-            ? policy.dossierSummary(userId, summaryQuote)
-            : policy.dossierMoney(userId, quote.payments || []);
+        const shareApi = window.LYANN_QUOTE_PAYMENT;
+        const share = shareApi && typeof shareApi.openPartialShare === 'function'
+            ? shareApi.openPartialShare(summaryQuote)
+            : null;
+        const text = share && typeof shareApi.amicableConfirmCopy === 'function'
+            ? shareApi.amicableConfirmCopy(summaryQuote, share.milestone, share.offer.pct, share.cancel === 'ACCEPTED' ? 'agreed' : 'request')
+            : (typeof policy.dossierSummary === 'function'
+                ? policy.dossierSummary(userId, summaryQuote)
+                : policy.dossierMoney(userId, quote.payments || []));
         money.textContent = text;
         money.hidden = !text;
     }
@@ -7062,9 +7068,10 @@ function buildDossierMoney(quote, liveMilestones, policy) {
     const forecast = policy && typeof policy.forecastQuoteCharges === 'function' ? policy.forecastQuoteCharges(liveMilestones, quote && quote.fee_policy_version) : null;
     const viewerId = typeof getMyId === 'function' ? getMyId() : null;
     const viewerIsProvider = !!(viewerId && quote && quote.provider_id && String(quote.provider_id) === String(viewerId));
+    const share = agreedPartialShare(quote);
     const hasActive = !!(forecast && forecast.customerTotalCents);
     const hasCancelled = !!(breakdown && breakdown.cancelled.length);
-    if (!hasActive && !hasCancelled) return null;
+    if (!share && !hasActive && !hasCancelled) return null;
     const section = document.createElement('section');
     section.className = 'chat-dossier-money';
     section.setAttribute('aria-label', 'Récapitulatif financier');
@@ -7078,7 +7085,14 @@ function buildDossierMoney(quote, liveMilestones, policy) {
         row.append(dt, dd);
         target.appendChild(row);
     };
-    if (hasActive) {
+    if (share && share.plan) {
+        const rows = document.createElement('dl');
+        rows.className = 'chat-dossier-money-rows';
+        addRow(rows, 'Remboursement au demandeur', dossierEuros(share.plan.refund_cents));
+        addRow(rows, 'Rémunération du Lyanneur', dossierEuros(share.plan.transfer_cents));
+        addRow(rows, 'Conservé par LYANN', dossierEuros(share.plan.retained_cents), 'is-total');
+        section.appendChild(rows);
+    } else if (hasActive) {
         const rows = document.createElement('dl');
         rows.className = 'chat-dossier-money-rows';
         addRow(rows, 'Prestation', dossierEuros(forecast.serviceCents));
@@ -7201,7 +7215,17 @@ function parkActiveDossier(card) {
     revealHeldThread();
 }
 
+function agreedPartialShare(quote) {
+    const api = window.LYANN_QUOTE_PAYMENT;
+    if (!api || typeof api.openPartialShare !== 'function') return null;
+    return api.openPartialShare(quote);
+}
+
 function dossierCompactAmount(quote, milestones, viewerIsProvider) {
+    const share = agreedPartialShare(quote);
+    if (share && share.plan) {
+        return { label: 'Rémunération convenue', value: dossierEuros(share.plan.transfer_cents) };
+    }
     const policy = window.LYANN_FINANCE_POLICY_UI;
     const forecast = policy && typeof policy.forecastQuoteCharges === 'function'
         ? policy.forecastQuoteCharges(milestones, quote && quote.fee_policy_version) : null;

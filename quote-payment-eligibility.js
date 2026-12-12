@@ -458,6 +458,25 @@
         }) || null;
     }
 
+    // Pending or accepted partial share that has not moved money yet. Both roles read this same plan.
+    function openPartialShare(quote) {
+        const milestones = (quote && quote.milestones) || [];
+        for (let i = 0; i < milestones.length; i += 1) {
+            const milestone = milestones[i];
+            if (!milestone) continue;
+            const cancel = String(milestone.cancellation_status || '').toUpperCase();
+            const step = String(milestone.status || '').toUpperCase();
+            if ((cancel !== 'REQUESTED' && cancel !== 'ACCEPTED') || (step !== 'FUNDED' && step !== 'IN_PROGRESS')) continue;
+            const offer = cancellationOffer(milestone, quote.requester_id);
+            if (!offer || offer.pct <= 0) continue;
+            const pay = paymentForAmicableCopy(quote, milestone) || succeededPaymentForMilestone(quote, milestone);
+            const plan = amicableAmounts(pay, offer.pct, quote.fee_policy_version);
+            if (!plan || plan.kind !== 'partial') continue;
+            return { milestone: milestone, offer: offer, plan: plan, cancel: cancel };
+        }
+        return null;
+    }
+
     function retainRefundView(quote, milestone) {
         const pay = succeededPaymentForMilestone(quote, milestone);
         if (!pay) return null;
@@ -656,10 +675,21 @@
                         && String(milestone.cancellation_status || '').toUpperCase() === 'ACCEPTED'
                         && (milestone.status === 'IN_PROGRESS' || milestone.status === 'FUNDED'));
                     status = cancelAsked ? 'Annulation demandée' : (cancelAccepted ? 'Annulation à traiter' : 'Paiement sécurisé');
-                    actorToAct = cancelAsked ? 'provider' : (started ? 'provider' : 'provider');
+                    const askedMilestone = cancelAsked
+                        ? milestones.find((milestone) => String(milestone && milestone.cancellation_status || '').toUpperCase() === 'REQUESTED')
+                        : null;
+                    const askedOffer = askedMilestone && cancellationOffer(askedMilestone, quote.requester_id);
+                    const askedByViewer = !!(askedOffer && String(askedOffer.by) === String(userId).toLowerCase());
+                    const askedCopy = askedOffer && amicableConfirmCopy(quote, askedMilestone, askedOffer.pct, 'request');
+                    actorToAct = (cancelAsked && askedOffer)
+                        ? (askedByViewer ? (role === 'provider' ? 'requester' : 'provider') : role)
+                        : 'provider';
                     if (cancelAccepted) {
                         actorToAct = null;
                         context = 'Annulation acceptée par le Lyanneur. Les fonds restent sécurisés : rien n’est encore remboursé. L’assistance LYANN traite le dossier.';
+                    } else if (cancelAsked && askedCopy && (askedOffer.pct > 0 || role !== 'requester')) {
+                        context = askedCopy;
+                        if (askedByViewer && askedOffer.pct > 0) context += '\nEn attente de l’autre personne.';
                     } else if (cancelAsked && role === 'requester') {
                         context = quoteHasLiveFunds(quote)
                             ? 'Annulation envoyée. Le Lyanneur doit accepter. Vous confirmerez ensuite le remboursement intégral, frais de service LYANN compris.'
@@ -1229,6 +1259,7 @@
         amicableAmounts,
         amicableConfirmCopy,
         cancellationOffer,
+        openPartialShare,
         PAYMENT_ROUTE
     };
 });

@@ -67,6 +67,12 @@ test('an opened unpaid mission is not labelled in progress', () => {
     });
     assert.equal(ready.label, 'Prête à démarrer');
     assert.equal(dossier.dossierBucket({ statusCode: ready.code }), 'waiting');
+    const working = dossier.dossierStatus({
+        mission: { status: 'AGREED' },
+        quotes: [{ status: 'ACCEPTED', milestones: [{ status: 'IN_PROGRESS' }] }]
+    });
+    assert.equal(working.label, 'En cours');
+    assert.equal(dossier.dossierBucket({ statusCode: working.code }), 'active');
     const started = dossier.dossierStatus({
         mission: { status: 'IN_PROGRESS' },
         quotes: [{ status: 'ACCEPTED', milestones: [{ status: 'IN_PROGRESS' }] }]
