@@ -250,40 +250,50 @@ async function readAmicableStripeEvidence(ctx, { refundId, transferId }) {
     } catch (_) {
         return refuse(502, 'STRIPE_READ_UNCERTAIN', { resumable: true, stripe_called: false });
     }
-    const refunds = ((refundPage && refundPage.data) || []).filter((row) => row && row.id && !['canceled', 'failed'].includes(String(row.status || '')));
-    const destination = stripeAccountId(transfer && transfer.destination);
-    const source = stripeAccountId(transfer && transfer.source_transaction);
-    const meta = (transfer && transfer.metadata) || {};
-    const paidSince = Math.floor(new Date(payment.created_at || payment.funded_at || 0).getTime() / 1000);
-    const listParams = { destination: connect.accountId, limit: 100 };
-    if (paidSince > 0) listParams.created = { gte: paidSince - 3600 };
-    let earlier;
+    let matches = false;
     try {
-        earlier = await collect(ctx.stripe.transfers.list(listParams), 1000);
-    } catch (_) {
+        const rawRefunds = refundPage && refundPage.data;
+        const refunds = (Array.isArray(rawRefunds) ? rawRefunds : []).filter((row) => row && row.id && !['canceled', 'failed'].includes(String(row.status || '')));
+        const destination = stripeAccountId(transfer && transfer.destination);
+        const source = stripeAccountId(transfer && transfer.source_transaction);
+        const meta = (transfer && transfer.metadata) || {};
+        const paidSince = Math.floor(new Date(payment.created_at || payment.funded_at || 0).getTime() / 1000);
+        const listParams = { destination: connect.accountId, limit: 100 };
+        if (paidSince > 0) listParams.created = { gte: paidSince - 3600 };
+        const earlier = await collect(ctx.stripe.transfers.list(listParams), 1000);
+        const plain = earlier.map((row) => ({
+            id: row && row.id,
+            amount: Number(row && row.amount),
+            destination: stripeAccountId(row && row.destination),
+            reversed: row && row.reversed === true,
+            amount_reversed: Number(row && row.amount_reversed || 0),
+            metadata: { milestone_id: row && row.metadata && row.metadata.milestone_id }
+        }));
+        const listed = existingMilestoneTransferDecision(plain, milestone && milestone.id, plan.transfer_cents, connect.accountId);
+        matches = !!(charge
+            && charge.livemode === (ctx.live === true)
+            && Number(charge.amount_refunded) === plan.refund_cents
+            && refunds.length === 1
+            && refunds[0].id === refundId
+            && Number(refunds[0].amount) === plan.refund_cents
+            && transfer
+            && Number(transfer.amount) === plan.transfer_cents
+            && String(transfer.currency || '').toLowerCase() === 'eur'
+            && destination === connect.accountId
+            && transfer.reversed !== true
+            && Number(transfer.amount_reversed || 0) === 0
+            && source === payment.stripe_charge_id
+            && meta.kind === 'amicable_partial'
+            && String(meta.provider_share_pct) === String(plan.provider_share_pct)
+            && String(meta.payment_id) === String(payment.id)
+            && String(meta.milestone_id) === String(milestone && milestone.id)
+            && listed.action === 'complete'
+            && listed.transferId === transferId
+            && earlier.length < 1000);
+    } catch (err) {
+        console.log('[amicable-partial] evidence', String(err && err.name || 'Error'), evidenceFrame(err));
         return refuse(502, 'STRIPE_READ_UNCERTAIN', { resumable: true, stripe_called: false });
     }
-    const listed = existingMilestoneTransferDecision(earlier, milestone && milestone.id, plan.transfer_cents, connect.accountId);
-    const matches = charge
-        && charge.livemode === (ctx.live === true)
-        && Number(charge.amount_refunded) === plan.refund_cents
-        && refunds.length === 1
-        && refunds[0].id === refundId
-        && Number(refunds[0].amount) === plan.refund_cents
-        && transfer
-        && Number(transfer.amount) === plan.transfer_cents
-        && String(transfer.currency || '').toLowerCase() === 'eur'
-        && destination === connect.accountId
-        && transfer.reversed !== true
-        && Number(transfer.amount_reversed || 0) === 0
-        && source === payment.stripe_charge_id
-        && meta.kind === 'amicable_partial'
-        && String(meta.provider_share_pct) === String(plan.provider_share_pct)
-        && String(meta.payment_id) === String(payment.id)
-        && String(meta.milestone_id) === String(milestone && milestone.id)
-        && listed.action === 'complete'
-        && listed.transferId === transferId
-        && earlier.length < 1000;
     if (!matches) return refuse(409, 'STRIPE_EVIDENCE_MISMATCH', { resumable: true, stripe_called: false });
     return { ok: true };
 }
@@ -408,17 +418,30 @@ function definitiveStripeFailure(err) {
     return Number.isFinite(status) && status >= 400 && status < 500 && status !== 409 && status !== 429;
 }
 
+function evidenceFrame(err) {
+    return String(err && err.stack || '')
+        .split('\n')
+        .slice(0, 3)
+        .map((line) => line.replace(/\(.*\)/g, '').replace(/\/\S+/g, '').trim())
+        .filter(Boolean)
+        .join(' | ')
+        .slice(0, 160);
+}
+
 async function collect(list, max) {
-    if (list && typeof list[Symbol.asyncIterator] === 'function') {
+    // La promesse de liste Stripe porte aussi un itérateur qui pagine tout le compte.
+    // On ne lit que la page demandée.
+    const page = await list;
+    if (Array.isArray(page && page.data)) return page.data.slice(0, max);
+    if (page && typeof page[Symbol.asyncIterator] === 'function') {
         const rows = [];
-        for await (const row of list) {
+        for await (const row of page) {
             rows.push(row);
             if (rows.length >= max) break;
         }
         return rows;
     }
-    const page = await list;
-    return Array.isArray(page && page.data) ? page.data.slice(0, max) : [];
+    return [];
 }
 
 function planFromDispute(dispute, payment) {
@@ -864,7 +887,7 @@ async function executeAgreedPartial({ payment, milestone, pct, deps }) {
                 : await refundStage(ctx);
         }
     } catch (err) {
-        console.error('[amicable-partial] unexpected', String(err && err.message || err).slice(0, 160));
+        console.log('[amicable-partial] unexpected', String(err && err.name || 'Error'), evidenceFrame(err));
         outcome = refuse(500, 'SETTLEMENT_ERROR', { resumable: true });
     }
     if (outcome.release !== false) {
