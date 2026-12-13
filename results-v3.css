@@ -407,3 +407,23 @@ main#explorer .explorer-fab.is-compact span {
 @media (prefers-reduced-motion: reduce) {
     main#explorer .explorer-fab { transition: none; }
 }
+/* Mobile : la pastille ronde reste dans la colonne de droite. Les boutons de la carte s'arrêtent avant elle. */
+@media (max-width: 991px) {
+    main#explorer .explorer-fab,
+    main#explorer .explorer-fab.is-compact {
+        width: 52px;
+        min-width: 52px;
+        padding: 0;
+        border-radius: 50%;
+    }
+    main#explorer .explorer-fab span {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        overflow: hidden;
+        clip: rect(0 0 0 0);
+    }
+    main#explorer[data-mode="annonces"] .explorer-annonce-compact {
+        padding-right: 72px;
+    }
+}
