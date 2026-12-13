@@ -4,6 +4,48 @@
         const root = document.getElementById('explorer');
         if (!root) return;
         const $ = id => document.getElementById(id);
+        function ensureExplorerFab(host, mode) {
+            if (!host) return;
+            let fab = document.getElementById('explorerFab');
+            if (!fab) {
+                fab = document.createElement('button');
+                fab.type = 'button';
+                fab.id = 'explorerFab';
+                fab.className = 'explorer-fab';
+                fab.innerHTML = '<i class="ph ph-plus" aria-hidden="true"></i><span></span>';
+                host.appendChild(fab);
+                let lastY = 0;
+                window.addEventListener('scroll', () => {
+                    const y = window.scrollY || document.documentElement.scrollTop || 0;
+                    const compact = y > 64 && y >= lastY;
+                    lastY = y;
+                    fab.classList.toggle('is-compact', compact);
+                }, { passive: true });
+                fab.addEventListener('click', (event) => {
+                    event.preventDefault();
+                    event.stopPropagation();
+                    if (host.dataset.mode === 'annonces') {
+                        const publish = host.querySelector('.explorer-results-heading .explorer-publish');
+                        if (publish) {
+                            window.openLyannWizard?.(document.getElementById('explorerSearchInput')?.value || '');
+                            return;
+                        }
+                        window.LYANN_ROUTER?.go?.('publish');
+                        return;
+                    }
+                    if (window.LYANN_AUTH_STATE && typeof window.LYANN_AUTH_STATE.isAuthenticated === 'function' && !window.LYANN_AUTH_STATE.isAuthenticated()) {
+                        document.querySelector('.open-login-trigger')?.click();
+                        return;
+                    }
+                    if (typeof window.openCompleteProfileModal === 'function') window.openCompleteProfileModal('skills');
+                });
+            }
+            const annonces = mode === 'annonces';
+            const label = annonces ? 'Poster un besoin' : 'Proposer mes talents';
+            const text = fab.querySelector('span');
+            if (text) text.textContent = label;
+            fab.setAttribute('aria-label', label);
+        }
         const repo = window.LYANN_EXPLORER_REPOSITORY;
         const escape = value => window.escapeHtmlAttr(String(value ?? ''));
         const params = new URLSearchParams(location.search);
@@ -461,17 +503,25 @@
             document.querySelectorAll('[data-explorer-nav]').forEach(link => {
                 link.classList.toggle('active', link.getAttribute('data-explorer-nav') === mode);
             });
-            document.querySelectorAll('#tab-annonces, #tab-lyanneurs').forEach(tab => {
-                const on = tab.id === (mode === 'annonces' ? 'tab-annonces' : 'tab-lyanneurs');
-                tab.classList.toggle('active', on);
-                tab.setAttribute('aria-selected', on ? 'true' : 'false');
-                if (on) tab.setAttribute('aria-current', 'page');
-                else tab.removeAttribute('aria-current');
-            });
+            const profileOpen = document.getElementById('publicMemberProfileModal')?.classList.contains('active');
+            const messagingOpen = document.body.classList.contains('lyann-messaging-open');
+            if (!profileOpen && !messagingOpen && window.LYANN_ROUTER && typeof window.LYANN_ROUTER.syncShellTab === 'function') {
+                window.LYANN_ROUTER.syncShellTab(mode === 'annonces' ? 'tab-annonces' : 'tab-lyanneurs');
+            } else if (!profileOpen && !messagingOpen) {
+                const selectedId = mode === 'annonces' ? 'tab-annonces' : 'tab-lyanneurs';
+                document.querySelectorAll('.mobile-bottom-nav .nav-tab').forEach(tab => {
+                    const on = tab.id === selectedId;
+                    tab.classList.toggle('active', on);
+                    tab.setAttribute('aria-selected', on ? 'true' : 'false');
+                    if (on) tab.setAttribute('aria-current', 'page');
+                    else tab.removeAttribute('aria-current');
+                });
+            }
             $('explorerPanel').setAttribute('aria-labelledby', 'explorerTitle');
             $('explorerSearchInput').placeholder = mode === 'annonces' ? 'Rechercher une annonce, un besoin…' : 'Rechercher un talent, un service…';
             const publishBtn = root.querySelector('.explorer-results-heading .explorer-publish');
             if (publishBtn) publishBtn.hidden = mode === 'lyanneurs';
+            ensureExplorerFab(root, mode);
             root.querySelector('label[for="explorerSearchInput"]').textContent = `Rechercher dans les ${mode}`;
             $('explorerSearchInput').value = filters.query;
             const fold = value => String(value || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();

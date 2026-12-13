@@ -266,6 +266,30 @@
         return rejected[0] || quotes[0] || null;
     }
 
+    function missionStepper(dossier, quote) {
+        const labels = ['Accord', 'Paiement', 'Prestation', 'Validation'];
+        const code = String(dossier && dossier.statusCode || '');
+        const quoteStatus = String(quote && quote.status || '').toUpperCase();
+        const steps = ((quote && quote.milestones) || []).filter((row) => row && String(row.status || '').toUpperCase() !== 'CANCELLED');
+        const statuses = steps.map((row) => String(row.status || '').toUpperCase());
+        const pending = statuses.some((status) => status === 'PENDING' || status === '');
+        const funded = statuses.some((status) => ['FUNDED', 'IN_PROGRESS', 'COMPLETED', 'VALIDATED', 'RELEASED', 'PAID'].indexOf(status) !== -1);
+        const working = statuses.some((status) => status === 'IN_PROGRESS' || status === 'FUNDED');
+        const awaiting = statuses.some((status) => status === 'COMPLETED');
+        const released = steps.length > 0 && statuses.every((status) => ['VALIDATED', 'RELEASED', 'PAID'].indexOf(status) !== -1);
+        const agreed = quoteStatus === 'ACCEPTED' || ['quote_accepted', 'payment_secured', 'in_progress', 'done', 'dispute', 'cancelled'].indexOf(code) !== -1;
+        let states = ['future', 'future', 'future', 'future'];
+        if (code === 'done' || released) states = ['done', 'done', 'done', 'done'];
+        else if (!agreed) states = ['current', 'future', 'future', 'future'];
+        else if (code === 'cancelled') states = ['done', funded ? 'done' : 'future', 'future', 'future'];
+        else if (awaiting && !pending && !working) states = ['done', 'done', 'done', 'current'];
+        else if (pending) states = ['done', 'current', 'future', 'future'];
+        else if (working || code === 'in_progress' || code === 'payment_secured') states = ['done', funded || !pending ? 'done' : 'current', 'current', 'future'];
+        else states = ['done', 'current', 'future', 'future'];
+        if (code === 'dispute' && states[3] === 'done') states[3] = 'current';
+        return labels.map((label, index) => ({ label: label, state: states[index] }));
+    }
+
     let dossierPaintPending = null;
 
     function paintDossierSheet(dossier, quotes) {
@@ -310,8 +334,11 @@
         shell.className = 'chat-dossier-sheet';
         shell.setAttribute('data-dossier-request', dossier.requestId || '');
         shell.setAttribute('data-dossier-invitation', dossier.invitationId || '');
+        const peer = liveContact();
+        const peerName = peer && peer.name ? String(peer.name) : '';
         shell.innerHTML = [
             '<header class="chat-dossier-card-head">',
+            peerName ? ('<p class="chat-dossier-sheet-peer">Avec ' + escapeHtml(peerName) + '</p>') : '',
             '<h3 class="chat-dossier-sheet-title">' + escapeHtml(dossier.title || 'Mission') + '</h3>',
             description ? ('<p class="chat-dossier-sheet-desc">' + escapeHtml(description) + '</p>') : '',
             '<div class="chat-dossier-meta">',
@@ -321,10 +348,19 @@
             amount ? ('<p class="chat-dossier-sheet-amount">' + escapeHtml(amount) + '</p>') : '',
             '<p class="chat-dossier-sheet-quote">' + escapeHtml(quoteLabel) + '</p>',
             '</header>',
+            '<ol class="lyann-stepper" data-dossier-stepper aria-label="Étapes de la mission"></ol>',
+            '<section class="chat-dossier-money-card" aria-label="Récapitulatif"><h4>Récapitulatif</h4><div data-dossier-money-host></div></section>',
             '<section class="chat-dossier-next" aria-label="Prochaine étape"><h4>Prochaine étape</h4><p data-dossier-next></p></section>',
             '<div data-dossier-actions></div>',
             '<details class="chat-dossier-history"><summary>Historique et jalons</summary><div data-dossier-history></div></details>'
         ].join('');
+        const stepper = shell.querySelector('[data-dossier-stepper]');
+        missionStepper(dossier, quote).forEach((step) => {
+            const item = document.createElement('li');
+            item.className = 'is-' + step.state;
+            item.textContent = step.label;
+            stepper.appendChild(item);
+        });
         list.appendChild(shell);
         const actionsHost = shell.querySelector('[data-dossier-actions]');
         const historyHost = shell.querySelector('[data-dossier-history]');
@@ -443,6 +479,7 @@
         openPicker,
         closePicker,
         openDossier,
+        missionStepper,
         paintPicker,
         paintDossierSheet,
         syncOpenDossier,

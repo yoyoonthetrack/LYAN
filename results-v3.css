@@ -89,9 +89,9 @@ main#explorer .explorer-family-grid::-webkit-scrollbar { display: none; }
 /* Largeur réglée sur la rangée : quatre tuiles et demie visibles, la suivante dépasse sur tous les iPhone (360 à 430 px). */
 main#explorer .explorer-family-grid > .lyann-family { flex: 0 0 78px; flex-basis: clamp(66px, calc((100cqi - 24px) / 4.45), 86px); scroll-snap-align: start; }
 /* Les familles arrivent avec la taxonomie : leur rangée garde sa place pour que les annonces ne descendent pas. */
-main#explorer .explorer-family-grid:empty { min-height: 103px; }
+main#explorer .explorer-family-grid:empty { min-height: 84px; }
 main#explorer .lyann-family { display: flex; flex-direction: column; align-items: center; gap: 7px; min-width: 0; padding: 2px 0; border: 0; background: none; color: var(--r3-ink); font-family: Outfit, sans-serif; cursor: pointer; }
-main#explorer .lyann-family-disc { display: grid; place-items: center; width: 56px; height: 56px; border-radius: 50%; background: var(--fam-disc); color: var(--fam-ink); transition: box-shadow 0.15s ease; }
+main#explorer .lyann-family-disc { display: grid; place-items: center; width: 46px; height: 46px; border-radius: 50%; background: var(--fam-disc); color: var(--fam-ink); transition: box-shadow 0.15s ease; }
 main#explorer .lyann-family-icon { width: 27px; height: 27px; fill: none; stroke: var(--fam-ink); stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 main#explorer .lyann-family-label { max-width: 100%; font-size: 0.7rem; line-height: 1.15; font-weight: 700; text-align: center; hyphens: none; overflow-wrap: normal; }
 main#explorer .lyann-family.is-active .lyann-family-disc { box-shadow: 0 0 0 3px var(--lyann-cream), 0 0 0 5.5px var(--fam-ring); }
@@ -114,13 +114,13 @@ main#explorer .explorer-active-filters:empty { display: none; }
 /* Liste / Carte : deux options de même poids */
 main#explorer .explorer-view-toggle,
 main#explorer[data-mode="annonces"] .explorer-view-toggle {
-    display: grid; grid-template-columns: 1fr 1fr; gap: 8px; width: 100%; margin: 0 0 12px; padding: 0; border: 0; border-radius: 0; background: transparent;
+    display: flex; width: fit-content; margin: 0 0 10px auto; padding: 0; gap: 0; border: 1px solid #124D35; border-radius: 999px; background: #fff; overflow: hidden;
 }
 main#explorer .explorer-view-toggle[hidden] { display: none !important; }
 main#explorer .explorer-view-toggle button,
 main#explorer[data-mode="annonces"] .explorer-view-toggle button {
-    display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 44px; padding: 0 14px;
-    border: 1.5px solid var(--r3-green); border-radius: 999px; background: var(--lyann-white); color: var(--r3-green); font-size: 0.95rem; font-weight: 800;
+    display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 44px; min-width: 44px; padding: 0 12px;
+    border: 0; border-radius: 0; background: var(--lyann-white); color: var(--r3-green); font-size: 0.82rem; font-weight: 800;
 }
 main#explorer .explorer-view-toggle button.is-active { background: var(--r3-green); color: #fff; }
 main#explorer .explorer-toggle-icon { width: 18px; height: 18px; fill: currentColor; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
@@ -129,7 +129,7 @@ main#explorer .explorer-view-toggle .ph { font-size: 1.1rem; }
 
 /* Pas de ligne intermédiaire entre le toggle / le rail et les résultats. Le bouton « Poster une annonce » reste visible dans Annonces. */
 main#explorer .explorer-annonces-meta, main#explorer .explorer-ranking, main#explorer .explorer-results-heading { display: none; }
-main#explorer[data-mode="annonces"] .explorer-results-heading { display: block; margin: 0 0 12px; }
+main#explorer[data-mode="annonces"] .explorer-results-heading { display: none !important; }
 main#explorer[data-mode="annonces"] .explorer-results-heading .explorer-publish {
     display: inline-flex !important; width: 100% !important; min-height: 52px !important; border-radius: 999px !important;
     font-size: 1.05rem !important; font-weight: 800 !important; justify-content: center !important;
@@ -337,4 +337,73 @@ main#explorer .explorer-job-chip.is-empty { color: var(--lyann-text-secondary-aa
 }
 @media (prefers-reduced-motion: reduce) {
     main#explorer .explorer-refine { transition: none; }
+}
+main#explorer .results-v3-header { display: flex; align-items: flex-end; max-height: 168px; margin-bottom: 8px; background: #F7F4EA; }
+main#explorer .results-v3-photo { width: auto; max-width: 100%; height: auto; max-height: 168px; }
+@media (min-width: 1024px) {
+    main#explorer .results-v3-header,
+    main#explorer .results-v3-photo { max-height: 210px; }
+    main#explorer { position: relative; }
+}
+main#explorer #explorerResults { padding-bottom: 96px; }
+main#explorer .explorer-fab {
+    position: fixed;
+    z-index: 30;
+    right: 16px;
+    bottom: calc(16px + env(safe-area-inset-bottom, 0px));
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    min-height: 52px;
+    padding: 0 16px 0 14px;
+    border: 0;
+    border-radius: 999px;
+    background: #F2D475;
+    color: #124D35;
+    font: 800 0.95rem Outfit, sans-serif;
+    box-shadow: 0 8px 18px rgba(18, 77, 53, 0.16);
+    cursor: pointer;
+    transition: padding 0.18s ease, border-radius 0.18s ease;
+}
+main#explorer .explorer-fab i { font-size: 1.35rem; }
+main#explorer .explorer-fab.is-compact {
+    width: 52px;
+    padding: 0;
+    border-radius: 50%;
+}
+main#explorer .explorer-fab.is-compact span {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+}
+@media (min-width: 1024px) {
+    main#explorer .explorer-fab {
+        position: absolute;
+        top: 222px;
+        right: 8px;
+        bottom: auto;
+    }
+    main#explorer .explorer-fab.is-compact,
+    main#explorer .explorer-fab.is-compact span {
+        position: absolute;
+    }
+    main#explorer .explorer-fab.is-compact {
+        position: absolute;
+        width: auto;
+        padding: 0 16px 0 14px;
+        border-radius: 999px;
+    }
+    main#explorer .explorer-fab.is-compact span {
+        position: static;
+        width: auto;
+        height: auto;
+        overflow: visible;
+        clip: auto;
+    }
+}
+@media (prefers-reduced-motion: reduce) {
+    main#explorer .explorer-fab { transition: none; }
 }

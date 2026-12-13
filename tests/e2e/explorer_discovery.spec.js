@@ -186,8 +186,8 @@ for (const width of [390,1440]) {
     await expect(page.locator('#explorerResults')).toHaveAttribute('data-state','SUCCESS');
     await expect(page.locator('#explorer [role="tab"]')).toHaveCount(0);
     await expect(page.locator('#explorerTitle')).toHaveText('Annonces');
-    await expect(page.locator('.explorer-results-heading .explorer-publish')).toBeVisible();
-    await expect(page.locator('.explorer-results-heading .explorer-publish')).toHaveText(/Poster un besoin/);
+    await expect(page.locator('#explorerFab')).toBeVisible();
+    await expect(page.locator('#explorerFab')).toHaveText(/Poster un besoin/);
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
     const targets = await page.locator('#explorer button:visible:not(.explorer-search-submit), #explorer select:visible, #explorer input:visible').evaluateAll(nodes => nodes.map(n => ({text:n.textContent,height:n.getBoundingClientRect().height,width:n.getBoundingClientRect().width})));
     expect(targets.filter(t => t.height < 44 || t.width < 44)).toEqual([]);
@@ -195,7 +195,7 @@ for (const width of [390,1440]) {
     await page.goto('/results.html?mode=lyanneurs&area=', { waitUntil: 'domcontentloaded' });
     await expect(page.locator('#explorerResults')).toHaveAttribute('data-state','SUCCESS');
     await expect(page.locator('#explorerTitle')).toHaveText('Lyanneurs');
-    await expect(page.locator('.explorer-results-heading .explorer-publish')).toBeHidden();
+    await expect(page.locator('#explorerFab')).toHaveText(/Proposer mes talents/);
     await page.screenshot({path:`artifacts/explorer/lyanneurs-${width}.png`,fullPage:true});
     expect(telemetry.errors).toEqual([]);
     expect(telemetry.failures).toEqual([]);

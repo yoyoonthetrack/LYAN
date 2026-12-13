@@ -158,6 +158,9 @@
             if (manager) manager.close(CHAT_SURFACE);
             document.body.classList.remove('in-chat-active', 'lyann-messaging-open', 'lyann-messaging-child-open', 'lyann-messaging-transition');
             document.body.style.removeProperty('overflow');
+            if (window.LYANN_ROUTER && typeof window.LYANN_ROUTER.restorePageTab === 'function') {
+                window.LYANN_ROUTER.restorePageTab();
+            }
         }
         return true;
     }
@@ -369,6 +372,12 @@
             preview.textContent = conversation.preview;
             info.appendChild(preview);
         }
+        if (conversation.threadHint) {
+            const hint = document.createElement('div');
+            hint.className = 'lyann-inbox-thread-hint';
+            hint.textContent = conversation.threadHint;
+            info.appendChild(hint);
+        }
         const quoteLabel = inboxQuoteLabel(conversation.quoteStatus);
         if (conversation.annonceTitle || quoteLabel || conversation.pendingAction) {
             const context = document.createElement('div');
@@ -417,7 +426,7 @@
             icon.className = 'ph ph-briefcase';
             icon.setAttribute('aria-hidden', 'true');
             const label = document.createElement('span');
-            label.textContent = 'Dossiers (' + dossierCount + ')';
+            label.textContent = dossierCount > 1 ? (dossierCount + ' dossiers') : '1 dossier';
             const caret = document.createElement('i');
             caret.className = 'ph ph-caret-right';
             caret.setAttribute('aria-hidden', 'true');
@@ -576,9 +585,33 @@
         else list.insertBefore(row, list.firstChild);
     }
 
+    let inboxConversations = [];
+    function markDistinctThreads(rows) {
+        const counts = new Map();
+        (rows || []).forEach((row) => {
+            if (!row || !row.contactId || row.isSupport) return;
+            counts.set(String(row.contactId), (counts.get(String(row.contactId)) || 0) + 1);
+        });
+        (rows || []).forEach((row) => {
+            if (!row) return;
+            if ((counts.get(String(row.contactId)) || 0) < 2) {
+                delete row.threadHint;
+                return;
+            }
+            const title = (row.dossiers || []).map((dossier) => dossier && String(dossier.title || '').trim()).filter(Boolean)[0];
+            const time = Date.parse(row.lastMessageAt || '');
+            const when = Number.isFinite(time)
+                ? new Intl.DateTimeFormat('fr-FR', { day: 'numeric', month: 'short' }).format(new Date(time))
+                : '';
+            row.threadHint = title || (when ? ('Conversation du ' + when) : 'Autre conversation');
+        });
+    }
+
     function renderConversationRows(listContainer, conversations) {
+        inboxConversations = Array.isArray(conversations) ? conversations.slice() : [];
+        markDistinctThreads(inboxConversations);
         listContainer.innerHTML = '';
-        conversations.forEach((conversation) => listContainer.appendChild(createConversationRow(conversation)));
+        inboxConversations.forEach((conversation) => listContainer.appendChild(createConversationRow(conversation)));
         applyInboxView();
     }
 
@@ -1005,9 +1038,142 @@
     }
 
     let inboxFilter = 'all';
+    let inboxViewMode = 'conversations';
+    function dossierBucket(dossier) {
+        const mission = String(dossier && dossier.missionStatus || '').toUpperCase();
+        const quote = String(dossier && dossier.quoteStatus || '').toUpperCase();
+        if (mission === 'COMPLETED' || mission === 'CANCELLED' || mission === 'CANCELED' || quote === 'CANCELLED' || quote === 'REJECTED' || quote === 'REFUNDED') return 'done';
+        if (quote === 'SENT' || quote === 'VIEWED' || quote === 'REVISED' || mission === 'WORK_MARKED_COMPLETE') return 'action';
+        if (mission === 'AGREED' || mission === 'IN_PROGRESS' || quote === 'ACCEPTED') return 'active';
+        return 'quiet';
+    }
+    function liveDossierCount(rows) {
+        let count = 0;
+        (rows || []).forEach((conversation) => {
+            (conversation && conversation.dossiers || []).forEach((dossier) => {
+                if (!dossier || !dossier.requestId) return;
+                const bucket = dossierBucket(dossier);
+                if (bucket === 'action' || bucket === 'active') count += 1;
+            });
+        });
+        return count;
+    }
+    function paintDossierDirectory() {
+        const list = document.getElementById('chatContactsList');
+        if (!list) return;
+        let directory = document.getElementById('lyannDossierDirectory');
+        if (!directory) {
+            directory = document.createElement('div');
+            directory.id = 'lyannDossierDirectory';
+            directory.className = 'lyann-dossier-directory';
+            list.appendChild(directory);
+        }
+        directory.hidden = false;
+        directory.replaceChildren();
+        const query = (document.getElementById('chatSearchInput')?.value || '').trim().toLowerCase();
+        const groups = { action: [], active: [], done: [], quiet: [] };
+        inboxConversations.forEach((conversation) => {
+            (conversation.dossiers || []).forEach((dossier) => {
+                if (!dossier || !dossier.requestId) return;
+                const title = String(dossier.title || 'Mission').trim();
+                const name = String(conversation.name || '').trim();
+                const haystack = (title + ' ' + name + ' ' + (dossier.missionStatus || '') + ' ' + (dossier.quoteStatus || '')).toLowerCase();
+                if (query && !haystack.includes(query)) return;
+                groups[dossierBucket(dossier)].push({ conversation, dossier, title, name });
+            });
+        });
+        const sections = [
+            ['action', 'À traiter'],
+            ['active', 'En cours'],
+            ['done', 'Terminés, annulés ou remboursés'],
+            ['quiet', 'En discussion']
+        ];
+        let shown = 0;
+        sections.forEach((entry) => {
+            const items = groups[entry[0]];
+            if (!items.length) return;
+            shown += items.length;
+            const section = document.createElement('section');
+            section.className = 'lyann-dossier-group';
+            const heading = document.createElement('h3');
+            heading.textContent = entry[1] + ' · ' + items.length;
+            section.appendChild(heading);
+            items.forEach((item) => {
+                const button = document.createElement('button');
+                button.type = 'button';
+                button.className = 'lyann-dossier-card';
+                const title = document.createElement('strong');
+                title.textContent = item.title;
+                const who = document.createElement('span');
+                who.textContent = item.name || 'Membre LYANN';
+                const state = document.createElement('span');
+                const mission = inboxMissionLabel(item.dossier.missionStatus);
+                const quote = inboxQuoteLabel(item.dossier.quoteStatus);
+                state.textContent = mission || (quote ? ('Devis · ' + quote) : 'En discussion');
+                const next = document.createElement('span');
+                next.className = 'lyann-dossier-next';
+                if (entry[0] === 'action') next.textContent = String(item.dossier.missionStatus || '').toUpperCase() === 'WORK_MARKED_COMPLETE'
+                    ? 'La prestation attend une validation.'
+                    : 'Une réponse est attendue.';
+                else if (entry[0] === 'active') next.textContent = 'Le dossier est en cours.';
+                else if (entry[0] === 'done') next.textContent = 'Ce dossier est clos.';
+                else next.textContent = 'Aucun paiement n’est engagé.';
+                button.append(title, who, state, next);
+                button.addEventListener('click', () => openDirectoryDossier(item.conversation, item.dossier));
+                section.appendChild(button);
+            });
+            directory.appendChild(section);
+        });
+        if (!shown) {
+            const empty = document.createElement('p');
+            empty.className = 'lyann-inbox-filter-empty';
+            empty.textContent = query ? 'Aucun dossier ne correspond à votre recherche.' : 'Vous n’avez pas encore de dossier de mission.';
+            directory.appendChild(empty);
+        }
+        const count = liveDossierCount(inboxConversations);
+        document.querySelectorAll('[data-inbox-mode="dossiers"] .lyann-inbox-switch-count').forEach((node) => {
+            node.textContent = count ? String(count) : '';
+            node.hidden = !count;
+        });
+    }
+    function openDirectoryDossier(conversation, dossier) {
+        const api = window.LYANN_CONVERSATION_RESUME;
+        const plan = api && typeof api.inboxOpenPlan === 'function'
+            ? api.inboxOpenPlan(conversation, inboxViewerId())
+            : null;
+        if (plan && plan.action === 'choose') {
+            const match = (plan.dossiers || []).find((item) => item && String(item.requestId || '') === String(dossier.requestId || ''));
+            if (match && match.payload) {
+                openConversation(match.payload);
+                return;
+            }
+        }
+        if (plan && plan.action === 'open' && plan.payload) {
+            openConversation(plan.payload);
+            return;
+        }
+        openConversation(inboxThreadPayload(conversation));
+    }
     function applyInboxView() {
         const query = (document.getElementById('chatSearchInput')?.value || '').trim().toLowerCase();
         const items = [...document.querySelectorAll('#chatContactsList .chat-contact-item')];
+        const dossiersMode = inboxViewMode === 'dossiers';
+        document.querySelectorAll('.lyann-inbox-filters').forEach((bar) => { bar.hidden = dossiersMode; });
+        document.querySelectorAll('.lyann-inbox-switch-btn').forEach((button) => {
+            const on = button.dataset.inboxMode === inboxViewMode;
+            button.classList.toggle('is-active', on);
+            button.setAttribute('aria-selected', on ? 'true' : 'false');
+        });
+        if (dossiersMode) {
+            items.forEach((item) => { item.hidden = true; });
+            paintDossierDirectory();
+            const list = document.getElementById('chatContactsList');
+            const note = list && list.querySelector('.lyann-inbox-filter-empty');
+            if (note && note.parentElement === list) note.hidden = true;
+            return;
+        }
+        const directory = document.getElementById('lyannDossierDirectory');
+        if (directory) directory.hidden = true;
         let visible = 0;
         items.forEach((item) => {
             const name = item.querySelector('.chat-contact-name')?.textContent.toLowerCase() || '';
@@ -1039,6 +1205,12 @@
     }
     window.applyLyannInboxView = applyInboxView;
     document.addEventListener('click', (event) => {
+        const modeButton = event.target.closest('.lyann-inbox-switch-btn');
+        if (modeButton) {
+            inboxViewMode = modeButton.dataset.inboxMode === 'dossiers' ? 'dossiers' : 'conversations';
+            applyInboxView();
+            return;
+        }
         const pill = event.target.closest('.lyann-inbox-pill');
         if (pill) {
             inboxFilter = pill.dataset.inboxFilter || 'all';
@@ -1131,26 +1303,45 @@
         if (thread) ptr.attach(thread, () => window.refreshChatUI?.());
     }
 
-    function ensureDossiersFilter() {
-        document.querySelectorAll('.lyann-inbox-filters').forEach((bar) => {
-            if (bar.querySelector('[data-inbox-filter="dossiers"]')) return;
-            const pill = document.createElement('button');
-            pill.type = 'button';
-            pill.className = 'lyann-inbox-pill';
-            pill.dataset.inboxFilter = 'dossiers';
-            pill.setAttribute('aria-pressed', 'false');
+    function ensureInboxSwitch() {
+        document.querySelectorAll('.chat-contacts-sidebar').forEach((sidebar) => {
+            if (sidebar.querySelector('.lyann-inbox-switch')) return;
+            const nav = document.createElement('div');
+            nav.className = 'lyann-inbox-switch';
+            nav.setAttribute('role', 'tablist');
+            nav.setAttribute('aria-label', 'Conversations et dossiers');
+            const conversations = document.createElement('button');
+            conversations.type = 'button';
+            conversations.className = 'lyann-inbox-switch-btn is-active';
+            conversations.dataset.inboxMode = 'conversations';
+            conversations.setAttribute('role', 'tab');
+            conversations.setAttribute('aria-selected', 'true');
+            conversations.textContent = 'Conversations';
+            const dossiers = document.createElement('button');
+            dossiers.type = 'button';
+            dossiers.className = 'lyann-inbox-switch-btn';
+            dossiers.dataset.inboxMode = 'dossiers';
+            dossiers.setAttribute('role', 'tab');
+            dossiers.setAttribute('aria-selected', 'false');
             const icon = document.createElement('i');
             icon.className = 'ph ph-briefcase';
             icon.setAttribute('aria-hidden', 'true');
-            pill.append(icon, document.createTextNode(' Dossiers'));
-            const favoris = bar.querySelector('[data-inbox-filter="favoris"]');
-            bar.insertBefore(pill, favoris || null);
+            const label = document.createElement('span');
+            label.textContent = 'Mes dossiers';
+            const count = document.createElement('span');
+            count.className = 'lyann-inbox-switch-count';
+            count.hidden = true;
+            dossiers.append(icon, label, count);
+            nav.append(conversations, dossiers);
+            const filters = sidebar.querySelector('.lyann-inbox-filters');
+            if (filters) filters.before(nav);
+            else sidebar.querySelector('#chatContactsList')?.before(nav);
         });
     }
 
     function boot() {
         ensureHydrationGuardStyle();
-        ensureDossiersFilter();
+        ensureInboxSwitch();
         registerSurfaces();
         installFeatureInternalInterception();
         installPullToRefresh();

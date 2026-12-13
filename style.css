@@ -23876,3 +23876,210 @@ html body .mobile-bottom-nav .nav-tab.btn-central-action {
 @media (prefers-reduced-motion: reduce) {
     .lyann-share-sheet, .lyann-share-card { animation: none !important; }
 }
+
+/* Premium polish V3 — barre, messagerie, dossier, profil. */
+html body .mobile-bottom-nav {
+    height: calc(56px + env(safe-area-inset-bottom, 0px)) !important;
+    padding: 0 10px env(safe-area-inset-bottom, 0px) !important;
+    border-radius: 16px 16px 0 0 !important;
+    align-items: center !important;
+}
+html body .mobile-bottom-nav .nav-tab:not(.btn-central-action):not(.nav-tab-central-item) {
+    width: auto !important;
+    max-width: none !important;
+    flex: 1 1 0 !important;
+    height: auto !important;
+    min-height: 44px;
+    margin: 4px 2px !important;
+    padding: 4px 2px 3px !important;
+    gap: 1px;
+    border-radius: 14px;
+}
+html body .mobile-bottom-nav .nav-tab i { font-size: 1.15rem; margin-bottom: 0; }
+html body .mobile-bottom-nav .nav-tab span { font-size: 0.66rem; line-height: 1.05; }
+html body .mobile-bottom-nav .nav-tab.active:not(.btn-central-action):not(.nav-tab-central-item) {
+    align-self: center !important;
+    height: auto !important;
+    min-height: 44px;
+}
+#chatModal .lyann-inbox-switch {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+    margin: 4px 16px 12px;
+}
+#chatModal .lyann-inbox-switch-btn {
+    min-height: 46px;
+    border: 0;
+    border-radius: 14px;
+    background: #fff;
+    color: #124D35;
+    font: 800 0.92rem Outfit, sans-serif;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    cursor: pointer;
+}
+#chatModal .lyann-inbox-switch-btn[data-inbox-mode="dossiers"]:not(.is-active) {
+    background: #F2D475;
+    color: #124D35;
+}
+#chatModal .lyann-inbox-switch-btn.is-active {
+    background: #124D35;
+    color: #fff;
+}
+#chatModal .lyann-inbox-switch-count {
+    min-width: 1.3rem;
+    padding: 0 6px;
+    border-radius: 999px;
+    background: rgba(255, 255, 255, 0.22);
+    font-size: 0.75rem;
+}
+#chatModal .lyann-inbox-dossiers {
+    background: #124D35 !important;
+    color: #fff !important;
+    border-color: #124D35 !important;
+}
+#chatModal .lyann-inbox-thread-hint {
+    margin-top: 2px;
+    color: #3F5C49;
+    font-size: 0.75rem;
+    font-weight: 700;
+}
+#chatModal .lyann-dossier-directory { display: flex; flex-direction: column; gap: 16px; padding: 4px 12px 24px; }
+#chatModal .lyann-dossier-group h3 {
+    margin: 0 0 8px;
+    font-size: 0.78rem;
+    letter-spacing: 0.02em;
+    text-transform: uppercase;
+    color: #3F5C49;
+}
+#chatModal .lyann-dossier-card {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 2px;
+    width: 100%;
+    margin: 0 0 8px;
+    padding: 12px 14px;
+    border: 0;
+    border-radius: 16px;
+    background: #fff;
+    box-shadow: 0 4px 14px rgba(18, 77, 53, 0.08);
+    color: #163D2D;
+    text-align: left;
+    cursor: pointer;
+}
+#chatModal .lyann-dossier-card strong { font-size: 0.98rem; }
+#chatModal .lyann-dossier-next { color: #3F5C49; font-size: 0.8rem; }
+#chatActiveDossier {
+    border-radius: 18px;
+    background: #fff;
+    box-shadow: 0 4px 14px rgba(18, 77, 53, 0.08);
+}
+#chatActiveDossier .chat-dossier-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 6px 12px;
+}
+#chatActiveDossier .chat-dossier-compact-amount { margin-left: auto; font-weight: 800; }
+#chatActiveDossier .chat-dossier-milestone-fee { display: none; }
+#chatActiveDossier .chat-banner-help { margin-top: 8px; }
+#chatActiveDossier .chat-report-hint { margin: 4px 0 0; font-size: 0.78rem; color: #56695E; }
+.chat-dossier-quiet {
+    margin-top: 8px;
+    border-top: 1px solid rgba(18, 77, 53, 0.1);
+}
+.chat-dossier-quiet summary {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-height: 48px;
+    cursor: pointer;
+    font-weight: 800;
+    color: #124D35;
+    list-style: none;
+}
+.chat-dossier-quiet summary::-webkit-details-marker { display: none; }
+.chat-dossier-quiet .btn { width: 100%; margin-bottom: 8px; }
+.lyann-stepper {
+    display: flex;
+    gap: 0;
+    margin: 14px 0;
+    padding: 0;
+    list-style: none;
+}
+.lyann-stepper li {
+    position: relative;
+    flex: 1;
+    text-align: center;
+    font-size: 0.72rem;
+    font-weight: 700;
+    color: #8AA094;
+}
+.lyann-stepper li::before {
+    content: "";
+    display: grid;
+    place-items: center;
+    width: 22px;
+    height: 22px;
+    margin: 0 auto 6px;
+    border-radius: 50%;
+    background: #E6EBE4;
+    color: transparent;
+}
+.lyann-stepper li.is-done { color: #124D35; }
+.lyann-stepper li.is-done::before { content: "✓"; background: #124D35; color: #fff; font-size: 0.72rem; }
+.lyann-stepper li.is-current { color: #124D35; }
+.lyann-stepper li.is-current::before { background: #F2D475; box-shadow: 0 0 0 4px rgba(242, 212, 117, 0.35); }
+.lyann-stepper li + li::after {
+    content: "";
+    position: absolute;
+    top: 10px;
+    right: 50%;
+    width: 100%;
+    height: 2px;
+    background: #E6EBE4;
+    z-index: -1;
+}
+.lyann-stepper li.is-done + li::after,
+.lyann-stepper li.is-current::after { background: #124D35; }
+.chat-dossier-money-card,
+.chat-dossier-next {
+    margin: 0 0 12px;
+    padding: 12px 14px;
+    border-radius: 16px;
+    background: #F4F8F5;
+}
+.chat-dossier-money-card h4,
+.chat-dossier-next h4 { margin: 0 0 6px; font-size: 0.95rem; color: #124D35; }
+.chat-dossier-money-card:not(:has([data-dossier-money]:not([hidden]))) { display: none; }
+.lyann-share-gross { margin: 0 0 10px; font-size: 0.84rem; color: #3F5C49; }
+@media (max-width: 900px) {
+    #publicMemberProfileModal.modal-overlay {
+        align-items: stretch;
+        padding: 0;
+    }
+    #publicMemberProfileModal.modal-overlay.active .modal-card {
+        width: 100%;
+        max-width: none;
+        height: 100%;
+        max-height: none;
+        margin: 0;
+        border-radius: 0;
+    }
+}
+.lyann-profile-cta-group { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+.lyann-profile-cta-group .btn-primary { min-height: 44px; }
+.lyann-profile-account { margin: 18px 0 28px; }
+.lyann-profile-logout { color: #8A4B3A; border-color: #E4D5CF; }
+body.is-native-app.has-member-nav main#explorer .explorer-fab {
+    bottom: calc(var(--m-bottom-nav-height, 72px) + env(safe-area-inset-bottom, 0px) + 12px);
+}
+@media (prefers-reduced-motion: reduce) {
+    html body .mobile-bottom-nav .nav-tab,
+    main#explorer .explorer-fab { transition: none !important; }
+}

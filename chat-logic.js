@@ -4769,10 +4769,8 @@ function paintDossierActions(host, dossier, quotes) {
         if (!money) {
             money = document.createElement('p');
             money.setAttribute('data-dossier-money', '1');
-            money.style.margin = '8px 0 0';
-            money.style.fontSize = '0.85rem';
-            money.style.color = '#3F5C49';
-            if (nextHost && nextHost.parentNode) nextHost.parentNode.appendChild(money);
+            const moneyHost = sheet.querySelector('[data-dossier-money-host]') || (nextHost && nextHost.parentNode);
+            if (moneyHost) moneyHost.appendChild(money);
         }
         const policy = window.LYANN_FINANCE_POLICY_UI;
         const summaryQuote = Object.assign({}, quote);
@@ -4814,13 +4812,21 @@ function paintDossierActions(host, dossier, quotes) {
     wrap.className = 'chat-dossier-cta';
     wrap.setAttribute('data-dossier-request', dossier.requestId || '');
     wrap.setAttribute('data-dossier-invitation', dossier.invitationId || '');
+    const cancelBody = document.createElement('div');
+    const helpBody = document.createElement('div');
+    function actionHost(action) {
+        const id = action && action.id;
+        if (id === 'request_cancel' || id === 'request_partial') return cancelBody;
+        if (id === 'report') return helpBody;
+        return wrap;
+    }
     let hasPrimary = false;
     if (view && view.primaryAction && planned.includes(view.primaryAction.id)) {
-        bindMissionAction(wrap, quote, view.primaryAction);
-        hasPrimary = true;
+        bindMissionAction(actionHost(view.primaryAction), quote, view.primaryAction);
+        hasPrimary = view.primaryAction.id !== 'request_cancel' && view.primaryAction.id !== 'request_partial' && view.primaryAction.id !== 'report';
     }
     (view && view.secondaryActions ? view.secondaryActions : []).forEach((action) => {
-        if (action && planned.includes(action.id)) bindMissionAction(wrap, quote, action);
+        if (action && planned.includes(action.id)) bindMissionAction(actionHost(action), quote, action);
     });
     if (planned.includes('propose')) {
         const button = document.createElement('button');
@@ -4832,7 +4838,7 @@ function paintDossierActions(host, dossier, quotes) {
         wrap.appendChild(button);
         hasPrimary = true;
     }
-    if (planned.includes('report')) {
+    if (planned.includes('report') && !helpBody.querySelector('[data-deal-action="report"]')) {
         const milestone = reportableMilestone(scoped);
         const button = document.createElement('button');
         button.type = 'button';
@@ -4840,21 +4846,35 @@ function paintDossierActions(host, dossier, quotes) {
         button.dataset.dealAction = 'report';
         button.textContent = 'Signaler un problème';
         button.addEventListener('click', () => handleChatAction('REPORT_PROBLEM', { milestoneId: milestone && milestone.id }));
-        wrap.appendChild(button);
-        appendDisputeHint(wrap);
+        helpBody.appendChild(button);
     }
-    if (checking && !wrap.querySelector('button')) {
+    if (helpBody.querySelector('[data-deal-action="report"]')) appendDisputeHint(helpBody);
+    if (checking && !wrap.querySelector('button') && !cancelBody.querySelector('button') && !helpBody.querySelector('button')) {
         const wait = document.createElement('p');
         wait.className = 'chat-dossier-wait';
         wait.textContent = 'Vérification du compte de versement. Les actions s’affichent dès que cet état est connu.';
         wrap.appendChild(wait);
-    } else if (!wrap.querySelector('button') && !nextHost) {
+    } else if (!wrap.querySelector('button') && !cancelBody.querySelector('button') && !nextHost) {
         const wait = document.createElement('p');
         wait.className = 'chat-dossier-wait';
         wait.textContent = nextCopy || 'Le chat reste disponible pour cette mission.';
         wrap.appendChild(wait);
     }
     host.appendChild(wrap);
+    function quietSection(title, icon, body) {
+        if (!body.childElementCount) return;
+        const details = document.createElement('details');
+        details.className = 'chat-dossier-quiet';
+        const summary = document.createElement('summary');
+        const mark = document.createElement('i');
+        mark.className = icon;
+        mark.setAttribute('aria-hidden', 'true');
+        summary.append(mark, document.createTextNode(' ' + title));
+        details.append(summary, body);
+        host.appendChild(details);
+    }
+    quietSection('Annuler ou trouver un accord', 'ph ph-handshake', cancelBody);
+    quietSection('Besoin d’aide ?', 'ph ph-lifebuoy', helpBody);
     mountDisputeEvidence(host, quote);
     if (view && Array.isArray(view.details) && view.details.length) {
         const jalons = document.createElement('div');
@@ -5304,7 +5324,7 @@ function appendDisputeHint(parent) {
     if (!parent || parent.querySelector('.chat-report-hint')) return;
     const hint = document.createElement('p');
     hint.className = 'chat-report-hint';
-    hint.textContent = 'Ouvre un litige et gèle les fonds. Pour annuler la prestation, utilisez l’annulation.';
+    hint.textContent = 'Un litige gèle les fonds le temps de l’examen. Pour arrêter la prestation sans litige, utilisez « Annuler ou trouver un accord ».';
     parent.appendChild(hint);
 }
 
@@ -6039,7 +6059,7 @@ function openShareSheet(api, pay, version, milestone, quote) {
         bar.append(refundBar, netBar, feeBar);
         const note = document.createElement('p');
         note.className = 'lyann-share-note';
-        note.textContent = 'L’autre participant devra accepter. Aucun paiement ni remboursement n’est lancé maintenant.';
+        note.textContent = 'L’autre participant devra accepter cette proposition. Aucun mouvement d’argent ne sera effectué maintenant.';
         const submit = document.createElement('button');
         submit.type = 'button';
         submit.className = 'btn btn-primary lyann-share-submit';
@@ -6054,7 +6074,12 @@ function openShareSheet(api, pay, version, milestone, quote) {
 
         let current = 50;
         let painting = false;
+        const grossHint = document.createElement('p');
+        grossHint.className = 'lyann-share-gross';
+        grossHint.textContent = 'Le montant en euros est la part de la prestation retenue. La rémunération nette du prestataire est indiquée plus bas.';
+        card.insertBefore(grossHint, euroNote);
         const rows = [
+            ['Total initialement payé', 'paid'],
             ['Remboursement au demandeur', 'refund'],
             ['Rémunération nette du prestataire', 'net'],
             ['Frais LYANN', 'fee']
@@ -6100,6 +6125,8 @@ function openShareSheet(api, pay, version, milestone, quote) {
             if (fromControl && gross != null) euros.value = shareEurosInput(gross);
             painting = false;
             euroNote.hidden = true;
+            const paidNode = summary.querySelector('[data-share="paid"]');
+            if (paidNode) paidNode.textContent = shareEuros(plan.total_cents);
             summary.querySelector('[data-share="refund"]').textContent = shareEuros(plan.refund_cents);
             summary.querySelector('[data-share="net"]').textContent = shareEuros(plan.transfer_cents);
             summary.querySelector('[data-share="fee"]').textContent = shareEuros(plan.retained_cents);
@@ -6129,8 +6156,20 @@ function openShareSheet(api, pay, version, milestone, quote) {
             }
             const match = exactSharePercent(api, pay, version, cents);
             if (match == null) {
+                let below = null;
+                let above = null;
+                for (let n = 1; n <= 99; n += 1) {
+                    const gross = shareGrossCents(api.amicableAmounts(pay, n, version));
+                    if (gross == null || gross === cents) continue;
+                    if (gross < cents && (!below || gross > below.gross)) below = { pct: n, gross: gross };
+                    if (gross > cents && (!above || gross < above.gross)) above = { pct: n, gross: gross };
+                }
+                const near = [below, above].filter(Boolean);
+                const nearText = near.length
+                    ? (' Les montants compatibles les plus proches sont ' + near.map((item) => shareEuros(item.gross) + ' (' + item.pct + ' %)').join(' et ') + '.')
+                    : '';
                 euroNote.hidden = false;
-                euroNote.textContent = 'Ce montant ne correspond à aucun pourcentage entier. Le curseur reste sur la répartition affichée.';
+                euroNote.textContent = 'Ce montant ne correspond à aucun pourcentage entier.' + nearText + ' Le curseur reste sur la répartition affichée.';
                 return;
             }
             paint(match, false);
@@ -7599,11 +7638,24 @@ function dossierCompactAmount(quote, milestones, viewerIsProvider) {
         return { label: 'Versé sur votre compte', value: dossierEuros(released.providerNetCents) };
     }
     if (viewerIsProvider && forecast && forecast.providerNetCents) {
-        return { label: 'Net prévu', value: dossierEuros(forecast.providerNetCents) };
+        return { label: 'Rémunération prévue', value: dossierEuros(forecast.providerNetCents) };
     }
     if (!viewerIsProvider && forecast && forecast.customerTotalCents) {
-        const label = acceptedCancel ? 'Déjà payé' : (settled ? 'Total payé' : 'À payer');
-        return { label, value: dossierEuros(forecast.customerTotalCents) };
+        const remaining = breakdown && breakdown.remaining;
+        const secured = breakdown && breakdown.secured;
+        const refunded = breakdown && breakdown.refunded;
+        if (acceptedCancel) return { label: 'Déjà payé', value: dossierEuros(forecast.customerTotalCents) };
+        if (refunded && refunded.count && !(remaining && remaining.count) && !(secured && secured.count) && !(released && released.count)) {
+            const refundValue = refunded.totalCents > 0 ? dossierEuros(refunded.totalCents) : dossierEuros(forecast.customerTotalCents);
+            return { label: 'Remboursement effectué', value: refundValue };
+        }
+        if (settled) return { label: 'Fonds libérés', value: dossierEuros(forecast.customerTotalCents) };
+        if (remaining && remaining.count && ((secured && secured.count) || (released && released.count))) {
+            return { label: 'Reste à financer', value: dossierEuros(remaining.totalCents) };
+        }
+        if (remaining && remaining.count) return { label: 'À payer', value: dossierEuros(remaining.totalCents) };
+        if (secured && secured.count) return { label: 'Paiement sécurisé', value: dossierEuros(forecast.customerTotalCents) };
+        return { label: 'Montant déjà payé', value: dossierEuros(forecast.customerTotalCents) };
     }
     if (quote && quote.total_amount != null) {
         return { label: 'Prestation', value: Number(quote.total_amount).toLocaleString('fr-FR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + '\u00a0€' };
@@ -7816,8 +7868,11 @@ function paintActiveDossierCard() {
                 event.preventDefault();
                 runBannerDealAction(report, { dossier, quote }, { dealAction: 'report', milestoneId: problem.id });
             });
-            card.appendChild(report);
-            appendDisputeHint(card);
+            const help = document.createElement('div');
+            help.className = 'chat-banner-help';
+            help.appendChild(report);
+            appendDisputeHint(help);
+            card.appendChild(help);
         }
     }
     let history = dossierHistoryLines(quote);

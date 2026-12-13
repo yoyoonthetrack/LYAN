@@ -61,6 +61,14 @@
     });
   }
 
+  function pageShellTabId() {
+    const path = window.location.pathname || '';
+    if (/(?:^|\/)results(?:\.html)?\/?$/i.test(path)) {
+      return new URLSearchParams(window.location.search).get('mode') === 'annonces' ? 'tab-annonces' : 'tab-lyanneurs';
+    }
+    return 'tab-discover';
+  }
+
   function releaseMapMode() {
     document.body.classList.remove('explorer-annonces-map-view', 'explorer-map-category-sheet-open');
   }
@@ -399,6 +407,8 @@
     go,
     has: (name) => routes.has(name),
     sameDocumentPath,
+    syncShellTab,
+    restorePageTab: () => syncShellTab(pageShellTabId()),
     routes: () => [...routes.keys()],
     interactionPolicy, requireAuthForInteraction, resumeAuthIntent,
     hasAuthIntent: () => Boolean(readIntent()), cancelAuthIntent: clearIntent, protectedControls, protectedForms

@@ -1488,12 +1488,11 @@ safeDomReady(() => {
 
         // Build CTA Group
         let ctaHTML = '';
-        const shareProfileBtnHtml = `<button type="button" class="btn-share-profile" id="shareProfileBtn" aria-label="Partager le profil" title="Partager le profil" style="background: none; border: 1px solid #CBD5E1; border-radius: 50%; padding: 8px; width: 44px; height: 44px; min-width: 44px; min-height: 44px; display: inline-flex; align-items: center; justify-content: center; font-size: 1.25rem; color: #64748B; cursor: pointer; position: relative; z-index: 20; pointer-events: auto; touch-action: manipulation; -webkit-tap-highlight-color: transparent; flex-shrink: 0;"><i class="ph ph-share-network"></i></button>`;
+        const shareProfileBtnHtml = `<button type="button" class="btn btn-outline btn-sm btn-share-profile" id="shareProfileBtn" aria-label="Partager mon profil"><i class="ph ph-share-network" aria-hidden="true"></i> Partager mon profil</button>`;
         if (isSelf) {
             ctaHTML = `
                 <div class="lyann-profile-cta-group">
-                    <button type="button" class="btn btn-outline btn-sm" onclick="if(typeof window.openCompleteProfileModal==='function') window.openCompleteProfileModal();"><i class="ph ph-pencil-simple"></i> Modifier mon profil</button>
-                    <button type="button" class="btn btn-outline btn-sm btn-logout-trigger">Se déconnecter</button>
+                    <button type="button" class="btn btn-primary btn-sm" onclick="if(typeof window.openCompleteProfileModal==='function') window.openCompleteProfileModal();"><i class="ph ph-pencil-simple" aria-hidden="true"></i> Modifier mon profil</button>
                     ${shareProfileBtnHtml}
                 </div>
             `;
@@ -1507,7 +1506,7 @@ safeDomReady(() => {
                     <button type="button" class="lyann-favorite-btn btn-fav-toggle" data-favorite-type="PROFILE" data-favorite-id="${pData.id}" data-fav-type="PROFILE" data-fav-id="${pData.id}" data-surface="profile-modal" aria-label="Ajouter aux favoris" title="Ajouter aux favoris" style="background: none; border: 1px solid #CBD5E1; border-radius: 50%; padding: 8px; width: 44px; height: 44px; min-width: 44px; min-height: 44px; display: inline-flex; align-items: center; justify-content: center; font-size: 1.25rem; color: #64748B; cursor: pointer; position: relative; z-index: 20; pointer-events: auto; touch-action: manipulation; -webkit-tap-highlight-color: transparent; flex-shrink: 0;">
                         <i class="ph ph-bookmark-simple"></i>
                     </button>
-                    ${shareProfileBtnHtml}
+                    <button type="button" class="btn btn-outline btn-sm btn-share-profile" id="shareProfileBtn" aria-label="Partager le profil"><i class="ph ph-share-network" aria-hidden="true"></i> Partager le profil</button>
                 </div>
             `;
         }
@@ -1523,7 +1522,7 @@ safeDomReady(() => {
             if (missingPrompts.length > 0) {
                 completionCardHTML = `
                     <div class="lyann-completion-card">
-                        <p class="lyann-completion-header">Quelques détails aident les voisins à te reconnaître</p>
+                        <p class="lyann-completion-header">Quelques détails aident vos voisins à vous reconnaître</p>
                         <div class="lyann-completion-items">
                             ${missingPrompts.join('')}
                         </div>
@@ -1558,7 +1557,7 @@ safeDomReady(() => {
                         <button type="button" class="lyann-profile-action" id="btnAddSkill">Ajouter une compétence</button>
                     </div>
                     <div class="lyann-zero-data" onclick="if(typeof window.openCompleteProfileModal==='function') window.openCompleteProfileModal('skills');" style="cursor:pointer; background: #FAF7F2; border: 1px dashed #E4DDD2; border-radius: 14px; padding: 16px; text-align: center;">
-                        <span class="lyann-zero-data-title" style="font-size: 0.88rem; color: #475569; font-weight: 600;"><i class="ph ph-plus-circle"></i> Ajoute les compétences pour lesquelles tu peux aider</span>
+                        <span class="lyann-zero-data-title" style="font-size: 0.88rem; color: #475569; font-weight: 600;"><i class="ph ph-plus-circle"></i> Ajoutez les compétences pour lesquelles vous pouvez aider</span>
                     </div>
                 </div>
             `;
@@ -1653,7 +1652,7 @@ safeDomReady(() => {
 
         // Inject Full Layout into Modal with canonical .profile-modal-body scroller
         modalCard.innerHTML = `
-            <div class="lyann-profile-topbar"><button type="button" class="modal-close-btn" id="closePublicProfileModalBtn" aria-label="Fermer le profil" onclick="if(document.getElementById('publicMemberProfileModal')) document.getElementById('publicMemberProfileModal').classList.remove('active'); document.body.style.overflow='auto'; if(typeof window.resetProfileModalScroll==='function') window.resetProfileModalScroll();"><i class="ph ph-x" aria-hidden="true"></i></button></div>
+            <div class="lyann-profile-topbar"><button type="button" class="modal-close-btn" id="closePublicProfileModalBtn" aria-label="Fermer le profil" onclick="if(document.getElementById('publicMemberProfileModal')) document.getElementById('publicMemberProfileModal').classList.remove('active'); document.body.style.overflow='auto'; if(window.LYANN_ROUTER&&window.LYANN_ROUTER.restorePageTab) window.LYANN_ROUTER.restorePageTab(); if(typeof window.resetProfileModalScroll==='function') window.resetProfileModalScroll();"><i class="ph ph-x" aria-hidden="true"></i></button></div>
 
             <div class="profile-modal-body">
                 <div class="lyann-profile-hero" style="margin-bottom: 16px;">
@@ -1685,6 +1684,7 @@ safeDomReady(() => {
                 ${relocationHTML}
                 ${portfolioHTML}
                 ${reviewsHTML}
+                ${isSelf ? '<div class="lyann-profile-account"><button type="button" class="btn btn-outline btn-sm btn-logout-trigger lyann-profile-logout">Se déconnecter</button></div>' : ''}
             </div>
         `;
         if (pData && pData.id && typeof window.lyannFillProfileAnnonces === 'function') {
