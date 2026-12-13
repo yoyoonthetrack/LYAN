@@ -300,8 +300,7 @@
     }
 
     function createConversationRow(conversation) {
-        const row = document.createElement('button');
-        row.type = 'button';
+        const row = document.createElement('div');
         row.className = 'chat-contact-item';
         row.dataset.chatMemberId = conversation.contactId || conversation.id || '';
         row.setAttribute('data-chat-member-id', row.dataset.chatMemberId);
@@ -315,7 +314,6 @@
         const activeId = window.LYANN_ACTIVE_CHAT_CONTACT?.id;
         if (activeId && String(activeId) === String(row.dataset.chatMemberId)) row.classList.add('active');
         row.style.cssText = '';
-        row.setAttribute('aria-label', 'Ouvrir la conversation avec ' + (conversation.name || 'ce membre'));
         const avatarWrap = document.createElement('div');
         avatarWrap.className = 'chat-contact-avatar-wrap';
         if (conversation.isSupport) {
@@ -403,30 +401,38 @@
         dot.hidden = unreadCount < 1;
         if (unreadCount) dot.textContent = String(unreadCount);
         const dossierCount = (conversation.dossiers || []).filter((dossier) => dossier && dossier.requestId).length;
-        if (dossierCount > 1) {
-            const choice = document.createElement('div');
-            choice.className = 'lyann-inbox-context';
-            const count = document.createElement('span');
-            count.setAttribute('role', 'button');
-            count.setAttribute('tabindex', '0');
-            count.textContent = dossierCount + ' demandes';
-            count.setAttribute('aria-label', 'Choisir une demande avec ' + (conversation.name || 'ce membre'));
-            count.addEventListener('click', (event) => {
+        row.dataset.dossiers = dossierCount >= 1 ? '1' : '0';
+        const open = document.createElement('button');
+        open.type = 'button';
+        open.className = 'chat-contact-open';
+        open.setAttribute('aria-label', 'Ouvrir la conversation avec ' + (conversation.name || 'ce membre'));
+        open.append(avatarWrap, info, dot);
+        open.addEventListener('click', () => openInboxRow(row, conversation, 'thread'));
+        row.appendChild(open);
+        if (dossierCount >= 1) {
+            const dossiers = document.createElement('button');
+            dossiers.type = 'button';
+            dossiers.className = 'lyann-inbox-dossiers';
+            const icon = document.createElement('i');
+            icon.className = 'ph ph-briefcase';
+            icon.setAttribute('aria-hidden', 'true');
+            const label = document.createElement('span');
+            label.textContent = 'Dossiers (' + dossierCount + ')';
+            const caret = document.createElement('i');
+            caret.className = 'ph ph-caret-right';
+            caret.setAttribute('aria-hidden', 'true');
+            dossiers.append(icon, label, caret);
+            dossiers.setAttribute('aria-label', 'Ouvrir les dossiers avec ' + (conversation.name || 'ce membre') + ', ' + dossierCount);
+            dossiers.setAttribute('aria-expanded', 'false');
+            const openDossiers = (event) => {
+                event.preventDefault();
                 event.stopPropagation();
-                const api = window.LYANN_CONVERSATION_RESUME;
-                const plan = api && typeof api.inboxOpenPlan === 'function'
-                    ? api.inboxOpenPlan(conversation, inboxViewerId())
-                    : null;
-                if (plan && plan.action === 'choose') toggleInboxChoices(row, conversation, plan);
-            });
-            choice.appendChild(count);
-            info.appendChild(choice);
-            row.setAttribute('aria-expanded', 'false');
-            row.setAttribute('aria-label', 'Ouvrir la conversation avec ' + (conversation.name || 'ce membre'));
+                openInboxRow(row, conversation, 'dossiers');
+            };
+            dossiers.addEventListener('click', openDossiers);
+            row.appendChild(dossiers);
         }
-        row.append(avatarWrap, info, dot);
         if (conversation.unread) paintInboxNewMark(row, true);
-        row.addEventListener('click', () => openInboxRow(row, conversation));
         return row;
     }
 
@@ -447,44 +453,65 @@
         return match ? match.payload : null;
     }
 
-    function openInboxRow(row, conversation) {
+    function inboxThreadPayload(conversation) {
+        return {
+            contactId: conversation.contactId || conversation.id,
+            name: conversation.name,
+            avatar: conversation.avatar,
+            conversationId: conversation.conversationId || null,
+            requestId: null,
+            invitationId: null,
+            missionId: null
+        };
+    }
+
+    function setInboxDossierExpanded(row, open) {
+        const button = row && row.querySelector('.lyann-inbox-dossiers');
+        if (button) button.setAttribute('aria-expanded', open ? 'true' : 'false');
+    }
+
+    function openInboxRow(row, conversation, mode) {
         const api = window.LYANN_CONVERSATION_RESUME;
         const plan = api && typeof api.inboxOpenPlan === 'function'
             ? api.inboxOpenPlan(conversation, inboxViewerId())
-            : {
-                action: 'thread',
-                payload: {
-                    contactId: conversation.contactId || conversation.id,
-                    name: conversation.name,
-                    avatar: conversation.avatar,
-                    conversationId: conversation.conversationId || null,
-                    requestId: null,
-                    invitationId: null,
-                    missionId: null
-                }
-            };
+            : { action: 'thread', payload: inboxThreadPayload(conversation) };
         if (plan.action === 'wait') return;
-        if (plan.action === 'choose') {
-            const resumed = persistedDossierPayload(plan);
-            if (resumed) {
-                openConversation(resumed);
+        if (mode === 'dossiers') {
+            if (plan.action === 'choose') {
+                const resumed = persistedDossierPayload(plan);
+                if (resumed) {
+                    openConversation(resumed);
+                    return;
+                }
+                toggleInboxChoices(row, conversation, plan);
                 return;
             }
-            toggleInboxChoices(row, conversation, plan);
+            if (plan.action === 'open') openConversation(plan.payload || {});
             return;
         }
-        if (plan.action === 'open' || plan.action === 'thread') openConversation(plan.payload || {});
+        if (plan.action === 'choose') {
+            openConversation(plan.thread || inboxThreadPayload(conversation));
+            return;
+        }
+        if (plan.action === 'open') {
+            openConversation(inboxThreadPayload(conversation));
+            return;
+        }
+        if (plan.action === 'thread') openConversation(plan.payload || {});
     }
 
     function toggleInboxChoices(row, conversation, plan) {
         const existing = row.nextElementSibling;
         if (existing && existing.classList.contains('lyann-inbox-choices')) {
             existing.remove();
-            row.setAttribute('aria-expanded', 'false');
+            setInboxDossierExpanded(row, false);
             return;
         }
         if (row.parentElement) {
             row.parentElement.querySelectorAll('.lyann-inbox-choices').forEach((node) => node.remove());
+            row.parentElement.querySelectorAll('.lyann-inbox-dossiers[aria-expanded="true"]').forEach((button) => {
+                if (!row.contains(button)) button.setAttribute('aria-expanded', 'false');
+            });
         }
         const box = document.createElement('div');
         box.className = 'lyann-inbox-choices';
@@ -516,7 +543,7 @@
             button.addEventListener('click', (event) => {
                 event.stopPropagation();
                 box.remove();
-                row.setAttribute('aria-expanded', 'false');
+                setInboxDossierExpanded(row, false);
                 openConversation(dossier.payload || {});
             });
             box.appendChild(button);
@@ -528,12 +555,12 @@
         plain.addEventListener('click', (event) => {
             event.stopPropagation();
             box.remove();
-            row.setAttribute('aria-expanded', 'false');
+            setInboxDossierExpanded(row, false);
             openConversation(plan.thread || {});
         });
         box.appendChild(plain);
         row.insertAdjacentElement('afterend', box);
-        row.setAttribute('aria-expanded', 'true');
+        setInboxDossierExpanded(row, true);
     }
 
     function bumpInboxRow(row) {
@@ -994,6 +1021,7 @@
             else if (inboxFilter === 'annonces') matchesFilter = item.dataset.annonce === '1';
             else if (inboxFilter === 'devis') matchesFilter = item.dataset.devis === '1';
             else if (inboxFilter === 'favoris') matchesFilter = item.dataset.favorite === '1' || !!window.isContactFavorite?.(memberId);
+            else if (inboxFilter === 'dossiers') matchesFilter = item.dataset.dossiers === '1';
             const show = matchesQuery && matchesFilter;
             item.hidden = !show;
             if (show) visible += 1;
@@ -1103,8 +1131,26 @@
         if (thread) ptr.attach(thread, () => window.refreshChatUI?.());
     }
 
+    function ensureDossiersFilter() {
+        document.querySelectorAll('.lyann-inbox-filters').forEach((bar) => {
+            if (bar.querySelector('[data-inbox-filter="dossiers"]')) return;
+            const pill = document.createElement('button');
+            pill.type = 'button';
+            pill.className = 'lyann-inbox-pill';
+            pill.dataset.inboxFilter = 'dossiers';
+            pill.setAttribute('aria-pressed', 'false');
+            const icon = document.createElement('i');
+            icon.className = 'ph ph-briefcase';
+            icon.setAttribute('aria-hidden', 'true');
+            pill.append(icon, document.createTextNode(' Dossiers'));
+            const favoris = bar.querySelector('[data-inbox-filter="favoris"]');
+            bar.insertBefore(pill, favoris || null);
+        });
+    }
+
     function boot() {
         ensureHydrationGuardStyle();
+        ensureDossiersFilter();
         registerSurfaces();
         installFeatureInternalInterception();
         installPullToRefresh();

@@ -84,7 +84,7 @@ async function assertVisible(page) {
     assert.match(text, /En cours/);
     assert.doesNotMatch(text, /Prête à démarrer/);
     assert.equal((text.match(/Remboursement au demandeur : 7,00 €/g) || []).length, 2);
-    assert.equal((text.match(/Rémunération du Lyanneur : 2,85 €/g) || []).length, 2);
+    assert.equal((text.match(/Rémunération nette du prestataire : 2,85 €/g) || []).length, 2);
     assert.equal((text.match(/Conservé par LYANN : 1,64 €/g) || []).length, 2);
     assert.equal((text.match(/Rémunération convenue 2,85 €/g) || []).length, 2);
     assert.match(text, /Accepter l’annulation/);

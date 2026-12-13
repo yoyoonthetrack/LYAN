@@ -5387,19 +5387,15 @@ function runBannerDealAction(button, row, copy) {
     }
     if (actionId === 'request_partial') {
         Promise.resolve(confirmPartialShare(quote, copy)).then((prepared) => {
-            if (!prepared || typeof window.lyannConfirm !== 'function') return;
-            const frame = dealConfirmFrame('request_partial');
-            window.lyannConfirm(prepared.copy, frame.type, frame.title).then((ok) => {
-                if (!ok) return;
-                start(() => handleChatAction('REQUEST_CANCEL', {
-                    id: quote.mission_id,
-                    milestoneId: copy.milestoneId,
-                    requestId: (row.dossier && row.dossier.requestId) || quote.request_id || null,
-                    invitationId: (row.dossier && row.dossier.invitationId) || quote.request_invitation_id || null,
-                    title: quote.description,
-                    providerPct: prepared.pct
-                }));
-            });
+            if (!prepared) return;
+            start(() => handleChatAction('REQUEST_CANCEL', {
+                id: quote.mission_id,
+                milestoneId: copy.milestoneId,
+                requestId: (row.dossier && row.dossier.requestId) || quote.request_id || null,
+                invitationId: (row.dossier && row.dossier.invitationId) || quote.request_invitation_id || null,
+                title: quote.description,
+                providerPct: prepared.pct
+            }));
         });
         return;
     }
@@ -5939,23 +5935,245 @@ function refreshDealChrome() {
     paintPendingActionBanner();
 }
 
+function sharePaymentRow(quote, milestone) {
+    const rows = ((quote && quote.payments) || []).filter((row) => row && String(row.milestone_id) === String(milestone && milestone.id));
+    return rows.find((row) => String(row.payment_status || '').toUpperCase() === 'SUCCEEDED')
+        || rows.find((row) => String(row.payment_status || '').toUpperCase() === 'PARTIALLY_REFUNDED' && !row.stripe_transfer_id && String(row.transfer_status || '') !== 'TRANSFERRED')
+        || null;
+}
+
+function shareEuros(cents) {
+    return (Number(cents) / 100).toLocaleString('fr-FR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + ' €';
+}
+
+function shareEurosInput(cents) {
+    return (Number(cents) / 100).toLocaleString('fr-FR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+}
+
+function shareCentsFromEuros(raw) {
+    const text = String(raw || '').trim().replace(/\s/g, '').replace('€', '');
+    if (!/^\d+(?:[.,]\d{1,2})?$/.test(text)) return null;
+    const parts = text.replace('.', ',').split(',');
+    const whole = Number(parts[0]);
+    const frac = Number((parts[1] || '').padEnd(2, '0').slice(0, 2) || '0');
+    if (!Number.isInteger(whole) || !Number.isInteger(frac)) return null;
+    return whole * 100 + frac;
+}
+
+function shareGrossCents(plan) {
+    if (!plan || plan.kind !== 'partial') return null;
+    const service = plan.total_cents - plan.customer_fee_cents;
+    const gross = service - plan.refund_cents;
+    return Number.isInteger(gross) && gross > 0 ? gross : null;
+}
+
+function exactSharePercent(api, pay, version, cents) {
+    if (!api || typeof api.amicableAmounts !== 'function' || !Number.isInteger(cents)) return null;
+    let found = null;
+    for (let n = 1; n <= 99; n += 1) {
+        const plan = api.amicableAmounts(pay, n, version);
+        if (shareGrossCents(plan) !== cents) continue;
+        if (found != null) return null;
+        found = n;
+    }
+    return found;
+}
+
+function openShareSheet(api, pay, version, milestone, quote) {
+    return new Promise((resolve) => {
+        const previous = document.getElementById('lyannShareSheet');
+        if (previous) previous.remove();
+        const overlay = document.createElement('div');
+        overlay.id = 'lyannShareSheet';
+        overlay.className = 'lyann-share-sheet';
+        overlay.setAttribute('role', 'dialog');
+        overlay.setAttribute('aria-modal', 'true');
+        overlay.setAttribute('aria-labelledby', 'lyannShareTitle');
+        const card = document.createElement('div');
+        card.className = 'lyann-share-card';
+        const title = document.createElement('h2');
+        title.id = 'lyannShareTitle';
+        title.textContent = 'Trouvons un accord';
+        const question = document.createElement('p');
+        question.className = 'lyann-share-question';
+        question.textContent = 'Quelle part de la prestation souhaitez-vous rémunérer ?';
+        const choices = document.createElement('div');
+        choices.className = 'lyann-share-choices';
+        const sliderLabel = document.createElement('label');
+        sliderLabel.className = 'lyann-share-slider';
+        const sliderText = document.createElement('span');
+        sliderText.textContent = 'Personnaliser';
+        const slider = document.createElement('input');
+        slider.type = 'range';
+        slider.min = '1';
+        slider.max = '99';
+        slider.value = '50';
+        slider.setAttribute('aria-valuemin', '1');
+        slider.setAttribute('aria-valuemax', '99');
+        sliderLabel.append(sliderText, slider);
+        const euroLabel = document.createElement('label');
+        euroLabel.className = 'lyann-share-euro';
+        const euroText = document.createElement('span');
+        euroText.textContent = 'Part de la prestation, en euros';
+        const euros = document.createElement('input');
+        euros.type = 'text';
+        euros.inputMode = 'decimal';
+        euros.autocomplete = 'off';
+        euros.setAttribute('aria-describedby', 'lyannShareEuroNote');
+        euroLabel.append(euroText, euros);
+        const euroNote = document.createElement('p');
+        euroNote.id = 'lyannShareEuroNote';
+        euroNote.className = 'lyann-share-euro-note';
+        euroNote.hidden = true;
+        const summary = document.createElement('dl');
+        summary.className = 'lyann-share-summary';
+        const bar = document.createElement('div');
+        bar.className = 'lyann-share-bar';
+        bar.setAttribute('role', 'img');
+        const refundBar = document.createElement('span');
+        refundBar.className = 'is-refund';
+        const netBar = document.createElement('span');
+        netBar.className = 'is-net';
+        const feeBar = document.createElement('span');
+        feeBar.className = 'is-fee';
+        bar.append(refundBar, netBar, feeBar);
+        const note = document.createElement('p');
+        note.className = 'lyann-share-note';
+        note.textContent = 'L’autre participant devra accepter. Aucun paiement ni remboursement n’est lancé maintenant.';
+        const submit = document.createElement('button');
+        submit.type = 'button';
+        submit.className = 'btn btn-primary lyann-share-submit';
+        submit.textContent = 'Proposer cette répartition';
+        const cancel = document.createElement('button');
+        cancel.type = 'button';
+        cancel.className = 'btn btn-outline lyann-share-cancel';
+        cancel.textContent = 'Annuler';
+        card.append(title, question, choices, sliderLabel, euroLabel, euroNote, bar, summary, note, submit, cancel);
+        overlay.appendChild(card);
+        document.body.appendChild(overlay);
+
+        let current = 50;
+        let painting = false;
+        const rows = [
+            ['Remboursement au demandeur', 'refund'],
+            ['Rémunération nette du prestataire', 'net'],
+            ['Frais LYANN', 'fee']
+        ];
+        rows.forEach((entry) => {
+            const row = document.createElement('div');
+            const dt = document.createElement('dt');
+            dt.textContent = entry[0];
+            const dd = document.createElement('dd');
+            dd.dataset.share = entry[1];
+            row.append(dt, dd);
+            summary.appendChild(row);
+        });
+        [30, 50, 70].forEach((pct) => {
+            const plan = api.amicableAmounts(pay, pct, version);
+            const button = document.createElement('button');
+            button.type = 'button';
+            button.className = 'lyann-share-choice';
+            button.dataset.pct = String(pct);
+            const strong = document.createElement('strong');
+            const small = document.createElement('span');
+            small.textContent = pct + ' %';
+            const gross = shareGrossCents(plan);
+            strong.textContent = gross == null ? '—' : shareEuros(gross);
+            button.append(strong, small);
+            button.disabled = !plan || plan.kind !== 'partial';
+            button.addEventListener('click', () => paint(pct, true));
+            choices.appendChild(button);
+        });
+
+        function paint(pct, fromControl) {
+            const plan = api.amicableAmounts(pay, pct, version);
+            if (!plan || plan.kind !== 'partial') {
+                submit.disabled = true;
+                return;
+            }
+            current = pct;
+            overlay.dataset.pct = String(pct);
+            painting = true;
+            slider.value = String(pct);
+            slider.setAttribute('aria-valuenow', String(pct));
+            const gross = shareGrossCents(plan);
+            if (fromControl && gross != null) euros.value = shareEurosInput(gross);
+            painting = false;
+            euroNote.hidden = true;
+            summary.querySelector('[data-share="refund"]').textContent = shareEuros(plan.refund_cents);
+            summary.querySelector('[data-share="net"]').textContent = shareEuros(plan.transfer_cents);
+            summary.querySelector('[data-share="fee"]').textContent = shareEuros(plan.retained_cents);
+            const total = plan.total_cents || 1;
+            refundBar.style.width = (plan.refund_cents / total * 100) + '%';
+            netBar.style.width = (plan.transfer_cents / total * 100) + '%';
+            feeBar.style.width = (plan.retained_cents / total * 100) + '%';
+            bar.setAttribute('aria-label', 'Remboursement au demandeur ' + shareEuros(plan.refund_cents) + ', rémunération nette du prestataire ' + shareEuros(plan.transfer_cents) + ', frais LYANN ' + shareEuros(plan.retained_cents));
+            choices.querySelectorAll('.lyann-share-choice').forEach((button) => {
+                button.setAttribute('aria-pressed', button.dataset.pct === String(pct) ? 'true' : 'false');
+            });
+            submit.disabled = false;
+        }
+
+        slider.addEventListener('input', () => paint(Number(slider.value), true));
+        euros.addEventListener('input', () => {
+            if (painting) return;
+            const cents = shareCentsFromEuros(euros.value);
+            if (cents == null) {
+                if (String(euros.value || '').trim() === '') {
+                    euroNote.hidden = true;
+                    return;
+                }
+                euroNote.hidden = false;
+                euroNote.textContent = 'Indiquez un montant en euros, avec au plus deux décimales.';
+                return;
+            }
+            const match = exactSharePercent(api, pay, version, cents);
+            if (match == null) {
+                euroNote.hidden = false;
+                euroNote.textContent = 'Ce montant ne correspond à aucun pourcentage entier. Le curseur reste sur la répartition affichée.';
+                return;
+            }
+            paint(match, false);
+        });
+
+        function close(result) {
+            document.removeEventListener('keydown', onKey);
+            overlay.remove();
+            resolve(result);
+        }
+        function onKey(event) {
+            if (event.key === 'Escape') close(null);
+        }
+        cancel.addEventListener('click', () => close(null));
+        overlay.addEventListener('click', (event) => {
+            if (event.target === overlay) close(null);
+        });
+        submit.addEventListener('click', () => {
+            const copy = api.amicableConfirmCopy(quote, milestone, current, 'request');
+            if (!copy) {
+                if (typeof window.showToast === 'function') window.showToast('Les montants de cette répartition ne sont pas lisibles.', 'error');
+                return;
+            }
+            close({ copy: copy, pct: current });
+        });
+        document.addEventListener('keydown', onKey);
+        const startAt = api.amicableAmounts(pay, 50, version) ? 50 : 30;
+        paint(startAt, true);
+        submit.focus();
+    });
+}
+
 async function confirmPartialShare(quote, action) {
     const api = window.LYANN_QUOTE_PAYMENT;
-    if (!api || typeof api.amicableConfirmCopy !== 'function' || typeof window.lyannPrompt !== 'function') return null;
-    const raw = await window.lyannPrompt('Part du Lyanneur, en % (entier de 1 à 99). Les montants s’affichent avant l’envoi.');
-    if (raw == null || String(raw).trim() === '') return null;
-    const n = Number(String(raw).replace(/\s|%/g, '').replace(',', '.'));
-    if (!Number.isInteger(n) || n < 1 || n > 99) {
-        if (typeof window.showToast === 'function') window.showToast('Indiquez un entier de 1 à 99.', 'error');
-        return null;
-    }
+    if (!api || typeof api.amicableAmounts !== 'function' || typeof api.amicableConfirmCopy !== 'function') return null;
     const milestone = (quote && quote.milestones || []).find((row) => row && String(row.id) === String(action && action.milestoneId));
-    const copy = api.amicableConfirmCopy(quote, milestone, n, 'request');
-    if (!copy) {
+    const pay = sharePaymentRow(quote, milestone);
+    const version = (pay && (pay.fee_policy_version || pay.feePolicyVersion)) || (quote && quote.fee_policy_version);
+    if (!pay || (!api.amicableAmounts(pay, 50, version) && !api.amicableAmounts(pay, 30, version))) {
         if (typeof window.showToast === 'function') window.showToast('Les montants de cette répartition ne sont pas lisibles.', 'error');
         return null;
     }
-    return { copy: copy, pct: n };
+    return openShareSheet(api, pay, version, milestone, quote);
 }
 
 function bindMissionAction(parent, quote, action) {
@@ -6028,21 +6246,17 @@ function bindMissionAction(parent, quote, action) {
         }
         if (action.id === 'request_partial') {
             Promise.resolve(confirmPartialShare(quote, action)).then((prepared) => {
-                if (!prepared || !window.lyannConfirm) return;
-                const frame = dealConfirmFrame('request_partial');
-                window.lyannConfirm(prepared.copy, frame.type, frame.title).then((ok) => {
-                    if (!ok) return;
-                    setButtonBusy(button, true);
-                    Promise.resolve(handleChatAction('REQUEST_CANCEL', {
-                        id: quote.mission_id,
-                        milestoneId: action.milestoneId,
-                        requestId: quote.request_id || quote.requestId || null,
-                        invitationId: quote.request_invitation_id || null,
-                        title: quote.description,
-                        providerPct: prepared.pct
-                    })).finally(() => {
-                        if (button.isConnected) setButtonBusy(button, false);
-                    });
+                if (!prepared) return;
+                setButtonBusy(button, true);
+                Promise.resolve(handleChatAction('REQUEST_CANCEL', {
+                    id: quote.mission_id,
+                    milestoneId: action.milestoneId,
+                    requestId: quote.request_id || quote.requestId || null,
+                    invitationId: quote.request_invitation_id || null,
+                    title: quote.description,
+                    providerPct: prepared.pct
+                })).finally(() => {
+                    if (button.isConnected) setButtonBusy(button, false);
                 });
             });
             return;
@@ -7230,7 +7444,7 @@ function buildDossierMoney(quote, liveMilestones, policy) {
         const rows = document.createElement('dl');
         rows.className = 'chat-dossier-money-rows';
         addRow(rows, 'Remboursement au demandeur', dossierEuros(share.plan.refund_cents));
-        addRow(rows, 'Rémunération du Lyanneur', dossierEuros(share.plan.transfer_cents));
+        addRow(rows, 'Rémunération nette du prestataire', dossierEuros(share.plan.transfer_cents));
         addRow(rows, 'Conservé par LYANN', dossierEuros(share.plan.retained_cents), 'is-total');
         section.appendChild(rows);
     } else if (hasActive) {

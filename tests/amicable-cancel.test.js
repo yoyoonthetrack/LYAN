@@ -190,7 +190,7 @@ test('the card shows the cents before confirmation and keeps the simple cancel b
     assert.equal(requesterStarted.actions.some((action) => action.id === 'request_partial'), true);
     const partialCopy = amicableConfirmCopy(started, started.milestones[0], 30, 'request');
     assert.match(partialCopy, /Remboursement au demandeur : 7,00 €/);
-    assert.match(partialCopy, /Rémunération du Lyanneur : 2,85 €/);
+    assert.match(partialCopy, /Rémunération nette du prestataire : 2,85 €/);
     assert.match(partialCopy, /Conservé par LYANN : 1,64 €/);
     assert.match(partialCopy, /Aucun virement ne part/);
 
@@ -282,7 +282,7 @@ test('the card shows the cents before confirmation and keeps the simple cancel b
     assert.equal(providerPending.actorToAct, 'requester');
     for (const card of [requesterPending, providerPending]) {
         assert.match(card.context, /Remboursement au demandeur : 7,00 €/);
-        assert.match(card.context, /Rémunération du Lyanneur : 2,85 €/);
+        assert.match(card.context, /Rémunération nette du prestataire : 2,85 €/);
         assert.match(card.context, /Conservé par LYANN : 1,64 €/);
         assert.doesNotMatch(card.context, /traitement manuel/);
         assert.doesNotMatch(card.context, /remboursement intégral, frais de service LYANN compris/);

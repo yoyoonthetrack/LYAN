@@ -431,7 +431,7 @@
             const lines = [
                 'Remboursement intégral : ' + centsLabel(plan.refund_cents) + '.',
                 (live ? 'Frais de service LYANN remboursés : ' : 'Frais de service LYANN : ') + centsLabel(plan.customer_fee_cents) + '.',
-                'Aucun versement au Lyanneur.'
+                'Aucun versement au prestataire.'
             ];
             if (moment === 'accept') lines.push('Le demandeur confirme ensuite le remboursement.');
             else if (!live) lines.push('Aucun remboursement automatique n’est lancé par cet accord.');
@@ -445,7 +445,7 @@
                 : 'Aucun virement ne part au moment de cette confirmation.');
         return [
             'Remboursement au demandeur : ' + centsLabel(plan.refund_cents) + '.',
-            'Rémunération du Lyanneur : ' + centsLabel(plan.transfer_cents) + '.',
+            'Rémunération nette du prestataire : ' + centsLabel(plan.transfer_cents) + '.',
             'Conservé par LYANN : ' + centsLabel(plan.retained_cents) + '.',
             tail
         ].join('\n');
@@ -521,13 +521,13 @@
         if (actorToAct === role) {
             return {
                 actorLabel: 'À vous d’agir',
-                waitingLabel: role === 'requester' ? 'Le Lyanneur attend votre action.' : 'Le demandeur attend votre action.'
+                waitingLabel: role === 'requester' ? 'Le prestataire attend votre action.' : 'Le demandeur attend votre action.'
             };
         }
         if (actorToAct === 'requester') {
             return { actorLabel: 'Au demandeur', waitingLabel: 'En attente du demandeur.' };
         }
-        return { actorLabel: 'Au Lyanneur', waitingLabel: 'En attente du Lyanneur.' };
+        return { actorLabel: 'Au prestataire', waitingLabel: 'En attente du prestataire.' };
     }
 
     /**

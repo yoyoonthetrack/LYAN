@@ -8317,15 +8317,15 @@ input:checked + .slider:before {
         font-size: 0.88rem;
     }
 }
-/* Très petits écrans : la pastille « Dossiers » garde l'icône et le nombre (son libellé accessible reste complet),
-   et la zone de saisie garde son invite sur une ligne. */
+/* Très petits écrans : la pastille « Dossiers » garde son libellé, son icône et son chevron. */
 @media (max-width: 360px) {
-    .chat-missions-together-label {
-        display: none;
+    .chat-missions-together {
+        padding: 0 8px;
+        font-size: 0.78rem;
+        gap: 4px;
     }
-    .chat-missions-together::after {
-        content: attr(data-count);
-        font-weight: 800;
+    .chat-missions-together-label {
+        display: inline;
     }
     #chatModal #chatInputField {
         padding-left: 12px !important;
@@ -23693,3 +23693,186 @@ html body.is-native-app.has-member-nav:has(.mobile-bottom-sheet.active) .mobile-
 .chat-dossier-cancelled > summary::-webkit-details-marker { display: none; }
 .chat-dossier-cancelled > summary::before { content: '▸'; display: inline-block; margin-right: 6px; transition: transform 0.15s ease; }
 .chat-dossier-cancelled[open] > summary::before { transform: rotate(90deg); }
+
+/* Premium polish V2 — fond sauge, cartes blanches, navigation vert profond. */
+body.lyann-messaging-open #chatModal.modal-overlay,
+body.lyann-messaging-open #chatModal .chat-contacts-sidebar,
+body.lyann-messaging-open #chatModal .chat-sidebar-header.lyann-inbox-header,
+body.lyann-messaging-open #chatModal .chat-main-area,
+body.lyann-messaging-open #chatModal .chat-messages-scroll,
+body.lyann-messaging-open.chat-list-open:not(.chat-conversation-open) .navbar,
+#chatModal .chat-contacts-sidebar,
+#chatMessagesContainer {
+    background: #DCE7DD !important;
+    background-color: #DCE7DD !important;
+}
+#chatModal .chat-contact-item,
+body.lyann-messaging-open #chatModal .chat-contact-item {
+    background: #fff !important;
+    box-shadow: 0 4px 14px rgba(18, 77, 53, 0.08) !important;
+}
+#chatModal .chat-contact-item.is-unread,
+body.lyann-messaging-open #chatModal .chat-contact-item.is-unread {
+    background: #f4faf6 !important;
+}
+#chatModal .chat-contact-open {
+    display: flex !important;
+    flex: 1 1 auto;
+    align-items: flex-start;
+    gap: 10px;
+    min-width: 0;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    color: inherit;
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+    min-height: 44px;
+}
+#chatModal .lyann-inbox-dossiers {
+    flex: 0 0 auto;
+    align-self: center;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    min-height: 36px;
+    margin: 0;
+    padding: 0 8px 0 10px;
+    border: 1px solid #C9D9CC;
+    border-radius: 999px;
+    background: #F4F8F5;
+    color: #124D35;
+    font: inherit;
+    font-size: 0.78rem;
+    font-weight: 800;
+    line-height: 1.1;
+    cursor: pointer;
+}
+#chatModal .lyann-inbox-dossiers i { font-size: 0.95rem; flex: 0 0 auto; }
+#chatModal .chat-input-area {
+    background: #fff !important;
+    border-top: 1px solid rgba(18, 77, 53, 0.1) !important;
+    box-shadow: 0 -8px 18px rgba(18, 77, 53, 0.05);
+}
+html body .mobile-bottom-nav {
+    background: #124D35 !important;
+    border-top: 0 !important;
+    box-shadow: 0 -8px 22px rgba(18, 77, 53, 0.22) !important;
+}
+html body .mobile-bottom-nav .nav-tab:not(.btn-central-action):not(.nav-tab-central-item) {
+    color: #fff !important;
+    background: transparent !important;
+    transition: color 0.22s ease, background-color 0.22s ease;
+}
+html body .mobile-bottom-nav .nav-tab:not(.btn-central-action):not(.nav-tab-central-item) i,
+html body .mobile-bottom-nav .nav-tab:not(.btn-central-action):not(.nav-tab-central-item) span {
+    color: inherit !important;
+}
+html body .mobile-bottom-nav .nav-tab.active:not(.btn-central-action):not(.nav-tab-central-item) {
+    color: #124D35 !important;
+    background: #F2D475 !important;
+}
+html body .mobile-bottom-nav .btn-central-action,
+html body .mobile-bottom-nav .nav-tab.btn-central-action {
+    background: #F2D475 !important;
+    color: #124D35 !important;
+}
+@media (prefers-reduced-motion: reduce) {
+    html body .mobile-bottom-nav .nav-tab:not(.btn-central-action):not(.nav-tab-central-item) {
+        transition: none !important;
+    }
+}
+.lyann-share-sheet {
+    position: fixed;
+    inset: 0;
+    z-index: 2147483600;
+    display: flex;
+    align-items: flex-end;
+    justify-content: center;
+    padding: 12px;
+    padding-bottom: calc(12px + env(safe-area-inset-bottom, 0px));
+    background: rgba(18, 36, 28, 0.46);
+}
+.lyann-share-card {
+    width: min(440px, 100%);
+    max-height: min(92vh, 760px);
+    overflow: auto;
+    background: #fff;
+    color: #163D2D;
+    border-radius: 22px;
+    padding: 22px 18px 16px;
+    box-shadow: 0 18px 48px rgba(18, 77, 53, 0.18);
+}
+.lyann-share-card h2 {
+    margin: 0 0 6px;
+    font-size: 1.35rem;
+    line-height: 1.15;
+}
+.lyann-share-question { margin: 0 0 14px; font-size: 0.98rem; }
+.lyann-share-choices { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.lyann-share-choice {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 2px;
+    min-height: 64px;
+    padding: 10px 12px;
+    border: 1px solid #D4DDD2;
+    border-radius: 14px;
+    background: #fff;
+    color: #124D35;
+    font: inherit;
+    cursor: pointer;
+}
+.lyann-share-choice strong { font-size: 1.05rem; }
+.lyann-share-choice span { font-size: 0.78rem; font-weight: 700; color: #56695E; }
+.lyann-share-choice[aria-pressed="true"] {
+    background: #F2D475;
+    border-color: #F2D475;
+    color: #124D35;
+}
+.lyann-share-choice[aria-pressed="true"] span { color: #124D35; }
+.lyann-share-slider, .lyann-share-euro {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    margin-top: 14px;
+    font-size: 0.82rem;
+    font-weight: 700;
+}
+.lyann-share-slider input[type="range"] { width: 100%; accent-color: #124D35; }
+.lyann-share-euro input {
+    min-height: 44px;
+    padding: 0 12px;
+    border: 1.5px solid #6D9677;
+    border-radius: 12px;
+    font: inherit;
+    font-size: 1rem;
+}
+.lyann-share-euro-note { margin: 8px 0 0; color: #8A5A12; font-size: 0.82rem; }
+.lyann-share-bar {
+    display: flex;
+    height: 12px;
+    margin-top: 16px;
+    border-radius: 999px;
+    overflow: hidden;
+    background: #E7E1D6;
+}
+.lyann-share-bar .is-refund { background: #8FB59A; }
+.lyann-share-bar .is-net { background: #124D35; }
+.lyann-share-bar .is-fee { background: #F2D475; }
+.lyann-share-summary { display: grid; gap: 8px; margin: 14px 0 0; }
+.lyann-share-summary div { display: flex; justify-content: space-between; gap: 12px; }
+.lyann-share-summary dt { font-weight: 600; }
+.lyann-share-summary dd { margin: 0; font-weight: 800; }
+.lyann-share-note { margin: 14px 0; font-size: 0.84rem; line-height: 1.35; color: #56695E; }
+.lyann-share-submit, .lyann-share-cancel { width: 100%; min-height: 48px; }
+.lyann-share-cancel { margin-top: 8px; }
+@media (min-width: 720px) {
+    .lyann-share-sheet { align-items: center; }
+}
+@media (prefers-reduced-motion: reduce) {
+    .lyann-share-sheet, .lyann-share-card { animation: none !important; }
+}
