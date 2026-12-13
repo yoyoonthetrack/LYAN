@@ -195,6 +195,8 @@
             invitationId: invitationId,
             missionId: missionId,
             title: text(dossier.title),
+            quoteStatus: text(dossier.quoteStatus),
+            missionStatus: text(dossier.missionStatus),
             consult: true,
             resume: false
         };

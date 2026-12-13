@@ -127,7 +127,8 @@ window.lyannToast = function(message, type = 'info') {
     const toast = document.createElement('div');
     toast.style.cssText = 'background:#1E2822;color:#FAF7F2;padding:12px 18px;border-radius:16px;font-weight:600;font-size:0.9rem;line-height:1.35;box-shadow:0 10px 30px rgba(0,0,0,0.25);display:flex;align-items:center;gap:10px;opacity:0;transform:translateY(12px);transition:opacity .25s ease,transform .25s ease;pointer-events:auto;max-width:100%;';
     const icon = document.createElement('i');
-    icon.className = `ph-fill ${LYANN_TOAST_ICONS[kind]}`;
+    icon.className = `ph-fill ${LYANN_TOAST_ICONS[kind]} lyann-toast-icon`;
+    if (kind === 'success') icon.classList.add('is-success');
     icon.style.cssText = `color:${LYANN_TOAST_COLORS[kind]};font-size:1.15rem;flex-shrink:0;`;
     const text = document.createElement('span');
     text.textContent = window.lyannSanitizeUserMessage(message);
@@ -307,11 +308,11 @@ window.lyannConfirm = function(message, type = 'warning', title, labels) {
     });
 };
 
-window.lyannPrompt = function(message, type = 'info', defaultValue = '') {
+window.lyannPrompt = function(message, type = 'info', defaultValue = '', title) {
     return new Promise((resolve) => {
         showDialog({
             type: type,
-            title: getTitleForType(type),
+            title: title || getTitleForType(type),
             message: message,
             showInput: true,
             defaultValue: defaultValue || '',
@@ -326,7 +327,41 @@ window.lyannPrompt = function(message, type = 'info', defaultValue = '') {
 function getTitleForType(type) {
     if (type === 'success') return 'Succès';
     if (type === 'warning') return 'Attention';
+    if (type === 'confirm') return 'Confirmer';
     return 'Information';
+}
+
+function paintDialogMessage(messageEl, text) {
+    messageEl.replaceChildren();
+    const lines = String(text || '').split('\n').map((line) => line.trim()).filter(Boolean);
+    const rows = [];
+    const notes = [];
+    lines.forEach((line) => {
+        const match = /^(.+?)\s*:\s*(.+)$/.exec(line);
+        const value = match ? match[2].replace(/\.$/, '').trim() : '';
+        if (match && /\d/.test(value) && /€/.test(value)) rows.push({ label: match[1].trim(), value: value });
+        else notes.push(line);
+    });
+    if (rows.length < 2) {
+        messageEl.textContent = text;
+        return;
+    }
+    const list = document.createElement('dl');
+    list.className = 'lyann-dialog-amounts';
+    rows.forEach((row) => {
+        const label = document.createElement('dt');
+        label.textContent = row.label;
+        const amount = document.createElement('dd');
+        amount.textContent = row.value;
+        list.append(label, amount);
+    });
+    messageEl.appendChild(list);
+    notes.forEach((line) => {
+        const note = document.createElement('p');
+        note.className = 'lyann-dialog-note';
+        note.textContent = line;
+        messageEl.appendChild(note);
+    });
 }
 
 function showDialog({ type, title, message, showInput, buttons, defaultValue }) {
@@ -345,12 +380,13 @@ function showDialog({ type, title, message, showInput, buttons, defaultValue }) 
     // Set Icon
     iconEl.className = 'lyann-dialog-icon ' + type;
     if (type === 'success') iconEl.innerHTML = '<i class="ph ph-check"></i>';
+    else if (type === 'confirm') iconEl.innerHTML = '<i class="ph ph-seal-check"></i>';
     else if (type === 'warning') iconEl.innerHTML = '<i class="ph ph-warning"></i>';
     else iconEl.innerHTML = '<i class="ph ph-info"></i>';
 
     // Set Content
     titleEl.textContent = title;
-    messageEl.textContent = window.lyannSanitizeUserMessage(message);
+    paintDialogMessage(messageEl, window.lyannSanitizeUserMessage(message));
 
     // Set Input
     if (showInput) {

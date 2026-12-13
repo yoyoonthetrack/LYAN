@@ -498,7 +498,7 @@
         const live = String(pay.stripe_funds || '') === 'live';
         return {
             amount_cents: remainingService,
-            label: 'Demander l’annulation (' + refundLabel + ')',
+            label: (live ? 'Confirmer le remboursement (' : 'Confirmer l’annulation (') + refundLabel + ')',
             confirmCopy: live
                 ? [
                     'Montant de prestation concerné : ' + refundLabel + '.',

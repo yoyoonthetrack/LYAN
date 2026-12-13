@@ -11389,6 +11389,11 @@ button.speed-dial-item,
     color: #E5B345;
 }
 
+.lyann-dialog-icon.confirm {
+    background: rgba(36, 107, 73, 0.12);
+    color: #246B49;
+}
+
 .lyann-dialog-title {
     font-size: 1.25rem;
     color: var(--text);
@@ -11403,9 +11408,42 @@ button.speed-dial-item,
     margin-bottom: 24px;
     white-space: pre-line;
 }
+.lyann-dialog-amounts {
+    width: 100%;
+    margin: 2px 0 12px;
+    padding: 12px 14px;
+    border: 1px solid #E4DDD2;
+    border-radius: 16px;
+    background: #F7F4EE;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 8px 16px;
+    text-align: left;
+    box-sizing: border-box;
+}
+.lyann-dialog-amounts dt {
+    margin: 0;
+    font-weight: 600;
+    color: #35583f;
+}
+.lyann-dialog-amounts dd {
+    margin: 0;
+    font-weight: 800;
+    color: #1d2a44;
+    text-align: right;
+    white-space: nowrap;
+}
+.lyann-dialog-note {
+    margin: 0 0 8px;
+    width: 100%;
+    text-align: left;
+    color: #3d4d44;
+    line-height: 1.4;
+}
 .chat-wait-pill {
     position: fixed;
-    top: calc(env(safe-area-inset-top, 0px) + 64px);
+    top: auto;
+    bottom: calc(env(safe-area-inset-bottom, 0px) + 96px);
     left: 50%;
     transform: translateX(-50%);
     z-index: 2147483500;
@@ -11419,6 +11457,8 @@ button.speed-dial-item,
     color: #1B4332;
     font-weight: 700;
     box-shadow: 0 8px 24px rgba(27, 67, 50, 0.12);
+    pointer-events: none;
+    animation: lyannWaitIn 0.22s ease;
 }
 .chat-wait-pill[hidden] {
     display: none;
@@ -11430,6 +11470,48 @@ button.speed-dial-item,
     border-top-color: #2D6A4F;
     border-radius: 50%;
     animation: lyannBtnSpin 0.7s linear infinite;
+}
+@keyframes lyannWaitIn {
+    from { opacity: 0; transform: translateX(-50%) translateY(8px); }
+    to { opacity: 1; transform: translateX(-50%) translateY(0); }
+}
+.chat-todo-action.is-paused {
+    background: #F4F1EA;
+    color: #3d4d44;
+    border: 1.5px solid #E4DDD2;
+    box-shadow: none;
+}
+.chat-todo-action.is-paused .chat-todo-action-hint {
+    color: #56695E;
+}
+.chat-report-hint {
+    margin: 6px 0 0;
+    font-size: 0.8rem;
+    line-height: 1.35;
+    color: #6b5344;
+}
+.chat-active-dossier.is-status-fresh {
+    animation: lyannStatusArrive 0.5s ease;
+}
+@keyframes lyannStatusArrive {
+    from { background-color: #E7F2EA; }
+    to { background-color: #fff; }
+}
+.lyann-toast-icon.is-success {
+    animation: lyannCheckPop 0.35s ease;
+}
+@keyframes lyannCheckPop {
+    from { transform: scale(0.6); opacity: 0; }
+    to { transform: scale(1); opacity: 1; }
+}
+@media (prefers-reduced-motion: reduce) {
+    .chat-wait-pill,
+    .chat-wait-spin,
+    .lyann-dialog-card,
+    .chat-active-dossier.is-status-fresh,
+    .lyann-toast-icon.is-success {
+        animation: none;
+    }
 }
 
 .lyann-dialog-actions {

@@ -718,29 +718,19 @@
   async function enrichQuotes(client, quotes) {
     if (!quotes?.length) return [];
     const quoteIds = quotes.map((quote) => quote.id).filter(Boolean);
-    let milestones = [];
-    if (quoteIds.length) {
-      const primary = await client.supabase.from('milestones').select('*').in('quote_id', quoteIds).order('display_order', { ascending: true });
-      if (primary.error) {
-        const fallback = await client.supabase.from('milestones').select('*').in('quote_id', quoteIds).order('created_at', { ascending: true });
-        if (fallback.error) throw fallback.error;
-        milestones = fallback.data || [];
-      } else milestones = primary.data || [];
-    }
     const byQuote = new Map();
-    for (const milestone of milestones) {
-      if (!byQuote.has(milestone.quote_id)) byQuote.set(milestone.quote_id, []);
-      byQuote.get(milestone.quote_id).push(milestone);
-    }
     const missionIds = [...new Set(quotes.map((quote) => quote.mission_id).filter(Boolean))];
     const missionStatus = new Map();
     const amendmentsByQuote = new Map();
     const revisionsByQuote = new Map();
     const paymentsByQuote = new Map();
     const rich = 'id,quote_id,milestone_id,requester_id,provider_id,payment_status,transfer_status,stripe_transfer_id,service_amount_cents,customer_fee_cents,customer_total_cents,provider_fee_cents,provider_net_cents';
-    // Montants remboursés (lecture seule, mêmes lignes que celles déjà lues) : affichés tels qu'enregistrés. Si la colonne n'est pas lisible, repli sur la lecture précédente.
-    const refundColumns = ',amount_refunded_cents,customer_fee_refunded_cents,service_refunded_cents,provider_fee_reversed_cents,provider_net_reversed_cents';
-    const [missionResult, amendmentResult, revisionResult, paymentResult] = await Promise.all([
+    // Montants remboursés, fonds et version tarifaire : une seule lecture. Les colonnes manquantes retombent sur une lecture plus étroite, sans second aller-retour une fois la lecture large réussie.
+    const refundColumns = ',amount_refunded_cents,customer_fee_refunded_cents,service_refunded_cents,provider_fee_reversed_cents,provider_net_reversed_cents,stripe_funds,fee_policy_version';
+    const [milestoneResult, missionResult, amendmentResult, revisionResult, paymentResult] = await Promise.all([
+      quoteIds.length
+        ? client.supabase.from('milestones').select('*').in('quote_id', quoteIds).order('display_order', { ascending: true })
+        : Promise.resolve({ data: [], error: null }),
       missionIds.length
         ? client.supabase.from('missions').select('id,status,related_request_id,request_invitation_id').in('id', missionIds)
         : Promise.resolve({ data: [], error: null }),
@@ -754,6 +744,18 @@
         ? client.supabase.from('payments').select(rich + refundColumns).in('quote_id', quoteIds)
         : Promise.resolve({ data: [], error: null })
     ]);
+    let milestones = [];
+    if (quoteIds.length && milestoneResult && milestoneResult.error) {
+      const fallback = await client.supabase.from('milestones').select('*').in('quote_id', quoteIds).order('created_at', { ascending: true });
+      if (fallback.error) throw fallback.error;
+      milestones = fallback.data || [];
+    } else {
+      milestones = (milestoneResult && milestoneResult.data) || [];
+    }
+    for (const milestone of milestones) {
+      if (!byQuote.has(milestone.quote_id)) byQuote.set(milestone.quote_id, []);
+      byQuote.get(milestone.quote_id).push(milestone);
+    }
     if (missionResult && !missionResult.error) {
       (missionResult.data || []).forEach((mission) => missionStatus.set(mission.id, mission));
     }
@@ -775,23 +777,6 @@
     }
     if (quoteIds.length && payments && payments.error) {
       payments = await client.supabase.from('payments').select('id,quote_id,milestone_id,payment_status').in('quote_id', quoteIds);
-    }
-    if (quoteIds.length && payments && !payments.error) {
-      const marked = await client.supabase.from('payments').select('id,stripe_funds').in('quote_id', quoteIds);
-      if (marked && !marked.error && Array.isArray(marked.data)) {
-        const fundsById = new Map(marked.data.map((row) => [row.id, row.stripe_funds]));
-        (payments.data || []).forEach((payment) => {
-          if (payment && fundsById.has(payment.id)) payment.stripe_funds = fundsById.get(payment.id);
-        });
-      }
-      const versioned = await client.supabase.from('payments').select('id,fee_policy_version').in('quote_id', quoteIds);
-      if (versioned && !versioned.error && Array.isArray(versioned.data)) {
-        const versionById = new Map(versioned.data.map((row) => [row.id, row.fee_policy_version]));
-        (payments.data || []).forEach((payment) => {
-          const version = payment && versionById.get(payment.id);
-          if (version) payment.fee_policy_version = version;
-        });
-      }
     }
     if (payments && !payments.error) {
       (payments.data || []).forEach((payment) => {
@@ -899,24 +884,44 @@
     }
     const loader = async () => {
       const explicitScope = Boolean(options.requestId && options.invitationId);
-      const invitationsPromise = explicitScope
-        ? Promise.resolve([])
-        : (typeof client.listAcceptedInvitationsBetween === 'function'
-          ? client.listAcceptedInvitationsBetween(userId, contactId, { limit: 20 })
-          : (typeof client.getActiveInvitationBetween === 'function'
-            ? client.getActiveInvitationBetween(userId, contactId).then((row) => (row ? [row] : []))
-            : Promise.resolve([])));
+      const explicitRequest = options.requestId ? String(options.requestId) : '';
+      const explicitInvitation = options.invitationId ? String(options.invitationId) : '';
+      const quotePair = `and(requester_id.eq.${userId},provider_id.eq.${contactId}),and(requester_id.eq.${contactId},provider_id.eq.${userId})`;
+      const invitePair = `and(requester_id.eq.${userId},recipient_id.eq.${contactId}),and(requester_id.eq.${contactId},recipient_id.eq.${userId})`;
+      const quotesEarly = explicitRequest
+        ? client.supabase.from('quotes').select('*').eq('request_id', explicitRequest).or(quotePair).order('created_at', { ascending: false })
+        : Promise.resolve(null);
+      let invitationsPromise;
+      if (explicitInvitation || explicitScope) {
+        invitationsPromise = client.supabase.from('request_invitations').select('*').eq('status', 'ACCEPTED').eq('id', explicitInvitation).or(invitePair);
+      } else if (explicitRequest) {
+        invitationsPromise = client.supabase.from('request_invitations').select('*').eq('status', 'ACCEPTED').eq('request_id', explicitRequest).or(invitePair);
+      } else if (typeof client.listAcceptedInvitationsBetween === 'function') {
+        invitationsPromise = client.listAcceptedInvitationsBetween(userId, contactId, { limit: 20 });
+      } else if (typeof client.getActiveInvitationBetween === 'function') {
+        invitationsPromise = client.getActiveInvitationBetween(userId, contactId).then((row) => (row ? [row] : []));
+      } else {
+        invitationsPromise = Promise.resolve([]);
+      }
       const missionsPromise = typeof client.listMissionsBetween === 'function'
         ? client.listMissionsBetween(userId, contactId)
         : Promise.resolve([]);
       let invitations;
       let missions;
+      let earlyQuotes = null;
       try {
-        [invitations, missions] = await Promise.all([invitationsPromise, missionsPromise]);
+        const [invitationResult, missionResult, quoteResult] = await Promise.all([invitationsPromise, missionsPromise, quotesEarly]);
+        if (Array.isArray(invitationResult)) invitations = invitationResult;
+        else if (invitationResult && invitationResult.error) invitations = [];
+        else invitations = (invitationResult && invitationResult.data) || [];
+        missions = missionResult;
+        if (quoteResult && quoteResult.error) throw quoteResult.error;
+        if (quoteResult && Array.isArray(quoteResult.data)) earlyQuotes = quoteResult.data;
       } catch (err) {
         return tagQuoteContext([], { ok: false, ambiguous: false, code: 'unavailable' });
       }
-      invitations = await mergeExplicitInvitation(client, userId, contactId, invitations, options);
+      const explicitRowPresent = explicitInvitation && invitations.some((row) => row && String(row.id) === explicitInvitation);
+      if (!explicitRowPresent) invitations = await mergeExplicitInvitation(client, userId, contactId, invitations, options);
       const selector = window.LYANN_QUOTE_REVISION && typeof window.LYANN_QUOTE_REVISION.resolveQuoteContextSelection === 'function'
         ? window.LYANN_QUOTE_REVISION.resolveQuoteContextSelection
         : null;
@@ -987,7 +992,26 @@
         }
       }
 
-      const quotes = await loadQuotesForSelection(client, userId, contactId, selection);
+      let quotes;
+      if (Array.isArray(earlyQuotes)) {
+        quotes = earlyQuotes.filter((quote) => {
+          if (!quote) return false;
+          if (selection.invitationId && quote.request_invitation_id) {
+            if (selection.invitationIds && selection.invitationIds.length) {
+              if (!selection.invitationIds.includes(quote.request_invitation_id)) return false;
+            } else if (String(quote.request_invitation_id) !== String(selection.invitationId)) return false;
+          }
+          if (selection.requestId && quote.request_id && String(quote.request_id) !== String(selection.requestId)) return false;
+          return true;
+        });
+        if (selection.missionId) {
+          const linked = quotes.filter((quote) => quote.mission_id && String(quote.mission_id) === String(selection.missionId));
+          if (linked.length) quotes = linked;
+        }
+        quotes = await enrichQuotes(client, quotes);
+      } else {
+        quotes = await loadQuotesForSelection(client, userId, contactId, selection);
+      }
       const verified = quotes.filter((quote) => {
         if (selection.requestId && quote.request_id && String(quote.request_id) !== String(selection.requestId)) {
           return false;

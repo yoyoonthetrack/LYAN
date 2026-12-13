@@ -900,6 +900,8 @@
                             conversationId: options.conversationId || null,
                             requesterId: options.requesterId || null,
                             title: options.title || null,
+                            quoteStatus: options.quoteStatus || null,
+                            missionStatus: options.missionStatus || null,
                             consult: options.consult === true || options.resume === true,
                             resume: options.resume === true
                         }

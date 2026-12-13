@@ -893,6 +893,19 @@ function noteDealContextConversation(contact) {
     if (dealMutationGuard) dealMutationGuard.setScope(scope);
 }
 
+function applyOpeningNeed(contact, need, isUuid) {
+    if (!contact || !need || need.direct) return;
+    if (need.requestId) contact.requestId = need.requestId;
+    if (need.invitationId) contact.invitationId = need.invitationId;
+    if (need.missionId) contact.missionId = need.missionId;
+    if (need.conversationId && isUuid(need.conversationId)) contact.conversationId = need.conversationId;
+    if (need.title) contact.inboxTitle = need.title;
+    if (need.quoteStatus) contact.inboxQuoteStatus = need.quoteStatus;
+    if (need.missionStatus) contact.inboxMissionStatus = need.missionStatus;
+}
+
+let openingDealFlight = null;
+
 function getMyId() {
     const authId = window.LYANN_AUTH_STATE?.getSnapshot?.().userId;
     return authId || window.CURRENT_USER_ID || null;
@@ -1423,7 +1436,7 @@ function noteThreadTiming(phase, startedAt) {
     const timing = window.__LYANN_THREAD_TIMING || {};
     const origin = Number(startedAt) || Number(timing.openedAt) || performance.now();
     if (!timing.openedAt) timing.openedAt = origin;
-    if ((phase === 'card' || phase === 'amount' || phase === 'context') && timing[phase] != null) {
+    if ((phase === 'hint' || phase === 'card' || phase === 'amount' || phase === 'context') && timing[phase] != null) {
         window.__LYANN_THREAD_TIMING = timing;
         return;
     }
@@ -1437,7 +1450,7 @@ function noteThreadTiming(phase, startedAt) {
         note.style.cssText = 'position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)';
         document.body.appendChild(note);
     }
-    const parts = ['shell', 'wait', 'context', 'card', 'amount', 'interactive']
+    const parts = ['shell', 'hint', 'wait', 'context', 'card', 'amount', 'interactive']
         .filter((key) => timing[key] != null)
         .map((key) => key + '=' + timing[key]);
     note.textContent = 'lyann-perf ' + parts.join(' ');
@@ -1490,6 +1503,16 @@ window.__LYANN_CHAT_CORE_OPEN = async function (name, avatar, contactId = name, 
         messageBox.innerHTML = '<div class="chat-thread-pending" role="status">Chargement…</div>';
     }
     noteThreadTiming('shell', openedAt);
+    applyOpeningNeed(currentChatContact, initialNeed, isUUID);
+    const earlyContactId = String(contactId || '');
+    const contactIsTheRequest = Boolean(initialNeed && initialNeed.requestId && earlyContactId === String(initialNeed.requestId));
+    const staleCard = document.getElementById('chatActiveDossier');
+    if (staleCard && staleCard.dataset.contactId && staleCard.dataset.contactId !== String(contactId || '')) staleCard.remove();
+    if (!openingDirect && !contactIsTheRequest && isUUID(contactId) && !isLyannSupportContact(contactId)) {
+        if (currentChatContact.requestId || currentChatContact.invitationId) paintInboxDossierHint();
+        noteDealContextConversation(currentChatContact);
+        openingDealFlight = refreshDealContext('thread-open');
+    }
 
     const supportPromise = window.LYANN_SUPPORT_USER_ID || !window.LYANN_API_CLIENT?.getSupportUserId
         ? Promise.resolve(window.LYANN_SUPPORT_USER_ID || null)
@@ -1519,6 +1542,16 @@ window.__LYANN_CHAT_CORE_OPEN = async function (name, avatar, contactId = name, 
         if (Array.isArray(switched)) renderMessages(switched);
         else if (messageBox) messageBox.innerHTML = '<div class="chat-thread-pending" role="status">Chargement…</div>';
     }
+    if (String(contactId) !== earlyContactId) {
+        cancelDealContextRefresh();
+        openingDealFlight = null;
+        if (currentChatContact) currentChatContact.id = contactId;
+        applyOpeningNeed(currentChatContact, initialNeed, isUUID);
+        if (!openingDirect && isUUID(contactId) && !isLyannSupportContact(contactId)) {
+            noteDealContextConversation(currentChatContact);
+            openingDealFlight = refreshDealContext('thread-open');
+        }
+    }
     if (isLyannSupportContact(contactId)) {
         displayName = 'Support LYANN';
         displayAvatar = 'logo-app-256.png';
@@ -1539,7 +1572,17 @@ window.__LYANN_CHAT_CORE_OPEN = async function (name, avatar, contactId = name, 
         else if (!displayName || displayName === "Lyanneur" || isUUID(displayName)) displayName = "Membre LYANN";
     }
 
+    const carriedReady = currentChatContact && String(currentChatContact.id) === String(contactId) && currentChatContact.dealContextReady === true;
+    const carriedQuote = currentChatContact && String(currentChatContact.id) === String(contactId) ? currentChatContact.serverDossierQuote : null;
+    const carriedInbox = currentChatContact && String(currentChatContact.id) === String(contactId) ? currentChatContact : null;
     currentChatContact = { id: contactId, name: displayName, avatar: displayAvatar, dealContextReady: false };
+    if (carriedReady) currentChatContact.dealContextReady = true;
+    if (carriedQuote) currentChatContact.serverDossierQuote = carriedQuote;
+    if (carriedInbox) {
+        currentChatContact.inboxTitle = carriedInbox.inboxTitle || null;
+        currentChatContact.inboxQuoteStatus = carriedInbox.inboxQuoteStatus || null;
+        currentChatContact.inboxMissionStatus = carriedInbox.inboxMissionStatus || null;
+    }
     if (initialNeed && initialNeed.requestId && !openingDirect) {
         currentChatContact.requestId = initialNeed.requestId;
         if (initialNeed.invitationId) currentChatContact.invitationId = initialNeed.invitationId;
@@ -1786,19 +1829,30 @@ window.refreshChatUI = async function (options = {}) {
     const messagesPromise = renderMessages(null, { fresh: true });
     const scopedDossierFirst = !supportThread && !!(currentChatContact.requestId || currentChatContact.invitationId);
     if (scopedDossierFirst) noteDealContextConversation(currentChatContact);
-    const earlyDeal = scopedDossierFirst ? refreshDealContext('thread-open') : null;
+    const joinedDeal = openingDealFlight;
+    openingDealFlight = null;
+    const scopeNow = dealContextRefresh ? dealContextRefresh.scopeKey(dealContextScopeFromContact(currentChatContact)) : '';
+    const joinedStillValid = Boolean(joinedDeal && dealContextRefresh && dealContextRefresh.getActiveScope() === scopeNow);
+    const earlyDeal = supportThread ? null : (joinedStillValid ? joinedDeal : refreshDealContext('thread-open'));
     if (scopedDossierFirst) {
-        paintScopedDossierWait();
+        paintInboxDossierHint();
         noteThreadTiming('wait');
-        await messagesPromise;
+    }
+    const cardDone = (async () => {
+        if (!earlyDeal) return;
         try { await earlyDeal; } catch (_) { /* keep the waiting state */ }
         if (token !== chatRefreshToken || currentChatContact?.id !== contactId) return;
         noteThreadTiming('context');
         paintActiveDossierCard();
         revealThread();
-    }
+    })();
 
     // The pair catalog is the mission picker. It must not run ahead of a known dossier.
+    void (async () => {
+    if (earlyDeal) {
+        try { await earlyDeal; } catch (_) { /* the active card already painted or failed */ }
+    }
+    if (token !== chatRefreshToken || currentChatContact?.id !== contactId) return;
     let requestContext = null;
     let mission = null;
     const reqHint = (currentChatContact && currentChatContact.requestId) ? currentChatContact.requestId : null;
@@ -1813,8 +1867,10 @@ window.refreshChatUI = async function (options = {}) {
             [requestContext, mission] = await Promise.all([contextPromise, missionPromise]);
             await loadPairDossiers(currentChatContact);
         } catch (_) {
-            currentChatContact.dealLookupFailed = true;
-            currentChatContact.bareThreadConfirmed = false;
+            if (!currentChatContact.dealContextReady) {
+                currentChatContact.dealLookupFailed = true;
+                currentChatContact.bareThreadConfirmed = false;
+            }
             mission = [];
         }
         paintPendingActionBanner();
@@ -1826,6 +1882,7 @@ window.refreshChatUI = async function (options = {}) {
                 ensurePayoutReadiness(providerId).then(() => {
                     if (token !== chatRefreshToken) return;
                     paintPendingActionBanner();
+                    paintActiveDossierCard();
                     if (window.LYANN_MISSION_SURFACES && typeof window.LYANN_MISSION_SURFACES.syncOpenDossier === 'function') {
                         window.LYANN_MISSION_SURFACES.syncOpenDossier();
                     }
@@ -1941,6 +1998,7 @@ window.refreshChatUI = async function (options = {}) {
     } else {
         hideChatMissionChrome();
     }
+    })();
 
     // Hide floating separate actions toolbar completely (actions are integrated into the Context Card)
     const actionContainer = document.getElementById('chatContextualActionsBar');
@@ -1949,21 +2007,8 @@ window.refreshChatUI = async function (options = {}) {
     }
 
     if (token !== chatRefreshToken || currentChatContact?.id !== contactId) return;
-    await messagesPromise;
-    if (earlyDeal) {
-        try { await earlyDeal; } catch (_) { /* the card stays on the waiting state */ }
-        if (token !== chatRefreshToken || currentChatContact?.id !== contactId) return;
-        noteThreadTiming('context');
-        paintActiveDossierCard();
-        revealThread();
-    }
+    await Promise.all([messagesPromise, cardDone]);
     if (token !== chatRefreshToken || currentChatContact?.id !== contactId) return;
-    // E5.1: always rebuild ActionPanel from explicit E1 scope + server quote state.
-    // A scoped dossier already started this refresh before the pair catalog.
-    if (!supportThread && !earlyDeal) {
-        noteDealContextConversation(currentChatContact);
-        refreshDealContext('thread-open').then(revealThread, revealThread);
-    }
     if (currentChatContact && currentChatContact.conversationId) void bindChatFanout(currentChatContact.conversationId);
     } finally {
         if (token === chatRefreshToken) chatRefreshInFlight = false;
@@ -3944,7 +3989,12 @@ async function handleChatAction(actionId, missionOrExtra = null, extraDataInput 
         try {
             await runDealMutation('report', preferred, {
                 execute: async (handle) => {
-                    const reason = await window.lyannPrompt("Quel est le problème ?");
+                    const reason = await window.lyannPrompt(
+            'Décrivez le désaccord. Cette étape ouvre un litige : les fonds restent gelés, aucun versement ni remboursement ne part tant que LYANN n’a pas tranché. Pour une annulation, fermez cette fenêtre et utilisez le bouton d’annulation.',
+            'warning',
+            '',
+            'Ouvrir un litige'
+        );
                     if (!reason) {
                         const abort = new Error('__deal_mutation_cancelled__');
                         abort.dealMutationCancelled = true;
@@ -4791,6 +4841,7 @@ function paintDossierActions(host, dossier, quotes) {
         button.textContent = 'Signaler un problème';
         button.addEventListener('click', () => handleChatAction('REPORT_PROBLEM', { milestoneId: milestone && milestone.id }));
         wrap.appendChild(button);
+        appendDisputeHint(wrap);
     }
     if (checking && !wrap.querySelector('button')) {
         const wait = document.createElement('p');
@@ -5237,6 +5288,26 @@ function pendingActionCopy(row, userId) {
     };
 }
 
+function dealConfirmFrame(actionId) {
+    const frames = {
+        refund: { title: 'Confirmer le remboursement', type: 'warning' },
+        confirm_partial: { title: 'Valider cette répartition', type: 'warning' },
+        release: { title: 'Libérer la rémunération', type: 'warning' },
+        request_cancel: { title: 'Demander l’annulation', type: 'confirm' },
+        accept_cancel: { title: 'Accepter l’annulation', type: 'confirm' },
+        request_partial: { title: 'Proposer cette répartition', type: 'confirm' }
+    };
+    return frames[actionId] || { title: 'Libérer la rémunération', type: 'warning' };
+}
+
+function appendDisputeHint(parent) {
+    if (!parent || parent.querySelector('.chat-report-hint')) return;
+    const hint = document.createElement('p');
+    hint.className = 'chat-report-hint';
+    hint.textContent = 'Ouvre un litige et gèle les fonds. Pour annuler la prestation, utilisez l’annulation.';
+    parent.appendChild(hint);
+}
+
 function runBannerDealAction(button, row, copy) {
     const quote = row && row.quote;
     const actionId = copy && copy.dealAction;
@@ -5317,7 +5388,8 @@ function runBannerDealAction(button, row, copy) {
     if (actionId === 'request_partial') {
         Promise.resolve(confirmPartialShare(quote, copy)).then((prepared) => {
             if (!prepared || typeof window.lyannConfirm !== 'function') return;
-            window.lyannConfirm(prepared.copy).then((ok) => {
+            const frame = dealConfirmFrame('request_partial');
+            window.lyannConfirm(prepared.copy, frame.type, frame.title).then((ok) => {
                 if (!ok) return;
                 start(() => handleChatAction('REQUEST_CANCEL', {
                     id: quote.mission_id,
@@ -5359,7 +5431,8 @@ function runBannerDealAction(button, row, copy) {
                     : actionId === 'confirm_partial'
                         ? (copy.confirmCopy || 'Confirmer les montants acceptés ? Le remboursement et le versement partent dès cette confirmation.')
                         : 'Valider le travail et libérer le paiement ? Cette action est définitive.';
-        window.lyannConfirm(confirmCopy).then((ok) => {
+        const frame = dealConfirmFrame(actionId);
+        window.lyannConfirm(confirmCopy, frame.type, frame.title).then((ok) => {
             if (ok) start(run);
         });
         return;
@@ -5429,6 +5502,58 @@ function ensurePendingActionBanner() {
 function activeDossierCardVisible() {
     const card = document.getElementById('chatActiveDossier');
     return !!(card && card.isConnected && card.childElementCount && card.dataset.quoteId);
+}
+
+function paintInboxDossierHint() {
+    const contact = currentChatContact;
+    if (!contact || (!contact.requestId && !contact.invitationId)) return;
+    if (contact.dealContextReady === true || activeDossierCardVisible()) return;
+    const title = contact.inboxTitle || '';
+    const quoteLabel = contact.inboxQuoteStatus ? threadStatusLabel(contact.inboxQuoteStatus) : '';
+    const missionLabel = contact.inboxMissionStatus ? threadStatusLabel(contact.inboxMissionStatus) : '';
+    const quoteText = !quoteLabel && contact.inboxQuoteStatus
+        ? ({ SENT: 'Proposition envoyée', ACCEPTED: 'Proposition acceptée', REJECTED: 'Proposition refusée' }[String(contact.inboxQuoteStatus).toUpperCase()] || '')
+        : quoteLabel;
+    if (!title && !quoteText && !missionLabel) {
+        paintScopedDossierWait();
+        return;
+    }
+    const dock = ensureChatDossierDock();
+    if (!dock) {
+        paintScopedDossierWait();
+        return;
+    }
+    let card = document.getElementById('chatActiveDossier');
+    if (card && card.dataset.quoteId) return;
+    if (!card) {
+        card = document.createElement('article');
+        card.id = 'chatActiveDossier';
+    }
+    card.className = 'chat-timeline-card chat-active-dossier';
+    card.dataset.contactId = String(contact.id || '');
+    card.dataset.requestId = String(contact.requestId || '');
+    card.dataset.preview = 'inbox';
+    card.replaceChildren();
+    const head = document.createElement('div');
+    head.className = 'chat-dossier-head';
+    const titleEl = document.createElement('div');
+    titleEl.className = 'chat-timeline-title';
+    titleEl.textContent = title || 'Dossier';
+    head.appendChild(titleEl);
+    const metaBits = [quoteText, missionLabel].filter(Boolean);
+    if (metaBits.length) {
+        const meta = document.createElement('p');
+        meta.className = 'chat-timeline-meta';
+        meta.textContent = metaBits.join(' · ');
+        head.appendChild(meta);
+    }
+    const pending = document.createElement('p');
+    pending.className = 'chat-timeline-meta';
+    pending.textContent = 'Ouverture du dossier…';
+    head.appendChild(pending);
+    card.appendChild(head);
+    parkActiveDossier(card);
+    noteThreadTiming('hint');
 }
 
 function paintScopedDossierWait() {
@@ -5904,7 +6029,8 @@ function bindMissionAction(parent, quote, action) {
         if (action.id === 'request_partial') {
             Promise.resolve(confirmPartialShare(quote, action)).then((prepared) => {
                 if (!prepared || !window.lyannConfirm) return;
-                window.lyannConfirm(prepared.copy).then((ok) => {
+                const frame = dealConfirmFrame('request_partial');
+                window.lyannConfirm(prepared.copy, frame.type, frame.title).then((ok) => {
                     if (!ok) return;
                     setButtonBusy(button, true);
                     Promise.resolve(handleChatAction('REQUEST_CANCEL', {
@@ -5972,7 +6098,8 @@ function bindMissionAction(parent, quote, action) {
                         : action.id === 'confirm_partial'
                             ? (action.confirmCopy || 'Confirmer les montants acceptés ? Le remboursement et le versement partent dès cette confirmation.')
                             : 'Valider le travail et libérer le paiement ? Cette action est définitive.';
-            window.lyannConfirm(confirmCopy).then((ok) => {
+            const frame = dealConfirmFrame(action.id);
+            window.lyannConfirm(confirmCopy, frame.type, frame.title).then((ok) => {
                 if (!ok) return;
                 setButtonBusy(button, true);
                 Promise.resolve(run()).finally(() => {
@@ -6853,9 +6980,14 @@ function renderTimelineCard(msg) {
  * Never infers payment/mission phase from the wake message alone.
  */
 async function paintDealContextFromServer(contact, userId, token, scopeSnap) {
-    await stripeTestCheckoutAllowed();
     const contactId = contact && contact.id;
     if (!contactId || !userId) return { applied: false };
+    // La configuration des paiements ne retient pas le bandeau. Elle ne débloque les actions d'argent qu'une fois répondue.
+    void stripeTestCheckoutAllowed().then(() => {
+        if (dealContextRefresh && !dealContextRefresh.shouldAccept(token, scopeSnap)) return;
+        if (!currentChatContact || currentChatContact.id !== contactId) return;
+        paintActiveDossierCard();
+    });
     // Capture E1 options from the contact that started this refresh — never the live
     // currentChatContact, which may have switched mid-flight.
     const scoped = dealContextScopeFromContact(contact);
@@ -7021,6 +7153,15 @@ async function paintDealContextFromServer(contact, userId, token, scopeSnap) {
     if (typeof paintThreadBusinessBanner === 'function') paintThreadBusinessBanner();
     syncLiveDealActions(quotes);
     paintActiveDossierCard();
+    quotes.forEach((quote) => {
+        const providerId = quote && (quote.provider_id || quote.helper_id);
+        if (!providerId) return;
+        ensurePayoutReadiness(providerId).then(() => {
+            if (dealContextRefresh && !dealContextRefresh.shouldAccept(token, scopeSnap)) return;
+            if (!currentChatContact || currentChatContact.id !== contactId) return;
+            paintActiveDossierCard();
+        }).catch(() => {});
+    });
     return { applied: true, quotes };
 }
 
@@ -7226,6 +7367,14 @@ function dossierCompactAmount(quote, milestones, viewerIsProvider) {
     if (share && share.plan) {
         return { label: 'Rémunération convenue', value: dossierEuros(share.plan.transfer_cents) };
     }
+    const openMilestones = (milestones || []).filter((milestone) => milestone && milestone.status !== 'CANCELLED');
+    const acceptedCancel = openMilestones.length > 0 && openMilestones.every((milestone) => {
+        const step = String(milestone.status || '').toUpperCase();
+        return String(milestone.cancellation_status || '').toUpperCase() === 'ACCEPTED' && step !== 'RELEASED';
+    });
+    if (acceptedCancel && viewerIsProvider) {
+        return { label: 'Versement convenu', value: dossierEuros(0) };
+    }
     const policy = window.LYANN_FINANCE_POLICY_UI;
     const forecast = policy && typeof policy.forecastQuoteCharges === 'function'
         ? policy.forecastQuoteCharges(milestones, quote && quote.fee_policy_version) : null;
@@ -7239,7 +7388,8 @@ function dossierCompactAmount(quote, milestones, viewerIsProvider) {
         return { label: 'Net prévu', value: dossierEuros(forecast.providerNetCents) };
     }
     if (!viewerIsProvider && forecast && forecast.customerTotalCents) {
-        return { label: settled ? 'Total payé' : 'À payer', value: dossierEuros(forecast.customerTotalCents) };
+        const label = acceptedCancel ? 'Déjà payé' : (settled ? 'Total payé' : 'À payer');
+        return { label, value: dossierEuros(forecast.customerTotalCents) };
     }
     if (quote && quote.total_amount != null) {
         return { label: 'Prestation', value: Number(quote.total_amount).toLocaleString('fr-FR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + '\u00a0€' };
@@ -7277,7 +7427,7 @@ function paintActiveDossierCard() {
     const userId = typeof getMyId === 'function' ? getMyId() : null;
     const payment = window.LYANN_QUOTE_PAYMENT;
     const providerId = String(quote.provider_id || quote.helper_id || '');
-    const readiness = providerId && payoutReadinessByUser.has(providerId) ? payoutReadinessByUser.get(providerId) : 'active';
+    const readiness = providerId && payoutReadinessByUser.has(providerId) ? payoutReadinessByUser.get(providerId) : 'unknown';
     const revision = window.LYANN_QUOTE_REVISION;
     const reviseOk = !!(userId && revision && typeof revision.assessRevision === 'function' && revision.assessRevision(quote, userId).ok);
     const view = payment && userId && typeof payment.missionCard === 'function'
@@ -7301,6 +7451,9 @@ function paintActiveDossierCard() {
     const title = document.createElement('div');
     title.className = 'chat-timeline-title';
     title.textContent = (view && view.status) || 'Dossier';
+    if (card.dataset.statusLabel && card.dataset.statusLabel !== title.textContent) card.classList.add('is-status-fresh');
+    else card.classList.remove('is-status-fresh');
+    card.dataset.statusLabel = title.textContent;
     head.appendChild(title);
     card.appendChild(head);
     const body = document.createElement('div');
@@ -7388,6 +7541,10 @@ function paintActiveDossierCard() {
         if (!already) cardActions.push(later);
     });
     cardActions.forEach((action) => {
+        const moneyAction = action.id === 'pay' || action.id === 'release' || action.id === 'confirm_partial' || action.id === 'refund';
+        // Paiement, libération, confirmation et remboursement restent indisponibles tant que la configuration
+        // et les lignes serveur ne sont pas confirmées. Le clic repasse de toute façon par le serveur.
+        if (moneyAction && securePaymentsOpen !== true && !(action.id === 'pay' && securePaymentsOpen === false)) return;
         const button = document.createElement('button');
         button.type = 'button';
         button.className = action.tone === 'secondary' ? 'btn btn-outline chat-todo-action' : 'btn btn-primary chat-todo-action';
@@ -7405,6 +7562,8 @@ function paintActiveDossierCard() {
             const hint = document.createElement('span');
             hint.className = 'chat-todo-action-hint';
             if (securePaymentsOpen === false) {
+                button.classList.remove('btn-primary');
+                button.classList.add('btn-outline', 'is-paused');
                 main.textContent = 'Paiement temporairement indisponible';
                 hint.textContent = 'La mission ne démarre pas tant que le paiement n’est pas sécurisé.';
             } else if (payable) {
@@ -7444,6 +7603,7 @@ function paintActiveDossierCard() {
                 runBannerDealAction(report, { dossier, quote }, { dealAction: 'report', milestoneId: problem.id });
             });
             card.appendChild(report);
+            appendDisputeHint(card);
         }
     }
     let history = dossierHistoryLines(quote);

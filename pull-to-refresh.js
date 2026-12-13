@@ -9,6 +9,7 @@
     const style = document.createElement('style');
     style.id = 'lyannPtrStyle';
     style.textContent = [
+      '[data-lyann-ptr-host]{transition:padding-top .18s ease}',
       '.lyann-ptr{position:absolute;left:0;right:0;z-index:8;display:flex;justify-content:center;height:0;pointer-events:none}',
       '.lyann-ptr.is-document{position:fixed;top:var(--lyann-header-total-height,64px);z-index:1001;left:0;right:0}',
       '.lyann-ptr-pill{display:inline-flex;align-items:center;gap:8px;min-height:32px;padding:6px 12px;border-radius:999px;background:#fff;color:#4A7C59;border:1px solid rgba(74,124,89,.28);box-shadow:0 2px 10px rgba(36,56,43,.12);font:600 .78rem/1 Outfit,sans-serif;opacity:0;transform:translateY(0);transition:transform .18s ease,opacity .18s ease}',
@@ -17,7 +18,7 @@
       '.lyann-ptr.is-refreshing .lyann-ptr-spin{animation:lyann-ptr-spin .7s linear infinite}',
       '.lyann-ptr-label:empty{display:none}',
       '@keyframes lyann-ptr-spin{to{transform:rotate(360deg)}}',
-      '@media (prefers-reduced-motion:reduce){.lyann-ptr.is-refreshing .lyann-ptr-spin{animation:none;border-top-color:#4A7C59}}'
+      '@media (prefers-reduced-motion:reduce){.lyann-ptr.is-refreshing .lyann-ptr-spin{animation:none;border-top-color:#4A7C59}[data-lyann-ptr-host]{transition:none}}'
     ].join('');
     styleParent.appendChild(style);
   }
@@ -92,6 +93,18 @@
       spin.style.transform = 'rotate(' + (next * 3) + 'deg)';
     }
 
+    function reserveRow(on) {
+      if (documentMode) return;
+      if (on) {
+        if (scroller.dataset.ptrPad == null) scroller.dataset.ptrPad = scroller.style.paddingTop || '';
+        scroller.style.paddingTop = '44px';
+        return;
+      }
+      if (scroller.dataset.ptrPad == null) return;
+      scroller.style.paddingTop = scroller.dataset.ptrPad;
+      delete scroller.dataset.ptrPad;
+    }
+
     function showRefreshing() {
       place();
       indicator.classList.remove('is-pulling');
@@ -99,7 +112,8 @@
       label.textContent = 'Actualisation…';
       indicator.setAttribute('aria-hidden', 'false');
       pill.style.opacity = '1';
-      pill.style.transform = 'translateY(40px)';
+      reserveRow(true);
+      pill.style.transform = documentMode ? 'translateY(8px)' : 'translateY(6px)';
       spin.style.transform = '';
     }
 
@@ -110,6 +124,7 @@
       pill.style.opacity = '0';
       pill.style.transform = 'translateY(0)';
       spin.style.transform = '';
+      reserveRow(false);
     }
 
     function releaseMoveListeners() {
