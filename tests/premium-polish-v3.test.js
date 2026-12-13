@@ -10,6 +10,20 @@ const router = fs.readFileSync('app-router.js', 'utf8');
 const chat = fs.readFileSync('chat-logic.js', 'utf8');
 const messaging = fs.readFileSync('messaging-ui.js', 'utf8');
 
+test('la navigation est une capsule flottante vert sauge', () => {
+    const css = fs.readFileSync('style.css', 'utf8');
+    const capsule = css.slice(css.indexOf('capsule flottante'));
+    assert.match(capsule, /border-radius: 999px !important/);
+    assert.match(capsule, /rgba\(198, 220, 199, 0\.82\)/);
+    assert.match(capsule, /-webkit-backdrop-filter: blur\(16px\)/);
+    assert.match(capsule, /backdrop-filter: blur\(16px\)/);
+    assert.match(capsule, /color: #124D35 !important/);
+    assert.match(capsule, /background: #F2D475 !important/);
+    assert.match(capsule, /rgba\(255, 255, 255, 0\.72\)/);
+    assert.match(capsule, /env\(safe-area-inset-bottom, 0px\)/);
+    assert.doesNotMatch(capsule.slice(0, capsule.indexOf('lyann-inbox-switch')), /background: #124D35 !important/);
+});
+
 test('un seul onglet de la barre est actif, même si Annonces se repeint', () => {
     assert.match(router, /function syncShellTab/);
     assert.match(router, /restorePageTab: \(\) => syncShellTab\(pageShellTabId\(\)\)/);

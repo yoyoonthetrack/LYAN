@@ -23877,12 +23877,28 @@ html body .mobile-bottom-nav .nav-tab.btn-central-action {
     .lyann-share-sheet, .lyann-share-card { animation: none !important; }
 }
 
-/* Premium polish V3 — barre, messagerie, dossier, profil. */
+/* Premium polish V3 — capsule flottante, messagerie, dossier, profil.
+   Le fond vert profond pleine largeur est remplacé par une capsule.
+   Le fond opaque ci-dessous est le secours quand le flou n'est pas pris en charge. */
 html body .mobile-bottom-nav {
-    height: calc(56px + env(safe-area-inset-bottom, 0px)) !important;
-    padding: 0 10px env(safe-area-inset-bottom, 0px) !important;
-    border-radius: 16px 16px 0 0 !important;
+    left: 14px !important;
+    right: 14px !important;
+    bottom: calc(10px + env(safe-area-inset-bottom, 0px)) !important;
+    width: auto !important;
+    height: 62px !important;
+    padding: 4px !important;
+    border-radius: 999px !important;
     align-items: center !important;
+    background: rgba(198, 220, 199, 0.94) !important;
+    -webkit-backdrop-filter: blur(16px) saturate(1.12);
+    backdrop-filter: blur(16px) saturate(1.12);
+    border: 1px solid rgba(255, 255, 255, 0.72) !important;
+    box-shadow: 0 8px 22px rgba(18, 77, 53, 0.12) !important;
+}
+@supports ((-webkit-backdrop-filter: blur(1px)) or (backdrop-filter: blur(1px))) {
+    html body .mobile-bottom-nav {
+        background: rgba(198, 220, 199, 0.82) !important;
+    }
 }
 html body .mobile-bottom-nav .nav-tab:not(.btn-central-action):not(.nav-tab-central-item) {
     width: auto !important;
@@ -23890,17 +23906,31 @@ html body .mobile-bottom-nav .nav-tab:not(.btn-central-action):not(.nav-tab-cent
     flex: 1 1 0 !important;
     height: auto !important;
     min-height: 44px;
-    margin: 4px 2px !important;
+    margin: 0 1px !important;
     padding: 4px 2px 3px !important;
     gap: 1px;
-    border-radius: 14px;
+    border-radius: 999px;
+    color: #124D35 !important;
+    background: transparent !important;
+    transition: background-color 0.18s ease, color 0.18s ease;
 }
-html body .mobile-bottom-nav .nav-tab i { font-size: 1.15rem; margin-bottom: 0; }
-html body .mobile-bottom-nav .nav-tab span { font-size: 0.66rem; line-height: 1.05; }
+html body .mobile-bottom-nav .nav-tab i { font-size: 1.15rem; margin-bottom: 0; color: #124D35; }
+html body .mobile-bottom-nav .nav-tab span { font-size: 0.66rem; line-height: 1.05; color: #124D35; }
 html body .mobile-bottom-nav .nav-tab.active:not(.btn-central-action):not(.nav-tab-central-item) {
     align-self: center !important;
     height: auto !important;
     min-height: 44px;
+    color: #124D35 !important;
+    background: #F2D475 !important;
+    border-radius: 999px !important;
+}
+@media (max-width: 991px) {
+    body:not(.hide-bottom-nav) {
+        padding-bottom: calc(86px + env(safe-area-inset-bottom, 0px)) !important;
+    }
+}
+body.is-native-app.has-member-nav {
+    padding-bottom: calc(86px + env(safe-area-inset-bottom, 0px)) !important;
 }
 #chatModal .lyann-inbox-switch {
     display: grid;
@@ -24077,7 +24107,12 @@ html body .mobile-bottom-nav .nav-tab.active:not(.btn-central-action):not(.nav-t
 .lyann-profile-account { margin: 18px 0 28px; }
 .lyann-profile-logout { color: #8A4B3A; border-color: #E4D5CF; }
 body.is-native-app.has-member-nav main#explorer .explorer-fab {
-    bottom: calc(var(--m-bottom-nav-height, 72px) + env(safe-area-inset-bottom, 0px) + 12px);
+    bottom: calc(62px + 10px + 12px + env(safe-area-inset-bottom, 0px));
+}
+@media (max-width: 991px) {
+    main#explorer .explorer-fab {
+        bottom: calc(62px + 10px + 12px + env(safe-area-inset-bottom, 0px));
+    }
 }
 @media (prefers-reduced-motion: reduce) {
     html body .mobile-bottom-nav .nav-tab,
