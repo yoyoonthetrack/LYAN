@@ -44,7 +44,7 @@ function androidShell() {
 async function openPage(browser, origin, file) {
     const page = await browser.newPage({ serviceWorkers: 'block', viewport: { width: 390, height: 844 } });
     const errors = [];
-    page.on('pageerror', (err) => errors.push(err.message));
+    page.on('pageerror', (err) => errors.push(err.stack || err.message));
     await page.addInitScript(androidShell);
     await page.route('**/*', route => new URL(route.request().url()).origin === origin ? route.continue() : route.abort());
     await page.goto(`${origin}/${file}`, { waitUntil: 'domcontentloaded' });
@@ -88,6 +88,8 @@ test('formulaire d\'annonce : retour = étape précédente, confirmation si sais
     const browser = await chromium.launch({ headless: true });
     try {
         const { page, errors } = await openPage(browser, origin, 'results.html?mode=annonces');
+        await page.waitForFunction(() => typeof window.openLyannWizard === 'function', null, {timeout: 12000})
+            .catch(error => { throw new Error(errors.join('\n') || error.message); });
         await stubSession(page);
 
         // Formulaire ouvert sans saisie : se ferme tout de suite.

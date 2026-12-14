@@ -23,20 +23,22 @@ test('annonce card: no photo column, identity row on top, title and description 
     assert.match(ui, /explorer-annonce-labels/);
     assert.match(ui, /explorer-annonce-main/);
     assert.doesNotMatch(cardCss, /grid-template-columns:\s*72px/);
-    assert.match(rule(cardCss, '.explorer-annonce-labels'), /max-width:\s*40%/);
+    assert.match(rule(cardCss, '.explorer-annonce-labels'), /max-width:\s*100%/);
 });
 
-test('annonce card header: the author name wraps (never cut, never one letter per line); the category stays compact on the right with an ellipsis', () => {
+test('annonce card header: the author name wraps (never cut, never one letter per line); the category has its own row with an ellipsis', () => {
     const name = rule(cardCss, '.explorer-annonce-identity .explorer-person-name');
     assert.match(name, /white-space:\s*normal/);
     assert.doesNotMatch(name, /white-space:\s*nowrap|-webkit-line-clamp|text-overflow:\s*ellipsis/);
     const labels = rule(cardCss, '.explorer-annonce-compact .explorer-annonce-labels');
-    assert.match(labels, /flex:\s*0 1 auto/, 'la catégorie ne doit jamais prendre toute la largeur de la ligne');
-    assert.match(labels, /max-width:\s*40%/);
+    assert.match(labels, /grid-area:\s*labels/);
+    assert.match(rule(cardCss, '.explorer-annonce-top'), /grid-template-areas:\s*"author fav"\s*"labels labels"/);
+    assert.match(labels, /max-width:\s*100%/);
     const tag = rule(cardCss, '.explorer-annonce-compact .explorer-annonce-taxonomy');
     assert.match(tag, /white-space:\s*nowrap/);
     assert.match(tag, /text-overflow:\s*ellipsis/);
-    const author = rule(cardCss, '.explorer-annonce-compact .explorer-annonce-author');
+    const author = cardCss.split('.explorer-annonce-compact .explorer-annonce-author {').slice(1).map(part => part.split('}')[0]).join(' ');
+    assert.match(author, /grid-area:\s*author/);
     assert.match(author, /flex:\s*1 1 0/);
     assert.match(author, /min-width:\s*0/);
     assert.match(cardCss, /minmax\(0,\s*1fr\)\s*auto/);

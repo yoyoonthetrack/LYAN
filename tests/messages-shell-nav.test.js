@@ -47,7 +47,7 @@ test('leaving Messages for Annonces closes the screen and holds resume', () => {
 });
 
 test('interface chrome cannot be selected and editable or contractual text can', () => {
-    const block = css.slice(css.indexOf('Long-press selects text only'));
+    const block = css.slice(css.indexOf('Long-press selects text only'), css.indexOf('/* The live dossier stays'));
     assert.match(block, /\.nav-tab,[\s\S]*-webkit-user-select:\s*none;/);
     assert.match(block, /\.explorer-card,/);
     assert.match(block, /label:not\(:has\(input, textarea, select/);
@@ -158,7 +158,8 @@ test('WebKit and Chromium keep the Annonces tab on the Annonces screen', async (
             const name = engine === webkit ? 'webkit' : 'chromium';
             const browser = await engine.launch();
             try {
-                const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
+                const page = await browser.newPage({ serviceWorkers: 'block', viewport: { width: 390, height: 844 } });
+                await page.route('**/*', route => new URL(route.request().url()).origin === origin ? route.continue() : route.abort());
                 await page.goto(`${origin}/results.html?mode=lyanneurs&messages=1`, { waitUntil: 'domcontentloaded' });
                 await page.locator('#tab-annonces').click();
                 await page.waitForFunction(() => document.body.dataset.switched === 'annonces');

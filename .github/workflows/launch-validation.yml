@@ -52,8 +52,17 @@ jobs:
       - name: Admin, Support and Marketing
         if: always()
         run: node --test tests/admin-*.test.js tests/studio-integration.test.js tests/support-desk.test.js tests/support-member-context.test.js tests/native-*.test.js tests/ios-funded-start.test.js marketing/*.test.js
-      - name: Android navigation on local pages only
-        timeout-minutes: 6
-        run: |
-          ./node_modules/.bin/playwright install chromium --only-shell
-          node --test tests/android-back-and-wizard-leave.test.js
+  navigation:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+      - run: ./node_modules/.bin/playwright install chromium webkit --only-shell
+      - name: Local navigation and dossier
+        run: node --test tests/android-back-and-wizard-leave.test.js tests/messages-shell-nav.test.js tests/ui-finalisation-messaging.test.js tests/ui-refonte-cards-messaging.test.js

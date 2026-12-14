@@ -26,9 +26,10 @@ test('les cinq filtres « Dossiers ensemble » restent visibles : retour à la l
 
 test('la carte dossier distingue prestation, frais de protection, total à payer et avancement par jalon', () => {
     const money = chat.slice(chat.indexOf('function buildDossierMoney'), chat.indexOf('function paintActiveDossierCard'));
-    for (const label of ['Prestation', 'Frais de protection', 'Total à payer', 'Déjà sécurisé (prestation)', 'Déjà libéré au Lyanneur (prestation)', 'Déjà remboursé', 'Reste à financer (prestation)', 'Reste à payer, frais inclus', 'historique conservé']) {
+    for (const label of ['Prestation', 'Frais de protection', 'Total à payer', 'Déjà sécurisé (prestation)', 'Prestation libérée au Lyanneur (brut)', 'Prestation libérée (brut)', 'Versé sur votre compte (net de commission)', 'Déjà remboursé', 'Reste à financer (prestation)', 'Reste à payer, frais inclus', 'historique conservé']) {
         assert.ok(money.includes(label), label);
     }
+    assert.ok(money.includes("'Versé sur votre compte (net de commission)', dossierEuros(breakdown.released.providerNetCents)"));
     assert.match(money, /forecastQuoteCharges\(liveMilestones, quote && quote\.fee_policy_version\)/, 'les totaux viennent de la fonction existante, sur les jalons non annulés');
     assert.match(money, /dossierBreakdown\(quote\)/, 'la répartition vient de la lecture seule des jalons et paiements');
     assert.match(money, /chaque paiement ne couvre que son jalon/);
