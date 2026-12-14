@@ -6833,11 +6833,14 @@ function dossierDetailsLocked() {
     return false;
 }
 
+// Conserver le choix pendant la reconstruction du DOM du même dossier.
+let expandedDossierKey = null;
 function collapseDossierDetails() {
     if (dossierDetailsLocked()) return;
     const card = document.getElementById('chatActiveDossier');
     if (!card || !card.classList.contains('is-details-open')) return;
     card.classList.remove('is-details-open');
+    expandedDossierKey = null;
     card.dataset.detailsOpen = '0';
     const toggle = card.querySelector('.chat-dossier-toggle');
     if (toggle) {
@@ -7872,7 +7875,10 @@ function paintActiveDossierCard() {
     card.id = 'chatActiveDossier';
     card.className = 'chat-timeline-card chat-active-dossier';
     const nextRequest = String(quote.request_id || quote.requestId || openRequest || '');
-    const keepDetails = card.dataset.detailsOpen === '1' && card.dataset.requestId === nextRequest;
+    const detailsKey = quote.id && userId ? JSON.stringify([userId, openContactId, nextRequest, quote.id]) : null;
+    if (expandedDossierKey !== detailsKey) expandedDossierKey = null;
+    const keepDetails = !!detailsKey && expandedDossierKey === detailsKey;
+    card.dataset.detailsOpen = keepDetails ? '1' : '0';
     card.dataset.quoteId = String(quote.id || '');
     card.dataset.contactId = openContactId;
     card.dataset.requestId = nextRequest;
@@ -7905,6 +7911,7 @@ function paintActiveDossierCard() {
         event.stopPropagation();
         const open = !card.classList.contains('is-details-open');
         card.classList.toggle('is-details-open', open);
+        expandedDossierKey = open ? detailsKey : null;
         card.dataset.detailsOpen = open ? '1' : '0';
         toggle.setAttribute('aria-expanded', open ? 'true' : 'false');
         toggle.setAttribute('aria-label', open ? 'Replier le détail du dossier' : 'Déplier le détail du dossier');

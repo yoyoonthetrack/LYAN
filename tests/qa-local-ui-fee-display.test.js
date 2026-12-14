@@ -73,7 +73,13 @@ for (const engine of ['chromium', 'webkit']) {
             const toggle = card.locator('.chat-dossier-toggle');
             if (await toggle.getAttribute('aria-expanded') === 'false') await toggle.click();
             await page.locator('#chatMessagesContainer').dispatchEvent('scroll');
-            await card.locator('.chat-dossier-money').waitFor({ state: 'visible' });
+            try {
+                await card.locator('.chat-dossier-money').waitFor({ state: 'visible' });
+            } catch (error) {
+                console.log(await card.evaluate(el => [el.className, el.dataset.detailsOpen, document.body.className,
+                    ...[el, el.querySelector('.chat-timeline-body'), el.querySelector('.chat-dossier-money')].map(n => n && [getComputedStyle(n).display, n.clientHeight])]));
+                throw error;
+            }
             return (await card.innerText()).replace(/\s+/g, ' ');
         }
 
