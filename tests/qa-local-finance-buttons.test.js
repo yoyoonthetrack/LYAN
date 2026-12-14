@@ -245,8 +245,10 @@ test('boutons financiers : dossier, paiement local, litige, back-office FINANCE'
 
     await openThread(provider, A.user.id, request.data.id);
     await openDossier(provider.page);
-    const net = await provider.page.locator('#chatActiveDossier').innerText();
-    assert.match(net, /Net prévu|commission/i);
+    const net = await provider.page.locator(`#chatActiveDossier[data-quote-id="${quoteId}"] .chat-dossier-compact-amount`).innerText();
+    const netCents = Number(j.payments(milestoneId)[0].provider_net_cents);
+    assert.equal(netCents, 3880, '40 € au tarif historique de 3 %');
+    assert.match(net, /Rémunération prévue\s*38,80\s*€/);
     assert.equal(await dossier(provider.page).locator('button[data-deal-action="pay"]').count(), 0);
     console.log('STEP start');
     const started = provider.page.waitForResponse((r) => r.url().includes('/v1/milestones/start-work'), { timeout: 10000 });
