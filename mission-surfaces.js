@@ -388,6 +388,7 @@
         } else if (typeof window.paintDealRecaps === 'function' && actionsHost) {
             window.paintDealRecaps(actionsHost, scopedQuotes, { allowThreadPanel: true });
         }
+        if (quote) window.appendQuoteArchive?.(shell, quote);
         // Utiliser le devis effectivement affiché par la fiche, et non le premier du fil.
         if ((quote?.id || dossier.requestId) && window.LYANN_ROUTER) {
             const support = document.createElement('button');

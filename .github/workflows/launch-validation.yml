@@ -57,6 +57,8 @@ jobs:
       - name: Admin, Support and Marketing
         if: always()
         run: node --test tests/admin-*.test.js tests/studio-integration.test.js tests/support-desk.test.js tests/support-member-context.test.js tests/native-*.test.js tests/ios-funded-start.test.js tests/polish-*.test.js tests/amicable-*.test.js tests/deal-notification-policy.test.js tests/realtime-recovery-simulation.test.js tests/mobile-entry-polish.test.js tests/dossier-money-clarity.test.js tests/welcome-image-budget.test.js marketing/*.test.js
+      - name: Compile isolated Android debug package
+        run: bash scripts/qa/android-rc-smoke.sh
   navigation:
     runs-on: ubuntu-24.04
     timeout-minutes: 25

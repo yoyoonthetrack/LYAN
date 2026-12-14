@@ -2326,6 +2326,50 @@ window.handleRejectQuote = async function(quoteId) {
     }
 };
 
+// Seuls les instantanés du devis lié sont consultables ici. L'accord
+// enregistré et une éventuelle signature documentaire sont distincts.
+function appendQuoteArchive(host, quote) {
+    if (!host || !quote?.id) return;
+    const version = Number(quote.version);
+    const entries = Array.isArray(quote.archivedRevisions) ? quote.archivedRevisions : [quote.previousRevision];
+    const rows = entries.filter(row => row && row.quote_id === quote.id &&
+        Number.isInteger(Number(row.version)) && Number(row.version) > 0 && Number(row.version) < version)
+        .sort((a, b) => b.version - a.version);
+    const details = document.createElement('details');
+    details.style.cssText = 'overflow-wrap:anywhere;line-height:1.5;';
+    function line(parent, tag, text) {
+        const el = document.createElement(tag);
+        el.textContent = text;
+        parent.appendChild(el);
+        return el;
+    }
+    const suffix = Number.isInteger(version) && version > 0 ? ' · Version ' + version : '';
+    line(details, 'summary', 'Référence et historique du devis' + suffix);
+    line(details, 'p', 'Référence · ' + (quote.quote_number || quote.id));
+    if (quote.status === 'ACCEPTED') {
+        line(details, 'p', 'Proposition acceptée dans LYANN. Aucun document signé n’est joint à cette vue.');
+    }
+    if (Number.isInteger(version) && version > 1 && rows.length < version - 1) {
+        line(details, 'p', 'Certaines versions précédentes ne sont pas disponibles.');
+    }
+    for (const row of rows) {
+        const archive = document.createElement('details');
+        line(archive, 'summary', (Number(row.version) === 1 ? 'Version initiale' : 'Version ' + row.version)
+            + (row.total_amount != null ? ' · ' + row.total_amount + ' €' : ''));
+        if (row.description) line(archive, 'p', row.description);
+        const list = document.createElement('ol');
+        for (const step of Array.isArray(row.milestones) ? row.milestones : []) {
+            if (!step) continue;
+            line(list, 'li', [step.title || 'Étape', step.amount != null ? step.amount + ' €' : '', step.description]
+                .filter(Boolean).join(' · '));
+        }
+        if (list.childElementCount) archive.appendChild(list);
+        details.appendChild(archive);
+    }
+    host.appendChild(details);
+}
+window.appendQuoteArchive = appendQuoteArchive;
+
 window.openPreviousQuoteVersion = function(quoteId) {
     const quote = timelineQuotes.get(String(quoteId));
     const previous = quote && quote.previousRevision;
@@ -2337,10 +2381,12 @@ window.openPreviousQuoteVersion = function(quoteId) {
     if (existing) existing.remove();
     const overlay = document.createElement('div');
     overlay.id = 'quotePreviousVersion';
+    overlay.setAttribute('role', 'dialog');
+    overlay.setAttribute('aria-label', 'Version précédente du devis');
     overlay.style.cssText = 'position:fixed; inset:0; z-index:1000010; background:rgba(15,23,42,0.45); display:flex; align-items:flex-end; justify-content:center; padding:12px;';
     const panel = document.createElement('div');
     panel.className = 'chat-timeline-card';
-    panel.style.cssText = 'width:min(520px, 100%); background:#fff; border-radius:18px; padding:16px;';
+    panel.style.cssText = 'width:min(520px, 100%); max-height:85vh; overflow:auto; overflow-wrap:anywhere; background:#fff; border-radius:18px; padding:16px;';
     const heading = document.createElement('div');
     heading.className = 'chat-timeline-title';
     heading.textContent = 'Version ' + (previous.version || 1);
@@ -2430,7 +2476,7 @@ window.openQuoteReview = async function(quoteOrId) {
         const block = quote && payment && typeof payment.quoteAcceptBlock === 'function'
             ? payment.quoteAcceptBlock(quote, viewerId())
             : '';
-        if (window.lyannAlert) window.lyannAlert(block || 'Cette proposition ne peut pas être ouvert.');
+        if (window.lyannAlert) window.lyannAlert(block || 'Cette proposition ne peut pas être ouverte.');
         return;
     }
     closeQuoteReview();
@@ -2492,6 +2538,7 @@ window.openQuoteReview = async function(quoteOrId) {
     }
     panel.appendChild(steps);
     panel.appendChild(section('Conditions', review.conditions));
+    appendQuoteArchive(panel, quote);
     const actions = document.createElement('div');
     actions.style.cssText = 'display:flex; flex-wrap:wrap; gap:8px;';
     if (review.canAccept) {

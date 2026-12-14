@@ -818,6 +818,7 @@
         payments: paymentsByQuote.get(quote.id) || [],
         milestones: byQuote.get(quote.id) || [],
         pendingAmendment: (amendmentsByQuote.get(quote.id) || [])[0] || null,
+        archivedRevisions: history.filter(item => Number(item.version) < currentVersion),
         previousRevision
       };
     });
