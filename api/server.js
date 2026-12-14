@@ -120,7 +120,7 @@ const {
 } = require('./stripe-policy');
 const { fundsReleasedCopy, refundConfirmedCopy, paymentSecuredCopy } = require('./deal-notification-copy');
 const { chargeWithRefunds, recordExternalRefundFinding, runRefundReconciliation } = require('./refund-reconciliation');
-const { paymentCoveredBySettlement, executeAgreedPartial, createSupabaseAmicableStore } = require('./dispute-settlement');
+const { paymentCoveredBySettlement, executeAgreedPartial, createSupabaseAmicableStore, computeSettlement } = require('./dispute-settlement');
 const {
     encodeOffer,
     offerFromMilestone,
@@ -7647,6 +7647,13 @@ app.post('/v1/milestones/confirm-partial-cancel', async (req, res) => {
         if (!plan.ok) {
             return res.status(409).json({ error: 'Les montants de cette répartition ne sont pas lisibles.', code: plan.code || 'AMOUNTS_UNREADABLE', stripe_called: false });
         }
+        // amountsFor ne contient que les montants publics. Le stockage a aussi besoin
+        // des écritures calculées par le moteur avant toute opération Stripe.
+        const settlement = computeSettlement(payment, offer.pct);
+        if (!settlement.ok || !settlement.ledger ||
+            ['refund_cents', 'transfer_cents', 'retained_cents'].some(key => settlement[key] !== plan[key])) {
+            return res.status(409).json({ error: 'Répartition à vérifier.', code: 'AMOUNTS_UNREADABLE', stripe_called: false });
+        }
         const runtime = stripeRuntime();
         const result = await executeAgreedPartial({
             payment,
@@ -7670,7 +7677,7 @@ app.post('/v1/milestones/confirm-partial-cancel', async (req, res) => {
                         return { ok: false, code: 'CONNECT_CHECK_FAILED' };
                     }
                 },
-                store: createSupabaseAmicableStore(supabaseAdmin, { paymentId: payment.id, milestoneId: milestone.id, plan })
+                store: createSupabaseAmicableStore(supabaseAdmin, { paymentId: payment.id, milestoneId: milestone.id, plan: settlement })
             }
         });
         if (result.ok && result.idempotent !== true) {

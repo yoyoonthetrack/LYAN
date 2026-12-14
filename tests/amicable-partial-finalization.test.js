@@ -391,3 +391,37 @@ test('the production recorder uses the settlement ledger when the route plan has
     assert.equal(calls[0].args.p_refund_cents, 700);
     assert.equal(calls[0].args.p_transfer_cents, 285);
 });
+
+test('confirmation HTTP : le stockage reçoit le grand livre complet, la réponse reste publique', async () => {
+    const server = fs.readFileSync(path.join(__dirname, '../api/server.js'), 'utf8');
+    const start = server.indexOf("app.post('/v1/milestones/confirm-partial-cancel'");
+    const route = server.slice(start, server.indexOf('\n});', start) + 4);
+    const {payment, milestone: step} = world();
+    let handler, storePlan, calls = 0;
+    const read = {select(){return this},eq(){return this},not(){return this},maybeSingle:async()=>({data:payment})};
+    const scope = {
+        ...require('../api/amicable-cancel'), computeSettlement, process:{env:{}},
+        app:{post:(_,fn)=>{handler=fn}},
+        requireBearerUser:async()=>({id:payment.requester_id}),
+        loadMilestoneDeal:async()=>({milestone:step,quote:{},mission:{requester_id:payment.requester_id}}),
+        missionBlocksMoneyStep:()=>false, supabaseAdmin:{from:()=>read},
+        stripeRuntime:()=>{ calls++;return {}; },
+        createSupabaseAmicableStore:(_,args)=>{storePlan=args.plan;return {}},
+        executeAgreedPartial:async()=>({ok:true,idempotent:true,...storePlan})
+    };
+    require('node:vm').runInNewContext(route,scope);
+    const request = {body:{milestone_id:step.id}};
+    const response = {status(n){this.http=n;return this},json(data){this.body=data}};
+    await handler(request,response);
+    assert.equal(response.http,200);
+    assert.deepEqual(storePlan.ledger,computeSettlement(payment,30).ledger);
+    assert.equal(storePlan.ledger.provider_net_reversed_cents,665);
+    assert.equal(response.body.refund_cents,700);
+    assert.equal(response.body.transfer_cents,285);
+    assert.equal('ledger' in response.body,false);
+    scope.computeSettlement = scope.amountsFor;
+    await handler(request,response);
+    assert.equal(response.http,409);
+    assert.equal(response.body.stripe_called,false);
+    assert.equal(calls,1);
+});

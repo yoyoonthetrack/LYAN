@@ -56,7 +56,7 @@ jobs:
         run: bash marketing/concurrency.sh
       - name: Admin, Support and Marketing
         if: always()
-        run: node --test tests/admin-*.test.js tests/studio-integration.test.js tests/support-desk.test.js tests/support-member-context.test.js tests/native-*.test.js tests/ios-funded-start.test.js tests/polish-*.test.js tests/deal-notification-policy.test.js tests/realtime-recovery-simulation.test.js tests/mobile-entry-polish.test.js tests/dossier-money-clarity.test.js tests/welcome-image-budget.test.js marketing/*.test.js
+        run: node --test tests/admin-*.test.js tests/studio-integration.test.js tests/support-desk.test.js tests/support-member-context.test.js tests/native-*.test.js tests/ios-funded-start.test.js tests/polish-*.test.js tests/amicable-*.test.js tests/deal-notification-policy.test.js tests/realtime-recovery-simulation.test.js tests/mobile-entry-polish.test.js tests/dossier-money-clarity.test.js tests/welcome-image-budget.test.js marketing/*.test.js
   navigation:
     runs-on: ubuntu-24.04
     timeout-minutes: 10
@@ -75,4 +75,4 @@ jobs:
           printf 'Dir::Etc::sourceparts "%s";\n' "$RUNNER_TEMP/browser-apt" | sudo tee /etc/apt/apt.conf.d/99lyann
           ./node_modules/.bin/playwright install chromium webkit --only-shell --with-deps
       - name: Local navigation and dossier
-        run: node --test tests/android-back-and-wizard-leave.test.js tests/messages-shell-nav.test.js tests/ui-finalisation-messaging.test.js tests/ui-refonte-cards-messaging.test.js
+        run: node --test tests/partial-share-confirm.test.js tests/partial-share-display.test.js tests/android-back-and-wizard-leave.test.js tests/messages-shell-nav.test.js tests/ui-finalisation-messaging.test.js tests/ui-refonte-cards-messaging.test.js
