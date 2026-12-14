@@ -114,8 +114,10 @@ test('quote actions stay hidden until the opened dossier is ready', () => {
     const buttons = chat.slice(chat.indexOf('function paintChatPairButtons'), chat.indexOf('function pendingActionCopy'));
     assert.match(buttons, /dealContextReady !== true/);
     assert.match(buttons, /bareThreadConfirmed/);
-    assert.match(buttons, /row\.hidden = !!scopedQuote \|\| dossierStillLoading/);
-    const open = chat.slice(chat.indexOf('currentChatContact = { id: contactId, name: displayName, avatar: displayAvatar, dealContextReady: false }'), chat.indexOf('currentChatContact = { id: contactId, name: displayName, avatar: displayAvatar, dealContextReady: false }') + 700);
+    assert.match(buttons, /row\.hidden = !!scopedQuote \|\| !!\(liveDossier && liveDossier\.dataset\.quoteId\) \|\| dossierStillLoading \|\| !bareConfirmed/);
+    const start = chat.search(/currentChatContact = \{ id: contactId,[^}]*dealContextReady: false \}/);
+    assert.notEqual(start, -1);
+    const open = chat.slice(start, start + 700);
     assert.match(open, /currentChatContact\.requestId = initialNeed\.requestId/);
     assert.match(chat, /Chargement du dossier/);
     assert.match(chat, /function markDealContextReady/);

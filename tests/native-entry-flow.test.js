@@ -36,10 +36,13 @@ test('app native sans session mémorisée : le lancement ouvre les slides de bie
     assert.equal(calls.refreshRemoved, true, 'le rafraîchissement web (meta refresh) ne doit pas concurrencer la décision native');
 });
 
-test('app native avec session mémorisée : le lancement ouvre Découvrir (jamais les slides)', () => {
+test('app native avec session mémorisée : le lancement ouvre Annonces, le lien profond reste prioritaire', () => {
     const calls = runLauncher({ native: true, storage: { 'sb-bmbmdnytctdxktwjmmqn-auth-token': '{}' } });
-    assert.equal(calls.replaced, 'discover.html');
+    assert.equal(calls.replaced, 'results.html?mode=annonces');
     assert.equal(calls.hidden, true);
+    const storage = { 'sb-tdktfbtqceldlaeqjtow-auth-token': '{}' };
+    assert.equal(runLauncher({ native: true, storage, search: '?action=messages' }).replaced, 'discover.html?action=messages');
+    assert.equal(runLauncher({ native: false, protocol: 'capacitor:', storage, hash: '#profil' }).replaced, 'discover.html#profil');
 });
 
 test('Android (https://localhost) et iOS (capacitor://) sont reconnus', () => {

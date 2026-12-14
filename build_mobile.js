@@ -21,6 +21,26 @@ if (!process.env.LYANN_APP_VERSION) {
     process.env.LYANN_APP_VERSION = '1.0';
   }
 }
+// Reject mixed environments before replacing any existing native bundle.
+if (String(process.env.LYANN_RUNTIME || '').toLowerCase() === 'staging') {
+  const { STAGING_REF, STAGING_HOST, assertStagingIsolation } = require('./scripts/staging-v2-guard');
+  const env = process.env;
+  const ref = env.LYANN_E2E_WRITE_PROJECT_REF || env.LYANN_SUPABASE_LOCK;
+  assertStagingIsolation({ ...env, LYANN_E2E_WRITE_PROJECT_REF: ref });
+  if ((env.LYANN_SUPABASE_LOCK && env.LYANN_SUPABASE_LOCK !== STAGING_REF)
+      || env.LYANN_CUTOVER_NEW_PRODUCTION === '1' || env.VERCEL_ENV === 'production'
+      || [env.SUPABASE_URL, env.LYANN_SUPABASE_URL].some(url => url && url.replace(/\/$/, '') !== 'https://' + STAGING_HOST)) {
+    throw new Error('Mobile Staging: conflicting runtime or project');
+  }
+  const key = env.LYANN_SUPABASE_ANON_KEY || env.SUPABASE_ANON_KEY || '';
+  let claims;
+  try { claims = JSON.parse(Buffer.from(key.split('.')[1], 'base64url')); } catch (_) {}
+  if (claims?.ref !== STAGING_REF || claims.role !== 'anon' || !(claims.exp > Date.now()/1000)) {
+    throw new Error('Mobile Staging: expected an unexpired Staging anon JWT');
+  }
+  const identity = nativeBuildIdentity();
+  assertRecipeNativeBundle({ ...identity, lock: ref }, injectIsolatedSupabaseConfig(fs.readFileSync(path.join(__dirname, 'feed.html'), 'utf8')));
+}
 require('./scripts/ensure-leaflet-assets')();
 
 const srcDir = __dirname;
@@ -101,6 +121,7 @@ function assertExactArtifact(sourceDir, destinationDir, label) {
 resetDir(sharedDist);
 
 const rootFiles = fs.readdirSync(srcDir)
+  .filter((file) => !file.startsWith('.') && !/^(playwright|vercel)\./.test(file))
   .filter((file) => !EXCLUDED_ROOT_FILES.has(file))
   .filter((file) => !EXCLUDED_ROOT_PREFIXES.some((prefix) => file.startsWith(prefix)))
   .filter((file) => !file.endsWith('.test.js'))
@@ -109,6 +130,13 @@ const rootFiles = fs.readdirSync(srcDir)
 
 for (const file of rootFiles) {
   copyFileBuilt(path.join(srcDir, file), path.join(sharedDist, file));
+}
+
+// Only the public scripts referenced by discover.html and admin.html.
+const mailDir = path.join(sharedDist, 'marketing');
+fs.mkdirSync(mailDir, { recursive: true });
+for (const script of ['preference.js', 'email.js', 'targeting.js', 'admin.js']) {
+  fs.copyFileSync(path.join(srcDir, 'marketing', script), path.join(mailDir, script));
 }
 
 // 'sounds' : le carillon de notification (sounds/lyann-notif.mp3, œuvre de l'auteur de LYANN, droits confirmés le 2026-11-26) est chargé
@@ -153,7 +181,7 @@ if (fs.existsSync(path.dirname(iosPublic))) {
   assertExactArtifact(sharedDist, iosPublic, 'iOS');
 }
 
-if (fs.existsSync(path.dirname(androidPublic))) {
+if (fs.existsSync(path.join(srcDir, 'android', 'app', 'src', 'main'))) {
   copyDirectoryExact(sharedDist, androidPublic);
   assertExactArtifact(sharedDist, androidPublic, 'Android');
 }
