@@ -421,50 +421,30 @@ main#explorer .explorer-fab.is-compact span {
     }
 }
 
-/* V4 : recherche dans le bandeau. Les photographies validées sont séparées du texte. */
+/* Bandeaux définitifs : le fichier WebP remplit le cadre déjà en place. Aucun voile, masque ni forme ajoutée. */
 main#explorer .results-v3-photo { display: none !important; }
-main#explorer .results-v3-header { aspect-ratio: 1024 / 438; background: #0E4630; }
-main#explorer[data-mode="annonces"] .results-v3-header { background: #5C6128; }
+main#explorer .results-v3-header { aspect-ratio: 1024 / 438; background: transparent; }
+main#explorer[data-mode="annonces"] .results-v3-header { background: transparent; }
 main#explorer .results-v3-hero {
     display: none;
     position: absolute;
-    top: 0;
-    right: 0;
-    width: 72%;
+    inset: 0;
+    width: 100%;
     height: 100%;
     object-fit: cover;
-    object-position: 64% 12%;
+    object-position: center top;
     border-radius: 0;
-    -webkit-mask-image: linear-gradient(90deg, transparent 0%, #000 12%);
-    mask-image: linear-gradient(90deg, transparent 0%, #000 12%);
+    filter: none;
+    -webkit-mask-image: none;
+    mask-image: none;
 }
 main#explorer[data-mode="lyanneurs"] .results-v3-hero.is-lyanneurs.is-tall,
 main#explorer[data-mode="annonces"] .results-v3-hero.is-annonces.is-tall { display: block; }
-main#explorer[data-mode="lyanneurs"] .results-v3-header::before,
-main#explorer[data-mode="annonces"] .results-v3-header::before {
-    content: "";
-    position: absolute;
-    inset: 0;
-    z-index: 1;
-    pointer-events: none;
-}
-main#explorer[data-mode="lyanneurs"] .results-v3-header::before {
-    background:
-        radial-gradient(80px 46px at 100% 0%, rgba(242, 212, 117, 0.55), transparent 72%),
-        radial-gradient(110px 64px at 0% 100%, rgba(242, 212, 117, 0.22), transparent 74%),
-        linear-gradient(102deg, #0E4630 0%, #146044 26%, rgba(14, 70, 48, 0.28) 40%, transparent 50%);
-}
-main#explorer[data-mode="annonces"] .results-v3-header::before {
-    background:
-        radial-gradient(90px 52px at 100% 0%, rgba(242, 212, 117, 0.7), transparent 72%),
-        radial-gradient(120px 70px at 0% 100%, rgba(31, 107, 69, 0.28), transparent 74%),
-        linear-gradient(102deg, #4E5322 0%, #6E7434 32%, rgba(46, 96, 52, 0.72) 54%, transparent 68%);
-}
 main#explorer #explorerTitle,
 main#explorer #explorerSubtitle {
     position: absolute;
     left: 16px;
-    right: 46%;
+    right: 58%;
     z-index: 2;
     width: auto;
     height: auto;
@@ -475,6 +455,8 @@ main#explorer #explorerSubtitle {
     white-space: normal;
     color: #fff;
 }
+main#explorer[data-mode="annonces"] #explorerTitle,
+main#explorer[data-mode="annonces"] #explorerSubtitle { color: #124D35; }
 main#explorer #explorerTitle {
     top: 12px;
     font: 800 1.45rem/1.05 Outfit, sans-serif;
@@ -489,23 +471,10 @@ main#explorer #explorerTitle::after {
     background: #F2D475;
 }
 main#explorer[data-mode="annonces"] #explorerTitle::after { background: #146B3A; }
-main#explorer .results-v3-header::after {
-    content: "";
-    position: absolute;
-    z-index: 2;
-    top: 0;
-    left: 10px;
-    width: 46px;
-    height: 16px;
-    border-bottom: 4px solid #E3C15A;
-    border-radius: 0 0 24px 24px;
-    transform: rotate(-32deg);
-    transform-origin: left center;
-    pointer-events: none;
-}
 main#explorer #explorerSubtitle {
-    top: 52px;
-    font: 600 0.78rem/1.2 Outfit, sans-serif;
+    top: 50px;
+    right: 62%;
+    font: 600 0.74rem/1.15 Outfit, sans-serif;
 }
 main#explorer .results-v3-header .explorer-search-row {
     position: absolute;
@@ -589,33 +558,23 @@ body.results-page.explorer-annonces-map-view main#explorer .results-v3-header .e
     position: static;
 }
 @media (min-width: 1024px) {
-    main#explorer .results-v3-header { height: 200px; max-height: 200px; aspect-ratio: auto; margin-bottom: 16px; padding-bottom: 0; overflow: hidden; }
-    main#explorer[data-mode="lyanneurs"] .results-v3-header::before {
-        background:
-            radial-gradient(150px 72px at 94% 0%, rgba(242, 212, 117, 0.42), transparent 70%),
-            linear-gradient(100deg, #0E4630 0%, #0E4630 20%, rgba(14, 70, 48, 0.28) 28%, transparent 36%);
-    }
-    main#explorer[data-mode="annonces"] .results-v3-header { background: #C6A24A; }
-    main#explorer[data-mode="annonces"] .results-v3-header::before {
-        background:
-            linear-gradient(100deg, #3F4A22 0%, #6A6230 30%, rgba(198, 162, 74, 0.2) 46%, transparent 58%);
-    }
+    main#explorer .results-v3-header { height: 200px; max-height: 200px; aspect-ratio: auto; margin-bottom: 16px; padding-bottom: 0; overflow: hidden; background: transparent; }
     main#explorer[data-mode="lyanneurs"] .results-v3-hero.is-lyanneurs.is-tall,
     main#explorer[data-mode="annonces"] .results-v3-hero.is-annonces.is-tall { display: none; }
     main#explorer[data-mode="lyanneurs"] .results-v3-hero.is-lyanneurs.is-wide,
     main#explorer[data-mode="annonces"] .results-v3-hero.is-annonces.is-wide {
         display: block;
-        top: 8px;
-        right: 20px;
-        height: 124px;
-        width: auto;
-        max-width: 68%;
-        object-fit: contain;
-        object-position: right center;
+        inset: 0;
+        width: 100%;
+        height: 100%;
+        max-width: none;
+        object-fit: cover;
+        object-position: center center;
+        filter: none;
         -webkit-mask-image: none;
         mask-image: none;
     }
-    main#explorer[data-mode="annonces"] #explorerTitle::after { background: #F2D475; }
+    main#explorer[data-mode="annonces"] #explorerTitle::after { background: #146B3A; }
     main#explorer #explorerTitle,
     main#explorer #explorerSubtitle { left: 28px; right: 44%; }
     main#explorer #explorerTitle { top: 22px; font: 800 2.15rem/1 Outfit, sans-serif; }

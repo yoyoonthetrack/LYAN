@@ -31,7 +31,7 @@ test('voluntary legal reading leaves the document and does not replay CGU accept
 test('header photographs are separate from the titles and the search field', () => {
     const html = fs.readFileSync('results.html', 'utf8');
     const css = fs.readFileSync('results-v3.css', 'utf8');
-    for (const file of ['hero-annonces-wide.jpg', 'hero-annonces-tall.jpg', 'hero-lyanneurs-wide.jpg', 'hero-lyanneurs-tall.jpg']) {
+    for (const file of ['header-annonces-mobile.webp', 'header-annonces-desktop.webp', 'header-lyanneurs-mobile.webp', 'header-lyanneurs-desktop.webp']) {
         assert.ok(fs.statSync(`assets/universe-v3/${file}`).size > 8000, file);
         assert.match(html, new RegExp(file.replace('.', '\\.')));
     }
