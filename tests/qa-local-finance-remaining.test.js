@@ -244,8 +244,10 @@ test('boutons financiers restants : devis, annulation, historique, décisions', 
     assert.equal(stack.db.value(`SELECT cancellation_status FROM public.milestones WHERE id = '${acceptDeal.milestoneId}'`), 'ACCEPTED');
     await openThread(requester, B.user.id, acceptDeal.requestId);
     await openDossier(requester.page, acceptDeal.requestId);
-    const refundLabel = await requester.page.evaluate(() => [...document.querySelectorAll('button')].some((button) => /Demander l[’']annulation \(/.test(button.innerText || '')));
-    assert.equal(refundLabel, true);
+    // Après accord, seul le demandeur peut confirmer. Aucun débit de la doublure ici.
+    const refund = requester.page.locator(`#chatTrackingOverlay [data-dossier-request="${acceptDeal.requestId}"] button[data-deal-action="refund"]`);
+    await refund.waitFor({ state: 'visible' });
+    assert.match(await refund.innerText(), /^Confirmer l[’']annulation \(90,00\s*€\)$/);
     assert.equal(stub.state.refunds.size, refundsBefore);
 
     console.log('STEP evidence');
