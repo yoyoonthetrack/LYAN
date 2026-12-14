@@ -164,3 +164,88 @@
     #adminShellView[data-studio] .support-desk-counts button:first-child {grid-column:1/-1}
     #adminShellView[data-studio] .support-desk-layout {grid-template-columns:minmax(0,1fr)}
 }
+
+/* Jade — même composition que le Studio Marketing, icônes Phosphor préservées. */
+body.admin-body {
+    --studio-face: "Avenir Next", Avenir, "Segoe UI", "Helvetica Neue", sans-serif;
+    --admin-font: var(--studio-face);
+    --admin-font-mono: var(--studio-face);
+    font: 14px/1.5 var(--studio-face);
+    background: #f4f6f4;
+}
+body.admin-body :is(h1,h2,h3,h4,h5,h6,button,input,select,textarea,option,label,summary,kbd,
+    th,td,a,strong,b,small,p,legend,[style*="font-family"]):not([class*="ph-"]) {
+    font-family: var(--studio-face) !important;
+}
+#adminShellView[data-studio="jade"] {
+    --face: var(--studio-face);
+    --paper: #f4f6f4;
+    --ink: #1e4036;
+    --sub: #576f66;
+    --line: #dce5df;
+    --round: 17px;
+    --ly-sidebar: 244px;
+    --admin-font-mono: var(--face);
+    font-size: 14px;
+}
+#adminShellView .admin-sidebar .business-link {
+    margin: 8px 0 0;
+    padding: 12px 10px;
+    color: var(--brand);
+    background: var(--paper);
+    font-size: 13px;
+    font-weight: 500;
+    line-height: 1.55;
+    text-wrap: balance;
+}
+#adminShellView .business-link i {margin-right: 6px}
+#adminShellView .business-link:hover {background: var(--tint)}
+@media (min-width:1025px) {
+    .admin-sidebar-collapsed #adminShellView .business-link {font-size:0; text-align:center}
+    .admin-sidebar-collapsed #adminShellView .business-link i {font-size:18px; margin:0}
+}
+#adminShellView[data-studio] .admin-brand {padding:15px 18px}
+#adminShellView[data-studio] .admin-brand-badge {border:0; background:var(--tint); color:var(--brand)}
+#adminShellView[data-studio] .admin-nav-section-title {
+    font-size:11px; font-weight:600; letter-spacing:.085em; color:var(--sub);
+}
+#adminShellView[data-studio] .admin-nav-item {font-size:14px; padding:9px 12px}
+#adminShellView[data-studio] .admin-nav-group {margin:4px 0 8px}
+#adminShellView[data-studio] .admin-header {
+    gap:12px; padding:12px clamp(14px,1.8vw,28px); flex-wrap:wrap;
+}
+#adminShellView[data-studio] .admin-header-left {flex:1 1 300px; gap:16px}
+#adminShellView[data-studio] .admin-header-right {gap:8px; flex-wrap:wrap; max-width:100%}
+#adminShellView[data-studio] #adminHeaderTitle {font-size:17px; font-weight:600}
+#adminShellView[data-studio] .admin-search-bar {border:0; min-width:0; max-width:340px}
+#adminShellView[data-studio] .admin-search-bar input {font-size:13px; background:var(--paper); border:1px solid var(--line)}
+#adminShellView[data-studio] .admin-header :is(.admin-btn,.admin-user-name,.admin-env-pill) {
+    font-size:13px; font-weight:600; letter-spacing:normal;
+}
+#adminShellView[data-studio] .admin-user-info {max-width:min(210px,44vw); overflow-wrap:anywhere}
+#adminShellView[data-studio] .admin-user-role {font-size:11px; color:var(--sub)}
+#adminShellView[data-studio] .admin-content {width:100%; max-width:1680px; padding:clamp(16px,2vw,28px)}
+#adminShellView[data-studio] .admin-page-title {font:600 25px/1.25 var(--face); letter-spacing:-.6px}
+#adminShellView[data-studio] .admin-page-sub {font-size:14px; margin-top:4px}
+#adminShellView[data-studio] .admin-page-header {margin-bottom:20px}
+#adminShellView[data-studio] :is(.admin-context-tab,.admin-btn,.admin-input,.admin-select,.chip-btn) {
+    font-size:13px; line-height:1.45; border-radius:12px;
+}
+#adminShellView[data-studio] :is(.admin-input,.admin-select) {
+    background-color:white; border-color:var(--line); color:var(--ink); padding-block:10px;
+}
+#adminShellView[data-studio] :is(.admin-card,.kpi-card) {box-shadow:0 2px 5px #153e3004}
+#adminShellView[data-studio] .admin-table {font-variant-numeric:tabular-nums}
+#adminShellView[data-studio] .admin-table th {
+    font-size:12px; font-weight:600; color:var(--sub); background:var(--paper); padding:12px 14px;
+}
+#adminShellView[data-studio] .admin-table td {font-size:14px; padding:14px; border-color:var(--line)}
+#adminShellView[data-studio] .admin-table td strong {font-weight:600}
+#adminShellView[data-studio] .admin-table td .admin-btn {font-size:12px; padding:7px 11px}
+@media (max-width:720px) {
+    #adminShellView[data-studio] .admin-header-left {flex-wrap:wrap}
+    #adminShellView[data-studio] .admin-header-right {gap:6px}
+    #adminShellView[data-studio] .admin-content {padding:14px}
+    #adminShellView[data-studio] .admin-table td {padding:10px}
+    #adminShellView[data-studio] :is(input,select,textarea) {font-size:16px}
+}
