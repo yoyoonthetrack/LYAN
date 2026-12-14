@@ -397,8 +397,10 @@ async function startLocalStack(options = {}) {
             api = null; apiPort = null;
         },
         async stop() {
-            await new Promise((r) => shim.close(r));
-            if (typeof shim.closeAllConnections === 'function') shim.closeAllConnections();
+            await new Promise((resolve) => {
+                shim.close(resolve);
+                shim.closeAllConnections?.();
+            });
             for (const p of procs.slice().reverse()) {
                 if (p === pg) continue;
                 try { p.kill('SIGTERM'); } catch (_) { /* déjà arrêté */ }

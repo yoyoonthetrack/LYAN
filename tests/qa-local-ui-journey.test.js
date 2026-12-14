@@ -23,7 +23,10 @@ for (const engine of ['chromium', 'webkit']) {
         const { setupJourney } = require('../scripts/qa/lib/journey');
         const { startHarness } = require('../scripts/ui-offline-harness');
         const j = await setupJourney();
-        t.after(() => j.stop());
+        let harness;
+        t.after(async () => {
+            try { await harness?.close(); } finally { await j.stop(); }
+        });
         const { A, stack, post, PASSWORD, emails } = j;
 
         const owner = stack.createUser({ email: stack.ownerEmail, password: null, provider: 'google' });
@@ -41,8 +44,7 @@ for (const engine of ['chromium', 'webkit']) {
         await publish(`QA UI ${engine} annonce en attente`);
         assert.equal((await post(`/v1/admin/moderation-center/content/request/${visible.id}`, admin, { decision: 'approve' })).status, 200);
 
-        const harness = await startHarness({ engine, live: { stackUrl: stack.url, anonKey: stack.anonKey, apiUrl: stack.apiUrl } });
-        t.after(() => harness.close());
+        harness = await startHarness({ engine, live: { stackUrl: stack.url, anonKey: stack.anonKey, apiUrl: stack.apiUrl } });
 
         async function loginThroughForm(session, email, password) {
             const { page } = session;

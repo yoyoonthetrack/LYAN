@@ -1,0 +1,18 @@
+# LYANN — passage en production
+
+**Décision actuelle — distribution suspendue.** Le serveur Staging doit annoncer le SHA candidat. Préparer un unique commit depuis integration/lyann-launch, consigner son SHA, les résultats des deux jobs GitHub, les versions des stores et les empreintes des artefacts. Aucun feu vert automatique.
+
+## Avant toute bascule
+
+1. Vérifier l'accès au projet Vercel isolé lyann-staging-preview. Construire le paquet depuis le SHA figé avec scripts/deploy-staging-preview.sh en dry-run puis en preview protégée. Vérifier /v1/runtime/identity, STAGING_ISOLATED, production=false et SHA sur chaque origine réellement utilisée. Ne jamais substituer le projet lyan. Contrôler Stripe Test et les webhooks Test, Marketing en simulation, absence de cron sortant.
+2. Exécuter scripts/qa/rc-contract.sql en lecture seule et exiger trois résultats compatibles. Comparer les trois définitions SQL de 129 et leurs droits avec la cible. Ne pas rejouer 129, 130 ou 131. La fonction lyann_amicable_partial_finalize attend deux UUID, deux textes et quatre bigint et renvoie jsonb. Vérifier les huit noms transmis par api/dispute-settlement.js et réserver la finalisation et lyann_payment_amicable_partial_settled au service. Préserver la lecture autorisée de lyann_request_money_settled. Déployer le serveur qui transmet le grand livre complet au traitement interne et limite la réponse publique aux montants prévus. Tester refus si grand livre incomplet et rejeu sans seconde opération.
+3. Conserver 132 en recette uniquement. Vérifier les dépendances du Support avant distribution. Pour 20261214122559_lyann_review_integrity.sql, vérifier les droits et politiques existants, les déclencheurs et leur activation, les fonctions de préférence et de notification. Appliquer uniquement les changements manquants après sauvegarde et autorisation Production distincte. Aucun rattrapage. Vérifier deux avis réciproques et le refus des doublons et autoévaluations.
+4. Refaire sur Staging les deux parcours mobiles de docs/RC_MOBILE.md, la confirmation depuis une boîte réelle et les notifications appareil. Contrôler l'accord et les versions du devis. L'historique seul ne constitue pas un document signé. Valider le remboursement intégral initié dans LYANN sur une installation Test autorisée. Un remboursement externe exige un rapprochement manuel avant tout versement. Ne jamais forcer un statut.
+5. Conserver preuves anonymisées, vérifier les 35 rubriques, les accès Support et le mode simulation. Suspendre si échec, test ignoré, divergence des montants, notification manquante ou environnement incertain.
+
+## Après autorisation explicite de Production uniquement
+
+- Relever le déploiement actif et vérifier la référence de repli dpl_HuQPR2VWLHAR2RtRAocaY59SK185, la restauration des sauvegardes et la compatibilité de la version précédente avec le schéma. Examiner le différentiel final et préserver les restrictions Stripe et les autorisations existantes.
+- Appliquer seulement les changements de schéma approuvés puis la version serveur validée. Contrôler identité, erreurs HTTP, authentification, files de notifications, webhooks et écarts de rapprochement en lecture seule. Observer à 5, 30 et 60 minutes. Aucune transaction de contrôle réelle.
+- En cas de régression, suspendre la livraison, préserver les journaux et revenir au déploiement compatible validé après accord. Ne pas restaurer mécaniquement la base, rejouer un paiement ou retirer une protection SQL. Réconcilier les événements en attente avant reprise.
+- Exiger des accords séparés pour la fusion main, les stores, l'ouverture des paiements et les campagnes. Ne jamais publier les binaires Staging.

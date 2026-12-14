@@ -19,7 +19,10 @@ test('boutons financiers restants : devis, annulation, historique, décisions', 
     const { setupJourney, PASSWORD } = require('../scripts/qa/lib/journey');
     const { startHarness } = require('../scripts/ui-offline-harness');
     const j = await setupJourney();
-    t.after(() => j.stop());
+    let harness;
+    t.after(async () => {
+        try { await harness?.close(); } finally { await j.stop(); }
+    });
     const { A, B, C, stack, stub, call, post, webhook, intentEvent, connect } = j;
     connect(B.user.id, true);
 
@@ -95,8 +98,7 @@ test('boutons financiers restants : devis, annulation, historique, décisions', 
     const transfersBefore = stub.state.transfers.size;
 
     const phone = process.env.LYANN_UI_ENGINE === 'webkit';
-    const harness = await startHarness({ engine: phone ? 'webkit' : 'chromium', live: { stackUrl: stack.url, anonKey: stack.anonKey, apiUrl: stack.apiUrl } });
-    t.after(() => harness.close());
+    harness = await startHarness({ engine: phone ? 'webkit' : 'chromium', live: { stackUrl: stack.url, anonKey: stack.anonKey, apiUrl: stack.apiUrl } });
 
     async function login(email, pagePath) {
         const session = await harness.open({ width: phone ? 390 : 1400, height: phone ? 844 : 1200, path: pagePath, settle: 400 });

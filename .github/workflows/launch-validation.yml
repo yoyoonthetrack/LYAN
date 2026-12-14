@@ -104,5 +104,5 @@ jobs:
       - name: Isolated mobile financial flows and two independent accounts
         run: |
           set -eo pipefail
-          node --test --test-reporter=tap --test-concurrency=2 tests/qa-local-{finance-buttons,finance-remaining,ui-fee-display,ui-journey}.test.js | tee "$RUNNER_TEMP/mobile.tap"
+          LYANN_UI_ENGINE=webkit node --test --test-reporter=tap --test-concurrency=2 tests/qa-local-{finance-buttons,finance-remaining,ui-fee-display,ui-journey}.test.js | tee "$RUNNER_TEMP/mobile.tap"
           grep -Eq '^# skipped 0$' "$RUNNER_TEMP/mobile.tap"

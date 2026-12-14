@@ -23,7 +23,10 @@ for (const engine of ['chromium', 'webkit']) {
         const { setupJourney } = require('../scripts/qa/lib/journey');
         const { startHarness } = require('../scripts/ui-offline-harness');
         const j = await setupJourney();
-        t.after(() => j.stop());
+        let harness;
+        t.after(async () => {
+            try { await harness?.close(); } finally { await j.stop(); }
+        });
         const { A, B, stack, deal, connect, emails, PASSWORD } = j;
         connect(B.user.id, true);
 
@@ -31,8 +34,7 @@ for (const engine of ['chromium', 'webkit']) {
         stack.db.query(fs.readFileSync(path.join(__dirname, '..', '110_fee_policy_activate_v2_5_5.sql'), 'utf8'));
         await deal('Nouveau UI', ONE(180));
 
-        const harness = await startHarness({ engine, live: { stackUrl: stack.url, anonKey: stack.anonKey, apiUrl: stack.apiUrl } });
-        t.after(() => harness.close());
+        harness = await startHarness({ engine, live: { stackUrl: stack.url, anonKey: stack.anonKey, apiUrl: stack.apiUrl } });
 
         async function login(email) {
             const session = await harness.open({ width: 1280, height: 900, path: 'bienvenue.html', settle: 1000 });
