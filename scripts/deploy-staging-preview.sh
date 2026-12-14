@@ -1,5 +1,5 @@
 #!/bin/sh
-# PREPARED, NOT RUN. Isolated Preview of lyann-staging-preview only (Phase 3.2C-6: reproducible package).
+# Isolated Preview of lyann-staging-preview only (Phase 3.2C-6: reproducible package).
 # Never uses --prod / --environment production, never touches an alias or staging.lyann.app, never targets the project lyan.
 # A Preview deployment gets its own URL (lyann-staging-preview-<id>-yoyo-d85d.vercel.app), registers no cron and gets only the Preview variables.
 # Needs its own explicit authorization: LYANN_AUTHORIZE_STAGING_PREVIEW=1. Dry run: LYANN_STAGING_PREVIEW_DRY_RUN=1 (builds the package, prints the command, deploys nothing).
@@ -35,8 +35,14 @@ cp .vercel/project.json "$PACKAGE_DIR/.vercel/project.json"
 echo "Paquet : ${FILE_COUNT} fichiers, commit ${RELEASE_SHA}, empreinte ${PACKAGE_SHA}"
 echo "Dossier : ${PACKAGE_DIR} (preuves : ${PACKAGE_ROOT}/evidence)"
 
-DEPLOY_CMD="npx vercel deploy --local-config vercel.staging-preview.json --project ${VERCEL_PROJECT_ID} --scope ${VERCEL_ORG_ID} --environment preview --yes"
-BUILD_FLAGS="--build-env LYANN_VERCEL_CLI_DEPLOY=1 --build-env VERCEL_PROJECT_NAME=lyann-staging-preview --build-env LYANN_RELEASE_SHA=${RELEASE_SHA} --env LYANN_RELEASE_SHA=${RELEASE_SHA} --meta lyannReleaseSha=${RELEASE_SHA} --meta lyannPackageSha256=${PACKAGE_SHA}"
+# Réutiliser la CLI installée lorsqu’elle est disponible, y compris hors ligne.
+CLI="npx vercel"
+if [ "${LYANN_USE_INSTALLED_VERCEL:-0}" = "1" ]; then
+  command -v vercel >/dev/null || { echo "CLI Vercel absente"; exit 1; }
+  CLI="vercel"
+fi
+DEPLOY_CMD="$CLI deploy --local-config vercel.staging-preview.json --project ${VERCEL_PROJECT_ID} --scope ${VERCEL_ORG_ID} --environment preview --yes"
+BUILD_FLAGS="--env MAIL_MODE=dry-run --env PUSH_AUTOMATIC_ENABLED=false --build-env LYANN_VERCEL_CLI_DEPLOY=1 --build-env VERCEL_PROJECT_NAME=lyann-staging-preview --build-env LYANN_RELEASE_SHA=${RELEASE_SHA} --env LYANN_RELEASE_SHA=${RELEASE_SHA} --meta lyannReleaseSha=${RELEASE_SHA} --meta lyannPackageSha256=${PACKAGE_SHA}"
 
 if [ "${LYANN_STAGING_PREVIEW_DRY_RUN:-}" = "1" ]; then
   echo "DRY ${DEPLOY_CMD} ${BUILD_FLAGS}"
