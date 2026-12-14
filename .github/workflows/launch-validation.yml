@@ -104,5 +104,14 @@ jobs:
       - name: Isolated mobile financial flows and two independent accounts
         run: |
           set -eo pipefail
-          LYANN_UI_ENGINE=webkit node --test --test-reporter=tap --test-concurrency=2 tests/qa-local-{finance-buttons,finance-remaining,ui-fee-display,ui-journey}.test.js | tee "$RUNNER_TEMP/mobile.tap"
-          grep -Eq '^# skipped 0$' "$RUNNER_TEMP/mobile.tap"
+          export LYANN_UI_ENGINE=webkit
+          failures=0
+          for suite in finance-buttons finance-remaining ui-fee-display ui-journey; do
+            report="$RUNNER_TEMP/$suite.tap"
+            if ! timeout -k 10s 6m node --test --test-isolation=none --test-reporter=tap "tests/qa-local-$suite.test.js" | tee "$report"; then
+              failures=1
+            fi
+            grep -Eq '^# skipped 0$' "$report" || failures=1
+            grep -Eq '^# cancelled 0$' "$report" || failures=1
+          done
+          exit "$failures"

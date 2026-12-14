@@ -27,7 +27,7 @@ if [[ "${LYANN_GRADLE_OFFLINE:-0}" == 1 ]]; then flags+=(--offline); fi
 python3 <<'PY'
 from pathlib import Path
 from zipfile import ZipFile
-import hashlib
+import hashlib, json
 apk = Path('android/app/build/outputs/apk/debug/app-debug.apk')
 with ZipFile(apk) as z:
     assert z.testzip() is None
@@ -36,6 +36,14 @@ with ZipFile(apk) as z:
     root = Path('www')
     files = [p for p in root.rglob('*') if p.is_file()]
     assert (root/'index.html') in files
+    # AAPT excludes hidden build metadata. Verify its digest here and every glyph in the APK.
+    metadata = 'assets/maps/glyphs/.nunito-glyphs-manifest.json'
+    pinned = json.loads(Path('config/map-assets.sha256.json').read_text())['files']
+    for name, digest in pinned.items():
+        if name.startswith('assets/maps/glyphs/'):
+            assert hashlib.sha256((root/name).read_bytes()).hexdigest() == digest, name
+    assert metadata in pinned
+    files.remove(root/metadata)
     for p in files:
         content = z.read('assets/public/'+p.relative_to(root).as_posix())
         assert content == p.read_bytes(), p

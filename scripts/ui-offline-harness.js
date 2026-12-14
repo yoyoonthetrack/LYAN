@@ -106,7 +106,10 @@ async function startHarness({ engine = 'webkit', fixtures = require('./ui-offlin
     if (live) for (const value of Object.values(live)) if (!/^https?:\/\/127\.0\.0\.1(:\d+)?$/.test(String(value)) && !/^eyJ/.test(String(value))) throw new Error('mode pile locale : 127.0.0.1 uniquement');
     const server = await serve(fixtures, safeArea, mobile, live);
     const origin = `http://127.0.0.1:${server.address().port}`;
-    const browser = await (engine === 'chromium' ? chromium : webkit).launch();
+    const browser = await (engine === 'chromium' ? chromium : webkit).launch().catch(error => {
+        server.close();
+        throw error;
+    });
     const forbidden = [];
     const external = [];
     const log = [];
@@ -182,7 +185,12 @@ async function startHarness({ engine = 'webkit', fixtures = require('./ui-offlin
 
     return {
         origin, open, log, forbidden, external,
-        close: async () => { await browser.close(); server.close(); },
+        close: async () => {
+            try { await browser.close(); } finally {
+                server.close();
+                server.closeAllConnections?.();
+            }
+        },
         assertIsolated() { if (forbidden.length) throw new Error(`Requête vers un projet interdit : ${forbidden.length}`); }
     };
 }
