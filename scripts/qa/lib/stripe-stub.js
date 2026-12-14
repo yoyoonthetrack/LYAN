@@ -48,6 +48,9 @@ async function startStripeStub() {
     const handlers = [];
     const route = (method, pattern, fn) => handlers.push({ method, pattern: new RegExp(`^${pattern}$`), fn });
 
+    // Identité fixe de la plateforme fictive, indépendante des comptes Connect.
+    route('GET', '/v1/account', () => ({id:'acct_1LyannQAOnly', object:'account', livemode:false}));
+
     route('POST', '/v1/payment_intents', ({ body }) => {
         const armed = failIfArmed('payment_intent');
         if (armed) return [armed.status || 500, { error: { type: 'api_error', message: armed.message || 'panne simulée de Stripe' } }];

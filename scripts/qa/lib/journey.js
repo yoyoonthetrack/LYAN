@@ -39,7 +39,7 @@ async function setupJourney(options = {}) {
     const apiEnv = {
         NODE_OPTIONS: `--require ${path.join(ROOT, 'scripts', 'qa', 'lib', 'stripe-stub-preload.js')}`,
         LYANN_QA_STRIPE_STUB_PORT: String(stub.port),
-        STRIPE_SECRET_KEY: 'sk_test_local_qa_only',
+        STRIPE_SECRET_KEY: 'sk_test_51' + 'LyannQAOnly' + '_local_stub',
         STRIPE_PUBLISHABLE_KEY: 'pk_test_local_qa_only',
         STRIPE_WEBHOOK_SECRET: WHSEC,
         ...(options.apiEnv || {})

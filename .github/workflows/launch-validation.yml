@@ -38,7 +38,10 @@ jobs:
         run: |
           set -eo pipefail
           node --test --test-reporter=tap --test-concurrency=1 tests/fee-policy-rollback.test.js tests/fee-policy-v2-journey.test.js tests/finance-real-schema-sql.test.js | tee "$RUNNER_TEMP/financial.tap"
-          grep -Eq '^# pass 3$' "$RUNNER_TEMP/financial.tap"
+          # Les trois suites contiennent aussi des sous-tests.
+          test "$(grep -Ec '^ok [123] - ' "$RUNNER_TEMP/financial.tap")" -eq 3
+          grep -Eq '^# skipped 0$' "$RUNNER_TEMP/financial.tap"
+          grep -Eq '^# fail 0$' "$RUNNER_TEMP/financial.tap"
       - name: Admin, Support and Marketing
         if: always()
         run: node --test tests/admin-*.test.js tests/studio-integration.test.js tests/support-desk.test.js marketing/*.test.js
