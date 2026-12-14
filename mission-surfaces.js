@@ -388,6 +388,23 @@
         } else if (typeof window.paintDealRecaps === 'function' && actionsHost) {
             window.paintDealRecaps(actionsHost, scopedQuotes, { allowThreadPanel: true });
         }
+        // Utiliser le devis effectivement affiché par la fiche, et non le premier du fil.
+        if ((quote?.id || dossier.requestId) && window.LYANN_ROUTER) {
+            const support = document.createElement('button');
+            support.type = 'button';
+            support.className = 'btn btn-outline btn-sm';
+            support.textContent = 'Support LYANN';
+            support.addEventListener('click', (event) => {
+                event.stopPropagation();
+                exit?.click();
+                window.LYANN_ROUTER.go('support', {
+                    entityType: quote?.id ? 'quote' : 'request',
+                    entityId: quote?.id || dossier.requestId,
+                    requestId: dossier.requestId
+                });
+            });
+            shell.appendChild(support);
+        }
         const previous = (quotes || dossier.quotes || []).filter((item) => item && item.status === 'REJECTED');
         if (historyHost && previous.length) {
             previous.forEach((item) => {

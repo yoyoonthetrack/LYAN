@@ -90,11 +90,18 @@ window.upgradeLyannStarSelects = function(root) {
     });
 };
 
-function noteSupportThread(contactId, conversationId) {
+function activeSupportLink(contactId) {
+    return isLyannSupportContact(contactId) && currentChatContact?.id === contactId
+        ? currentChatContact.supportLink || null : null;
+}
+
+async function noteSupportThread(contactId, conversationId, supportLink) {
     const client = window.LYANN_API_CLIENT;
     if (!conversationId || !client || typeof client.authorizedBackendJson !== 'function') return;
     if (!isLyannSupportContact(contactId)) return;
-    const link = window.__lyannSupportLink || {};
+    const link = supportLink || {};
+    // Le premier envoi peut finir avant la création du ticket depuis le dossier.
+    if (link.opening) await link.opening;
     client.authorizedBackendJson('/v1/me/support/touch', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -207,23 +214,6 @@ function paintCompactThreadBanner(banner, { kicker, title, meta, requestId, onOp
             onOpen(event);
         });
         actions.appendChild(open);
-        if (requestId && window.LYANN_ROUTER) {
-            const support = document.createElement('button');
-            support.type = 'button';
-            support.className = 'lyann-thread-context-open';
-            support.textContent = 'Support';
-            support.addEventListener('click', (event) => {
-                event.stopPropagation();
-                const dossier = currentChatContact && currentChatContact.activeDossier;
-                const quote = dossier && Array.isArray(dossier.quotes) ? dossier.quotes[0] : null;
-                window.LYANN_ROUTER.go('support', {
-                    entityType: quote && quote.id ? 'quote' : 'request',
-                    entityId: quote && quote.id ? quote.id : requestId,
-                    requestId
-                });
-            });
-            actions.appendChild(support);
-        }
         banner.onclick = (event) => {
             if (event.target.closest('button')) return;
             onOpen(event);
@@ -1385,11 +1375,12 @@ async function addMessageToContact(contactId, msgObj) {
 }
 window.addMessageToContact = addMessageToContact;
 
-async function deliverTextMessage(contactId, normalizedMsg, optimisticNode) {
+async function deliverTextMessage(contactId, normalizedMsg, optimisticNode, supportLink = activeSupportLink(contactId)) {
     const userId = getMyId();
     outgoingSends.set(normalizedMsg.id, {
         kind: 'text',
         contactId,
+        supportLink,
         clientId: normalizedMsg.id,
         text: normalizedMsg.text || '',
         node: optimisticNode
@@ -1405,7 +1396,9 @@ async function deliverTextMessage(contactId, normalizedMsg, optimisticNode) {
         trackOptimistic(contactId, optimisticNode, normalizedMsg.text || '', normalizedMsg.id);
     }
     try {
-        const { data: convRes } = await window.LYANN_API_CLIENT.getOrCreateConversation(userId, contactId);
+        const { data: convRes } = isLyannSupportContact(contactId) && window.LYANN_API_CLIENT.openSupportConversation
+            ? await window.LYANN_API_CLIENT.openSupportConversation()
+            : await window.LYANN_API_CLIENT.getOrCreateConversation(userId, contactId);
         if (!convRes || !convRes.id) throw new Error("Impossible d'initialiser la conversation.");
         const sharedConvId = convRes.id;
         const contentToSave = normalizedMsg.type === 'transactional' ? JSON.stringify(normalizedMsg.txData) : normalizedMsg.text;
@@ -1427,7 +1420,7 @@ async function deliverTextMessage(contactId, normalizedMsg, optimisticNode) {
         if (optimisticNode) console.log('[CHAT] reconciled');
         outgoingSends.delete(normalizedMsg.id);
         const noted = window.LYANN_MESSAGING_REPOSITORY?.noteIncomingPreview?.(userId, sharedConvId, contentToSave, sentRow?.created_at, { unread: false, message_type: normalizedMsg.messageType || null });
-        if (typeof noteSupportThread === 'function') noteSupportThread(contactId, sharedConvId);
+        if (typeof noteSupportThread === 'function') noteSupportThread(contactId, sharedConvId, supportLink);
         publishChatActivity({
             contactId: noted?.contactId || contactId,
             preview: noted?.preview || inboxPreviewText(contentToSave),
@@ -1490,10 +1483,11 @@ function noteThreadTiming(phase, startedAt) {
     note.textContent = 'lyann-perf ' + parts.join(' ');
 }
 
-window.__LYANN_CHAT_CORE_OPEN = async function (name, avatar, contactId = name, initialNeed = null) {
+window.__LYANN_CHAT_CORE_OPEN = async function (name, avatar, contactId = name, initialNeed = null, supportLink = null) {
     const openedAt = performance.now();
     window.__LYANN_THREAD_TIMING = { openedAt: openedAt };
     const generation = ++threadGeneration;
+    clearAttachPreview();
     cancelDealContextRefresh();
     const isUUID = (str) => typeof window.isUUID === 'function' ? window.isUUID(str) : (typeof str === 'string' && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(str));
     const openingDirect = Boolean(initialNeed && initialNeed.direct && !initialNeed.requestId);
@@ -1522,7 +1516,7 @@ window.__LYANN_CHAT_CORE_OPEN = async function (name, avatar, contactId = name, 
     if (initialHeaderAvatar && (displayName === 'Support LYANN' || displayName === 'Aide LYANN')) initialHeaderAvatar.src = 'logo-app-256.png';
     else if (initialHeaderAvatar && displayAvatar) initialHeaderAvatar.src = displayAvatar;
 
-    currentChatContact = { id: contactId, name: displayName, avatar: displayAvatar };
+    currentChatContact = { id: contactId, supportLink, name: displayName, avatar: displayAvatar };
     if (typeof resetDossierCaches === 'function') resetDossierCaches();
     if (typeof dossierSession !== 'undefined' && dossierSession.clear) dossierSession.clear();
     noteDealContextConversation(currentChatContact);
@@ -1609,7 +1603,7 @@ window.__LYANN_CHAT_CORE_OPEN = async function (name, avatar, contactId = name, 
     const carriedReady = currentChatContact && String(currentChatContact.id) === String(contactId) && currentChatContact.dealContextReady === true;
     const carriedQuote = currentChatContact && String(currentChatContact.id) === String(contactId) ? currentChatContact.serverDossierQuote : null;
     const carriedInbox = currentChatContact && String(currentChatContact.id) === String(contactId) ? currentChatContact : null;
-    currentChatContact = { id: contactId, name: displayName, avatar: displayAvatar, dealContextReady: false };
+    currentChatContact = { id: contactId, supportLink, name: displayName, avatar: displayAvatar, dealContextReady: false };
     if (carriedReady) currentChatContact.dealContextReady = true;
     if (carriedQuote) currentChatContact.serverDossierQuote = carriedQuote;
     if (carriedInbox) {
@@ -1837,6 +1831,7 @@ window.refreshChatUI = async function (options = {}) {
     if (supportThread && window.LYANN_API_CLIENT?.openSupportConversation) {
         try {
             const opened = await window.LYANN_API_CLIENT.openSupportConversation();
+            if (token !== chatRefreshToken || currentChatContact?.id !== contactId) return;
             if (opened?.data?.id) {
                 sharedConvId = opened.data.id;
                 currentChatContact.conversationId = sharedConvId;
@@ -1845,6 +1840,7 @@ window.refreshChatUI = async function (options = {}) {
     } else if (!sharedConvId && window.LYANN_API_CLIENT && typeof window.LYANN_API_CLIENT.getOrCreateConversation === 'function' && currentChatContact.id && currentChatContact.id !== 'me') {
         try {
             const convRes = await window.LYANN_API_CLIENT.getOrCreateConversation(myUserId, currentChatContact.id);
+            if (token !== chatRefreshToken || currentChatContact?.id !== contactId) return;
             if (convRes && convRes.data && convRes.data.id) {
                 sharedConvId = convRes.data.id;
                 currentChatContact.conversationId = sharedConvId;
@@ -9103,13 +9099,14 @@ async function stageChatAttachment(file, kind, options) {
         chatToast('Ouvrez une conversation avant d’ajouter un fichier.');
         return;
     }
+    const generation = threadGeneration;
     const check = validateChatFile(file, kind);
     if (!check.ok) {
         chatToast(check.message);
         return;
     }
     if (kind === 'video' && !(options && options.skipDurationCheck)) {
-        if (!(await enforceVideoDuration(file))) return;
+        if (!(await enforceVideoDuration(file)) || generation !== threadGeneration) return;
     }
     clearAttachPreview();
     const localUrl = kind === 'photo' || kind === 'video' ? URL.createObjectURL(file) : '';
@@ -9118,18 +9115,19 @@ async function stageChatAttachment(file, kind, options) {
 
 async function sendChatAttachment(file, kind, options) {
     if (!currentChatContact?.id) return;
+    const generation = threadGeneration;
     const check = validateChatFile(file, kind);
     if (!check.ok) {
         chatToast(check.message);
         return;
     }
     if (kind === 'video' && !(options && options.skipDurationCheck)) {
-        if (!(await enforceVideoDuration(file))) return;
+        if (!(await enforceVideoDuration(file)) || generation !== threadGeneration) return;
     }
     const clientId = createOptimisticClientId();
     const localUrl = kind === 'photo' || kind === 'video' ? URL.createObjectURL(file) : '';
     const node = renderOptimisticAttachment({ clientId, kind, file, localUrl, name: file.name, size: file.size });
-    outgoingSends.set(clientId, { kind, contactId: currentChatContact.id, clientId, file, node, localUrl, name: file.name, size: file.size, mime: check.mime, ext: check.ext, abortController: typeof AbortController !== 'undefined' ? new AbortController() : null });
+    outgoingSends.set(clientId, { kind, supportLink: activeSupportLink(currentChatContact.id), contactId: currentChatContact.id, clientId, file, node, localUrl, name: file.name, size: file.size, mime: check.mime, ext: check.ext, abortController: typeof AbortController !== 'undefined' ? new AbortController() : null });
     await deliverAttachment(clientId);
 }
 
@@ -9165,7 +9163,9 @@ async function deliverAttachment(clientId) {
     setOptimisticState(job.node, 'sending');
     let uploadedPath = '';
     try {
-        const { data: convRes } = await window.LYANN_API_CLIENT.getOrCreateConversation(userId, job.contactId);
+        const { data: convRes } = isLyannSupportContact(job.contactId) && window.LYANN_API_CLIENT.openSupportConversation
+            ? await window.LYANN_API_CLIENT.openSupportConversation()
+            : await window.LYANN_API_CLIENT.getOrCreateConversation(userId, job.contactId);
         if (!convRes?.id) throw new Error("Impossible d'initialiser la conversation.");
         const sharedConvId = convRes.id;
         if (currentChatContact && currentChatContact.id === job.contactId) currentChatContact.conversationId = sharedConvId;
@@ -9205,7 +9205,7 @@ async function deliverAttachment(clientId) {
             attachment_name: job.name,
             unread: false
         });
-        if (typeof noteSupportThread === 'function') noteSupportThread(job.contactId, sharedConvId);
+        if (typeof noteSupportThread === 'function') noteSupportThread(job.contactId, sharedConvId, job.supportLink);
         publishChatActivity({
             contactId: noted?.contactId || job.contactId,
             preview: noted?.preview || (job.kind === 'photo' ? '📷 Photo' : (job.kind === 'video' ? '🎬 Vidéo' : ('📄 ' + (job.name || 'Document')))),
@@ -9265,7 +9265,7 @@ async function retryOutgoing(clientId) {
     }
     if (job.kind === 'text') {
         setOptimisticState(job.node, 'sending');
-        await deliverTextMessage(job.contactId, { id: job.clientId, type: 'text', text: job.text, sender: 'me', timestamp: Date.now() }, job.node);
+        await deliverTextMessage(job.contactId, { id: job.clientId, type: 'text', text: job.text, sender: 'me', timestamp: Date.now() }, job.node, job.supportLink || null);
         return;
     }
     await deliverAttachment(clientId);

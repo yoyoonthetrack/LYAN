@@ -608,9 +608,11 @@
   register('support', async (payload = {}) => {
     if (knownLoggedOut()) return openLoginPrompt();
     const client = window.LYANN_API_CLIENT || window.apiClient;
-    const entityType = payload.entityType || payload.entity_type || (payload.requestId ? 'request' : '');
-    const entityId = payload.entityId || payload.entity_id || payload.requestId || '';
-    window.__lyannSupportLink = entityType && entityId ? { entityType, entityId, requestId: payload.requestId || null } : null;
+    const epoch = window.__lyannNavEpoch;
+    const entityType = payload.entityType || payload.entity_type || (payload.quoteId ? 'quote' : 'request');
+    const entityId = payload.entityId || payload.entity_id || (entityType === 'quote' ? payload.quoteId : entityType === 'request' ? payload.requestId : null);
+    const supportLink = entityId && ['quote','request','mission','milestone','payment','dispute'].includes(entityType)
+      ? {entityType, entityId} : null;
     let supportId = window.LYANN_SUPPORT_USER_ID || null;
     let conversationId = null;
     try {
@@ -620,26 +622,27 @@
     } catch (_) {
       supportId = await client?.getSupportUserId?.() || supportId;
     }
+    if (epoch !== window.__lyannNavEpoch) return false;
     if (!supportId) {
       if (typeof window.showLyanToast === 'function') {
         window.showLyanToast('L’aide LYANN n’est pas encore disponible. Réessayez après la mise à jour serveur.', 'ℹ️');
       }
       return false;
     }
-    if (conversationId && window.__lyannSupportLink && client?.authorizedBackendJson) {
-      client.authorizedBackendJson('/v1/me/support/touch', {
+    if (conversationId && supportLink && client?.authorizedBackendJson) {
+      supportLink.opening = client.authorizedBackendJson('/v1/me/support/touch', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           conversation_id: conversationId,
-          entity_type: window.__lyannSupportLink.entityType,
-          entity_id: window.__lyannSupportLink.entityId
+          entity_type: supportLink.entityType,
+          entity_id: supportLink.entityId
         })
       }).catch(() => {});
     }
     const messaging = window.LYANN_MESSAGING;
     if (messaging) {
-      return messaging.openConversation({ contactId: supportId, name: 'Support LYANN', conversationId });
+      return messaging.openConversation({ contactId: supportId, name: 'Support LYANN', conversationId, supportLink });
     }
     const params = new URLSearchParams({ action: 'messages', contact: supportId, name: 'Support LYANN' });
     return hardNavigate(`discover.html?${params.toString()}`);

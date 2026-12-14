@@ -1016,7 +1016,7 @@
                         }
                         : null)
                     || (options.direct ? { direct: true } : null));
-            await legacyOpenConversation(name, avatar, contactId, threadNeed);
+            await legacyOpenConversation(name, avatar, contactId, threadNeed, supportThread ? options.supportLink || null : null);
             if (openToken !== window.__lyannOpenToken || !document.body.classList.contains('chat-conversation-open')) return true;
             if (!supportThread && options.scopeSource === 'notification' && (options.requestId || options.missionId || options.milestoneId)) {
                 const surfaces = window.LYANN_MISSION_SURFACES;

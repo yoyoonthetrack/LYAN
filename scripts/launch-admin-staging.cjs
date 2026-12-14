@@ -33,7 +33,8 @@ const server=http.createServer((req,res)=>{
  if(pathname.includes('..')||pathname.includes('\\')||pathname.includes('%'))return deny()
  if(pathname.startsWith('/v1/')){
     if(!/^\/v1\/(runtime\/identity$|admin\/|me\/support\/|marketing\/preference$)/.test(pathname))return deny()
-    if(!['GET','HEAD','OPTIONS'].includes(req.method)&&!/^\/v1\/admin\/(marketing(?:\/|$)|support\/|session\/start$|operations\/helpdesk(?:\/|$))/.test(pathname))return deny()
+    const memberPost=req.method==='POST' && ['/v1/me/support/touch','/v1/marketing/preference'].includes(pathname)
+    if(!memberPost&&!['GET','HEAD','OPTIONS'].includes(req.method)&&!/^\/v1\/admin\/(marketing(?:\/|$)|support\/|session\/start$|operations\/helpdesk(?:\/|$))/.test(pathname))return deny()
  }else if(!/^\/(?:[\w-]+(?:\.(?:html|js|css|svg|png|webp|jpg))?|(?:assets|vendor|sounds)\/[\w./-]+|marketing\/(?:email|admin|targeting|preference)\.js)?$/.test(pathname))return deny()
  res.setHeader('Content-Security-Policy',"connect-src 'self' "+url+" wss://"+ref+".supabase.co; frame-ancestors 'none'; base-uri 'self'")
  res.setHeader('Referrer-Policy','no-referrer')
