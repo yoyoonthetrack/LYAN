@@ -7564,13 +7564,14 @@ function buildDossierMoney(quote, liveMilestones, policy) {
             addRow(rows, 'Net prévu après commission', dossierEuros(forecast.providerNetCents), 'is-total');
         } else {
             addRow(rows, 'Frais de protection LYANN', dossierEuros(forecast.customerFeeCents));
-            addRow(rows, 'Total à payer', dossierEuros(forecast.customerTotalCents), 'is-total');
+            const underway = breakdown && (breakdown.secured.count || breakdown.released.count || breakdown.refunded.count || breakdown.refunded.unknownCount);
+            addRow(rows, underway ? 'Total du devis, frais inclus' : 'Total à payer', dossierEuros(forecast.customerTotalCents), 'is-total');
         }
         section.appendChild(rows);
         if (liveMilestones.length > 1) {
             const note = document.createElement('p');
             note.className = 'chat-dossier-money-note';
-            note.textContent = 'Le total est réglé jalon par jalon : chaque paiement ne couvre que son jalon.';
+            note.textContent = 'Le règlement se fait par étapes et chaque paiement ne couvre que son jalon.';
             section.appendChild(note);
         }
     }
@@ -7596,11 +7597,22 @@ function buildDossierMoney(quote, liveMilestones, policy) {
         if (refunded.unknownCount) { addRow(progress, 'Remboursement enregistré', 'montant à confirmer'); shown += 1; }
         if (shown && breakdown.remaining.count) {
             addRow(progress, 'Reste à financer (prestation)', dossierEuros(breakdown.remaining.serviceCents));
-            addRow(progress, 'Reste à payer, frais inclus', dossierEuros(breakdown.remaining.totalCents), 'is-strong');
+            addRow(progress, viewerIsProvider ? 'Reste à payer par le demandeur, frais inclus' : 'Reste à payer, frais inclus', dossierEuros(breakdown.remaining.totalCents), 'is-strong');
         } else if (shown) {
             addRow(progress, 'Reste à financer', dossierEuros(0));
         }
         if (shown) section.appendChild(progress);
+        if (!refunded.unknownCount && (breakdown.secured.serviceCents || (viewerIsProvider && breakdown.released.serviceCents))) {
+            const note = document.createElement('p');
+            note.className = 'chat-dossier-money-note';
+            const hints = [];
+            if (breakdown.secured.serviceCents) hints.push(viewerIsProvider
+                ? 'La somme sécurisée n’est pas encore libérée en votre faveur.'
+                : 'La somme sécurisée a déjà été payée. Elle n’est pas encore libérée au Lyanneur.');
+            if (viewerIsProvider && breakdown.released.serviceCents) hints.push('La libération des fonds et leur arrivée sur votre compte bancaire sont deux étapes distinctes.');
+            note.textContent = hints.join(' ');
+            section.appendChild(note);
+        }
         if (hasCancelled) {
             const details = document.createElement('details');
             details.className = 'chat-dossier-cancelled';
@@ -7713,8 +7725,10 @@ function dossierCompactAmount(quote, milestones, viewerIsProvider) {
         const secured = breakdown && breakdown.secured;
         const refunded = breakdown && breakdown.refunded;
         if (acceptedCancel) return { label: 'Déjà payé', value: dossierEuros(forecast.customerTotalCents) };
+        if (refunded && refunded.unknownCount && !(remaining && remaining.count)) return { label: 'Remboursement enregistré', value: 'Montant à confirmer' };
         if (refunded && refunded.count && !(remaining && remaining.count) && !(secured && secured.count) && !(released && released.count)) {
-            const refundValue = refunded.totalCents > 0 ? dossierEuros(refunded.totalCents) : dossierEuros(forecast.customerTotalCents);
+            if (!(refunded.totalCents > 0)) return { label: 'Remboursement enregistré', value: 'Montant à confirmer' };
+            const refundValue = dossierEuros(refunded.totalCents);
             return { label: 'Remboursement effectué', value: refundValue };
         }
         if (settled) return { label: 'Fonds libérés', value: dossierEuros(forecast.customerTotalCents) };
@@ -7795,6 +7809,7 @@ function paintActiveDossierCard() {
     const toggle = document.createElement('button');
     toggle.type = 'button';
     toggle.className = 'chat-dossier-toggle';
+    toggle.setAttribute('aria-controls', 'chatActiveDossierDetails');
     toggle.setAttribute('aria-expanded', keepDetails ? 'true' : 'false');
     toggle.setAttribute('aria-label', keepDetails ? 'Replier le détail du dossier' : 'Déplier le détail du dossier');
     const caret = document.createElement('i');
@@ -7814,6 +7829,7 @@ function paintActiveDossierCard() {
     card.appendChild(head);
     bindDossierDetailCollapse();
     const body = document.createElement('div');
+    body.id = 'chatActiveDossierDetails';
     body.className = 'chat-timeline-body';
     // Récapitulatif financier (affichage seulement) : prestation, frais, total à payer, puis avancement par état de jalon.
     const policy = window.LYANN_FINANCE_POLICY_UI;

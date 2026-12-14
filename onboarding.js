@@ -1053,11 +1053,18 @@ runOnDomReady(() => {
                     const normErr = (window.LYANN_API_CLIENT && window.LYANN_API_CLIENT.normalizeAuthError)
                         ? window.LYANN_API_CLIENT.normalizeAuthError(err)
                         : err;
+                    if (normErr.code === 'email_address_invalid') {
+                        currentStep = 0;
+                        updateStepsUI();
+                        await (window.lyannAlert ? window.lyannAlert(normErr.message) : alert(normErr.message));
+                        document.getElementById('obEmail')?.focus();
+                        return;
+                    }
                     if (window.lyannAlert) window.lyannAlert('Erreur lors de l’inscription : ' + (normErr.message || err.message));
                     else alert('Erreur lors de l’inscription : ' + (normErr.message || err.message));
                 } finally {
                     obNextBtn.disabled = false;
-                    obNextBtn.textContent = 'Créer mon compte';
+                    obNextBtn.textContent = currentStep === 0 ? 'Continuer' : 'Créer mon compte';
                 }
                 return;
             }

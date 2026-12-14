@@ -853,7 +853,7 @@
             if (!nextBtn) return;
             const originalBtnHtml = nextBtn.innerHTML;
             nextBtn.disabled = true;
-            nextBtn.innerHTML = '<i class="ph ph-spinner-gap spin-animation"></i> Enregistrement DB...';
+            nextBtn.innerHTML = '<i class="ph ph-spinner-gap spin-animation"></i> Enregistrement du profil…';
 
             try {
                 const cap = (value, fallback) => {

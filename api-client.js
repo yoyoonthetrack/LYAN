@@ -630,6 +630,9 @@ if (!window.getLyannDefaultAvatar) {
 function normalizeAuthError(error) {
     if (!error) return null;
     const msg = (error.message || '').toLowerCase();
+    if (error.code === 'email_address_invalid' || /email address.*invalid|invalid email address/.test(msg)) {
+        return { code: 'email_address_invalid', message: 'Cette adresse e-mail ne peut pas être utilisée. Vérifiez-la ou indiquez une autre adresse.' };
+    }
     if (msg.includes('invalid login credentials') || msg.includes('invalid credentials') || msg.includes('user not found') || msg.includes('wrong password')) {
         return { message: 'Adresse email ou mot de passe incorrect.' };
     }

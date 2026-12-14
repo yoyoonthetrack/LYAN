@@ -11,7 +11,7 @@
 
   const warm = { userId: null, conversations: null, messages: new Map(), byConversation: new Map(), at: 0 };
   const messageEpoch = new Map();
-  let warmPromise = null;
+  const warming = new Map();
 
   function bumpMessageEpoch(contactId) {
     if (!contactId) return 0;
@@ -312,99 +312,109 @@
         if (error) return null;
         return data || [];
       }
-      if (contactIds.length) {
-        try {
-          const detailed = await loadProfiles('id,first_name,last_name,avatar_url,is_pro_verified,is_verified,bio,city,territory,professional_status');
-          const profiles = detailed || await loadProfiles('id,first_name,last_name,avatar_url') || [];
-          for (const profile of profiles) profilesById.set(profile.id, profile);
-        } catch (_) {}
-        const missing = contactIds.filter((id) => !profilesById.has(id));
-        if (missing.length) {
-          try {
-            const { data: ownProfiles } = await client.supabase.from('profiles').select('id,first_name,last_name,avatar_url,is_pro_verified,is_verified').in('id', missing);
-            for (const profile of ownProfiles || []) profilesById.set(profile.id, profile);
-          } catch (_) {}
-        }
-      }
-
-      if (client.decoratePlanBadges) await client.decoratePlanBadges([...profilesById.values()]);
-
       const invitationsByConversation = new Map();
-      try {
-        const invitationResult = await client.supabase.from('request_invitations').select('id,conversation_id,request_id,requester_id,recipient_id,status,created_at').in('conversation_id', conversationIds);
-        if (!invitationResult.error) {
-          for (const invitation of invitationResult.data || []) {
-            if (!invitation.conversation_id) continue;
-            const list = invitationsByConversation.get(invitation.conversation_id) || [];
-            list.push(invitation);
-            invitationsByConversation.set(invitation.conversation_id, list);
-          }
-        }
-      } catch (_) {}
       const requestTitle = new Map();
       const requestCreatedAt = new Map();
-      const requestIds = [...new Set([...invitationsByConversation.values()].flat().map((item) => item.request_id).filter(Boolean))];
-      if (requestIds.length) {
-        try {
-          const requestResult = await client.supabase.from('requests').select('id,title,created_at').in('id', requestIds);
-          if (!requestResult.error) {
-            for (const request of requestResult.data || []) {
-              requestTitle.set(request.id, request.title || '');
-              if (request.created_at) requestCreatedAt.set(request.id, request.created_at);
-            }
-          }
-        } catch (_) {}
-      }
       const quoteStatusByInvitation = new Map();
       let quotesById = new Map();
-      const invitationIds = [...invitationsByConversation.values()].flat().map((item) => item.id).filter(Boolean);
-      if (invitationIds.length) {
-        try {
-          const quoteResult = await client.supabase.from('quotes').select('id,request_id,request_invitation_id,status,created_at,requester_id,provider_id').in('request_invitation_id', invitationIds).order('created_at', { ascending: false });
-          if (!quoteResult.error) {
-            for (const quote of quoteResult.data || []) {
-              if (quote.request_invitation_id && !quoteStatusByInvitation.has(quote.request_invitation_id)) {
-                quoteStatusByInvitation.set(quote.request_invitation_id, quote.status);
-              }
-            }
-            quotesById = new Map((quoteResult.data || []).filter((row) => row && row.id).map((row) => [String(row.id), row]));
-          }
-        } catch (_) {}
-      }
-      try {
-        const unreadResult = await client.supabase.from('messages').select('conversation_id').in('conversation_id', conversationIds).eq('is_read', false).neq('sender_id', userId);
-        if (!unreadResult.error && Array.isArray(unreadResult.data)) {
-          unreadCounts.clear();
-          for (const row of unreadResult.data) {
-            unreadConversations.add(row.conversation_id);
-            unreadCounts.set(row.conversation_id, (unreadCounts.get(row.conversation_id) || 0) + 1);
-          }
-        }
-      } catch (_) {}
-
       const missionStatus = new Map();
       const missionById = new Map();
       let missionChecked = !conversationMeta.error;
-      const missionIds = conversationMeta.error ? [] : [...new Set((conversationMeta.data || []).map((item) => item.mission_id).filter(Boolean))];
-      if (missionIds.length) {
+
+      async function loadContacts() {
+        if (contactIds.length) {
+          try {
+            const detailed = await loadProfiles('id,first_name,last_name,avatar_url,is_pro_verified,is_verified,bio,city,territory,professional_status');
+            const profiles = detailed || await loadProfiles('id,first_name,last_name,avatar_url') || [];
+            for (const profile of profiles) profilesById.set(profile.id, profile);
+          } catch (_) {}
+          const missing = contactIds.filter((id) => !profilesById.has(id));
+          if (missing.length) {
+            try {
+              const { data: ownProfiles } = await client.supabase.from('profiles').select('id,first_name,last_name,avatar_url,is_pro_verified,is_verified').in('id', missing);
+              for (const profile of ownProfiles || []) profilesById.set(profile.id, profile);
+            } catch (_) {}
+          }
+        }
+
+        if (client.decoratePlanBadges) await client.decoratePlanBadges([...profilesById.values()]);
+      }
+      async function loadDossiers() {
         try {
-          const missionResult = await client.supabase.from('missions').select('id,status,related_request_id,request_invitation_id').in('id', missionIds);
-          const rows = missionResult.error ? [] : (missionResult.data || []);
-          if (missionResult.error) {
-            missionChecked = false;
-            const fallback = await client.supabase.from('missions').select('id,status').in('id', missionIds);
-            if (!fallback.error) {
-              for (const mission of fallback.data || []) missionStatus.set(mission.id, mission.status);
+          const invitationResult = await client.supabase.from('request_invitations').select('id,conversation_id,request_id,requester_id,recipient_id,status,created_at').in('conversation_id', conversationIds);
+          if (!invitationResult.error) {
+            for (const invitation of invitationResult.data || []) {
+              if (!invitation.conversation_id) continue;
+              const list = invitationsByConversation.get(invitation.conversation_id) || [];
+              list.push(invitation);
+              invitationsByConversation.set(invitation.conversation_id, list);
             }
           }
-          for (const mission of rows) {
-            missionStatus.set(mission.id, mission.status);
-            missionById.set(mission.id, mission);
-          }
-        } catch (_) {
-          missionChecked = false;
+        } catch (_) {}
+        const requestIds = [...new Set([...invitationsByConversation.values()].flat().map((item) => item.request_id).filter(Boolean))];
+        if (requestIds.length) {
+          try {
+            const requestResult = await client.supabase.from('requests').select('id,title,created_at').in('id', requestIds);
+            if (!requestResult.error) {
+              for (const request of requestResult.data || []) {
+                requestTitle.set(request.id, request.title || '');
+                if (request.created_at) requestCreatedAt.set(request.id, request.created_at);
+              }
+            }
+          } catch (_) {}
+        }
+        const invitationIds = [...invitationsByConversation.values()].flat().map((item) => item.id).filter(Boolean);
+        if (invitationIds.length) {
+          try {
+            const quoteResult = await client.supabase.from('quotes').select('id,request_id,request_invitation_id,status,created_at,requester_id,provider_id').in('request_invitation_id', invitationIds).order('created_at', { ascending: false });
+            if (!quoteResult.error) {
+              for (const quote of quoteResult.data || []) {
+                if (quote.request_invitation_id && !quoteStatusByInvitation.has(quote.request_invitation_id)) {
+                  quoteStatusByInvitation.set(quote.request_invitation_id, quote.status);
+                }
+              }
+              quotesById = new Map((quoteResult.data || []).filter((row) => row && row.id).map((row) => [String(row.id), row]));
+            }
+          } catch (_) {}
         }
       }
+      async function loadUnread() {
+        try {
+          const unreadResult = await client.supabase.from('messages').select('conversation_id').in('conversation_id', conversationIds).eq('is_read', false).neq('sender_id', userId);
+          if (!unreadResult.error && Array.isArray(unreadResult.data)) {
+            unreadCounts.clear();
+            for (const row of unreadResult.data) {
+              unreadConversations.add(row.conversation_id);
+              unreadCounts.set(row.conversation_id, (unreadCounts.get(row.conversation_id) || 0) + 1);
+            }
+          }
+        } catch (_) {}
+      }
+      async function loadMissions() {
+        const missionIds = conversationMeta.error ? [] : [...new Set((conversationMeta.data || []).map((item) => item.mission_id).filter(Boolean))];
+        if (missionIds.length) {
+          try {
+            const missionResult = await client.supabase.from('missions').select('id,status,related_request_id,request_invitation_id').in('id', missionIds);
+            const rows = missionResult.error ? [] : (missionResult.data || []);
+            if (missionResult.error) {
+              missionChecked = false;
+              const fallback = await client.supabase.from('missions').select('id,status').in('id', missionIds);
+              if (!fallback.error) {
+                for (const mission of fallback.data || []) missionStatus.set(mission.id, mission.status);
+              }
+            }
+            for (const mission of rows) {
+              missionStatus.set(mission.id, mission.status);
+              missionById.set(mission.id, mission);
+            }
+          } catch (_) {
+            missionChecked = false;
+          }
+        }
+      }
+
+      // Les quatre lectures dépendent du fil, mais pas les unes des autres.
+      await Promise.all([loadContacts(), loadDossiers(), loadUnread(), loadMissions()]);
 
       function contactLabel(profile, isSupport) {
         if (isSupport) return SUPPORT_NAME;
@@ -677,15 +687,25 @@
 
   async function warmInbox(userId) {
     if (!userId) return [];
-    if (warmPromise) return warmPromise;
+    if (warming.has(userId)) return warming.get(userId);
     if (warm.userId === userId && warm.conversations && Date.now() - warm.at < 20000) return warm.conversations;
-    warmPromise = (async () => {
+    const warmPromise = (async () => {
       const rows = await listConversations(userId, { fresh: true });
       const recent = [...rows].sort((a, b) => new Date(b.lastMessageAt || 0) - new Date(a.lastMessageAt || 0)).slice(0, 5);
-      if (recent[0]) await getMessages(userId, recent[0].contactId, { fresh: true, limit: 50 }).catch(() => []);
-      await Promise.all(recent.slice(1).map((row) => getMessages(userId, row.contactId, { fresh: true, limit: 50 }).catch(() => [])));
+      // Réutiliser le fil déjà résolu, sauf si le contact apparaît dans plusieurs fils.
+      const counts = new Map();
+      for (const row of rows) counts.set(row.contactId, (counts.get(row.contactId) || 0) + 1);
+      const seen = new Set();
+      await Promise.all(recent.map(row => {
+        if (seen.has(row.contactId)) return;
+        seen.add(row.contactId);
+        return getMessages(userId, row.contactId, {
+          fresh: true, limit: 50, conversationId: counts.get(row.contactId) === 1 ? row.conversationId : null
+        }).catch(() => []);
+      }));
       return rows;
-    })().finally(() => { warmPromise = null; });
+    })().finally(() => { warming.delete(userId); });
+    warming.set(userId, warmPromise);
     return warmPromise;
   }
 

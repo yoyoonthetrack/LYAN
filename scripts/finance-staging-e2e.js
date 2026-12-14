@@ -1,6 +1,6 @@
 /**
  * Financial journey checks on Supabase Staging with Stripe TEST only.
- * Tarif direct + milestone quote, declined card, 3DS, retry, double click,
+ * Devis mono-jalon + milestone quote, declined card, 3DS, retry, double click,
  * webhook replay / out of order / wrong amount, dispute, release, Finances ledger.
  *
  * LYANN_FINANCE_API   API under test (default http://127.0.0.1:8098).
@@ -71,7 +71,8 @@ async function waitFor(read, accept, timeoutMs) {
 async function freshDeal(a, b, label, milestones) {
     const { data: requestRow, error: reqErr } = await a.client.from('requests').insert({
         requester_id: a.user.id,
-        visibility: 'PUBLIC',
+        visibility: 'DIRECT',
+        target_user_id: b.user.id,
         title: RUN + ' ' + label,
         description: 'Parcours financier Stripe test. Aucun paiement réel.',
         category: 'Jardinage',
@@ -150,10 +151,10 @@ async function main() {
     const config = await fetch(API + '/v1/payments/config').then((r) => r.json()).catch(() => ({}));
     record('Stripe en mode test', config.stripe_mode === 'test' && String(config.publishableKey || '').startsWith('pk_test_'), config.stripe_mode);
 
-    // ---------- A. Tarif direct ----------
-    const direct = await freshDeal(a, b, 'tarif direct', [{ title: 'Tonte', description: 'Tarif direct', amount: 25, percentage: 100 }]);
+    // ---------- A. Devis mono-jalon ----------
+    const direct = await freshDeal(a, b, 'devis mono-jalon', [{ title: 'Tonte', description: 'Devis mono-jalon', amount: 25, percentage: 100 }]);
     const acceptDirect = await a.client.rpc('accept_request_quote', { p_quote_id: direct.quoteId, p_expected_version: direct.version });
-    record('A. tarif direct accepté par le demandeur', !acceptDirect.error, acceptDirect.error && acceptDirect.error.message);
+    record('A. devis mono-jalon accepté par le demandeur', !acceptDirect.error, acceptDirect.error && acceptDirect.error.message);
     const acceptAgain = await a.client.rpc('accept_request_quote', { p_quote_id: direct.quoteId, p_expected_version: direct.version });
     record('A. second accept refusé (invariant 4)', !!acceptAgain.error, acceptAgain.error && acceptAgain.error.code);
     const [directMs] = await milestonesOf(admin, direct.quoteId);
@@ -245,7 +246,7 @@ async function main() {
     const first = await api(a.token, '/v1/payments/create-milestone-intent', { milestone_id: multiMs[0].id });
     record('B. jalon 1 : paiement préparé', first.status === 200, first.status + ' ' + (first.payload.code || ''));
     if (first.status !== 200) return finish();
-    record('B. jalon 1 : frais 3 % (60,00 € → 1,80 €)', first.payload.amounts.customer_fee_cents === 180 && first.payload.amounts.provider_fee_cents === 180 && first.payload.amounts.provider_net_cents === 5820 && first.payload.amounts.lyann_revenue_cents === 360, JSON.stringify(first.payload.amounts));
+    record('B. jalon 1 : frais 5 % (60,00 € → 3,00 €)', first.payload.amounts.customer_fee_cents === 300 && first.payload.amounts.provider_fee_cents === 300 && first.payload.amounts.provider_net_cents === 5700 && first.payload.amounts.lyann_revenue_cents === 600, JSON.stringify(first.payload.amounts));
     const threeDs = await confirm(stripe, first.payload.payment_intent_id, 'pm_card_authenticationRequired');
     record('B. 3DS requis : pas de FUNDED', threeDs.status === 'requires_action', threeDs.status || threeDs.code);
     await sleep(3000);
@@ -260,7 +261,7 @@ async function main() {
 
     // Wrong amount on a real intent: the webhook must refuse and change nothing.
     const second = await api(a.token, '/v1/payments/create-milestone-intent', { milestone_id: multiMs[1].id });
-    record('B. jalon 2 : paiement préparé (40,50 € → 1,49 € plancher)', second.status === 200 && second.payload.amounts.customer_total_cents === 4199, second.status + ' ' + JSON.stringify(second.payload.amounts || {}));
+    record('B. jalon 2 : paiement préparé (40,50 € + 2,03 €)', second.status === 200 && second.payload.amounts.customer_total_cents === 4253 && second.payload.amounts.provider_net_cents === 3847, second.status + ' ' + JSON.stringify(second.payload.amounts || {}));
     if (HOOK && second.status === 200) {
         const realIntent = await stripe.paymentIntents.retrieve(second.payload.payment_intent_id);
         const forged = await postEvent(stripe, 'payment_intent.succeeded', { ...realIntent, status: 'succeeded', amount: realIntent.amount - 100 });
@@ -284,14 +285,14 @@ async function main() {
         const transfer = await stripe.transfers.retrieve(transferId);
         const list = await stripe.transfers.list({ destination: transfer.destination, limit: 100 });
         transferCount = list.data.filter((t) => t.metadata && t.metadata.milestone_id === multiMs[0].id).length;
-        record('B. versement = net Lyanneur (58,20 €)', transfer.amount === 5820 && transfer.livemode === false, transfer.amount);
+        record('B. versement = net Lyanneur (57,00 €)', transfer.amount === 5700 && transfer.livemode === false, transfer.amount);
     }
     record('B. double validation : un seul transfert', transferId ? transferCount === 1 : false, releaseStates.join(' | ') + ' transfers=' + transferCount);
     const ms1 = (await milestonesOf(admin, multi.quoteId))[0];
     record('B. jalon 1 RELEASED après transfert', ms1.status === 'RELEASED', ms1.status);
 
     // Dispute: Stripe test card that always opens a dispute after the charge.
-    const disputeDeal = await freshDeal(a, b, 'litige', [{ title: 'Peinture', description: 'Tarif direct', amount: 30, percentage: 100 }]);
+    const disputeDeal = await freshDeal(a, b, 'litige', [{ title: 'Peinture', description: 'Devis mono-jalon', amount: 30, percentage: 100 }]);
     await a.client.rpc('accept_request_quote', { p_quote_id: disputeDeal.quoteId, p_expected_version: disputeDeal.version });
     const [disputeMs] = await milestonesOf(admin, disputeDeal.quoteId);
     const disputeIntent = await api(a.token, '/v1/payments/create-milestone-intent', { milestone_id: disputeMs.id });
@@ -351,8 +352,8 @@ async function main() {
     const runIds = new Set([...(await paymentRows(admin, directMs.id)), ...(await paymentRows(admin, multiMs[0].id)), ...(await paymentRows(admin, disputeMs.id))].map((r) => r.id));
     const aRun = aLines.filter((l) => runIds.has(l.id));
     const bRun = bLines.filter((l) => runIds.has(l.id));
-    record('D. demandeur : dépenses = total payé frais inclus', aRun.every((l) => l.kind === 'expense') && aRun.filter((l) => l.label === 'Paiement sécurisé').reduce((s, l) => s + l.cents, 0) === 2649 + 6180, aRun.map((l) => l.cents + ':' + l.label).join(' | '));
-    record('D. Lyanneur : gains nets après commission', bRun.every((l) => l.kind === 'gain') && bRun.some((l) => l.cents === 5820 && /Transfert Stripe créé/.test(l.label)), bRun.map((l) => l.cents + ':' + l.label).join(' | '));
+    record('D. demandeur : dépenses = total payé frais inclus', aRun.every((l) => l.kind === 'expense') && aRun.filter((l) => l.label === 'Paiement sécurisé').reduce((s, l) => s + l.cents, 0) === 2649 + 6300, aRun.map((l) => l.cents + ':' + l.label).join(' | '));
+    record('D. Lyanneur : gains nets après commission', bRun.every((l) => l.kind === 'gain') && bRun.some((l) => l.cents === 5700 && /Transfert Stripe créé/.test(l.label)), bRun.map((l) => l.cents + ':' + l.label).join(' | '));
 
     return finish();
 }

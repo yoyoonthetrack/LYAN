@@ -52,7 +52,13 @@
             const services = serviceRows
                 .filter(s => api.isPublishedService(s))
                 .map(s => api.presentService(s));
-            return profiles.map(p => mapProfile(p, services.filter(s => s.owner_id === p.id)));
+            const byOwner = new Map();
+            for (const service of services) {
+                const id = service.owner_id;
+                if (!byOwner.has(id)) byOwner.set(id, []);
+                byOwner.get(id).push(service);
+            }
+            return profiles.map(p => mapProfile(p, byOwner.get(p.id) || []));
         }, options.force);
     }
 

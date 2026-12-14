@@ -24631,3 +24631,48 @@ html.lyann-destination-messages body.chat-list-open:not(.chat-conversation-open)
 body.lyann-profile-page #publicMemberProfileModal.is-profile-page.modal-overlay {
     padding-bottom: calc(112px + env(safe-area-inset-bottom, 0px)) !important;
 }
+
+/* Saisie mobile : préserver les deux actions du compositeur même à 320 px. */
+#chatInputForm,
+#chatInputForm #chatInputField {
+    min-width: 0;
+}
+#chatInputForm #chatInputField {
+    flex: 1 1 0;
+    overflow-wrap: anywhere;
+    overscroll-behavior-y: contain;
+    transition-property: border-color, background-color, box-shadow;
+}
+
+/* Les champs numériques générés ne portent pas d'icône à gauche. */
+#chatMilestoneDevisForm .md-milestone-grid label,
+#chatMilestoneDevisForm .md-milestone-grid input {
+    min-width: 0;
+}
+#chatMilestoneDevisForm .md-milestone-grid input {
+    padding-inline: 12px;
+    font-variant-numeric: tabular-nums;
+    box-sizing: border-box;
+}
+@media (pointer: coarse), (max-width: 600px) {
+    #chatMilestoneDevisForm :is(.md-milestone-remove, .md-assign-remainder) {
+        min-height: 44px;
+        white-space: normal;
+    }
+    :is(#modal-request-help, #modalCompleteProfile, #userAccountModal) .modal-body {
+        overscroll-behavior-y: contain;
+        scroll-padding-block: 16px;
+    }
+    :is(#chatDirectPriceForm, #chatMilestoneDevisForm) button {
+        scroll-margin-block: 28px;
+    }
+}
+:is(#chatInputForm, #chatDirectPriceForm, #chatMilestoneDevisForm, #modal-request-help) :is(input, textarea, button, select):focus-visible {
+    outline: 2px solid var(--lyann-green-action, #176640);
+    outline-offset: 2px;
+}
+@media (prefers-reduced-motion: reduce) {
+    :is(#chatInputForm, #chatDirectPriceForm, #chatMilestoneDevisForm, #modal-request-help) :is(button, textarea, input, select) {
+        transition: none !important;
+    }
+}

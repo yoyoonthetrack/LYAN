@@ -927,7 +927,9 @@
             if (queryMatch && queryMatch.level !== 'none') {
                 const textMatch = queryMatch !== localMatch ? localMatch : null;
                 results = results.filter(record => V2().rowMatchesQuery(recordRows(record), queryMatch, v2Ctx())
-                    || (textMatch && V2().rowMatchesQuery(recordRows(record), textMatch, v2Ctx())));
+                    || (textMatch && V2().rowMatchesQuery(recordRows(record), textMatch, v2Ctx()))
+                    || (mode === 'lyanneurs' && localMatch.level === 'text'
+                        && V2().containsPhrase(name(record), filters.query)));
             }
             if (mode === 'annonces' && filters.territory) results = results.filter(annonceInTerritory);
             if (mode === 'annonces' && filters.commune) {
