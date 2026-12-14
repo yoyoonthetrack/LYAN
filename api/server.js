@@ -3892,17 +3892,24 @@ app.get('/v1/admin/support/threads/:id/context', async (req, res) => {
             .filter(d => d?.entity_type === 'quote' && supportDesk.isUuid(d.entity_id)).map(d => d.entity_id))];
         // Un identifiant fourni par un membre ne suffit jamais à autoriser une lecture.
         const linked = quoteIds.length ? await supabaseAdmin.from('quotes')
-            .select('id,quote_number,description,status,current_version,total_amount,request_id,mission_id,created_at,quote_versions(version_number,total_amount,created_at)')
+            .select('id,quote_number,description,status,version,total_amount,accepted_prestation_amount,request_id,mission_id,created_at,requester_id,provider_id,quote_versions(version_number,total_amount,created_at),quote_revisions(version,total_amount,description,milestones,created_at),quote_amendments(status,total_amount,description,milestones,created_at,decided_at),milestones(title,description,amount,display_order)')
             .in('id',quoteIds).or(`requester_id.eq.${memberId},provider_id.eq.${memberId}`) : {data:[]};
         if (linked.error) throw linked.error;
         const missionIds = new Set((missions || []).map((row) => row.id));
-        await recordMaisonAudit(authResult.userId, 'SUPPORT_CONTEXT', req.params.id, { member_id: memberId });
+        const linkedQuotes = linked.data.map(q => supportDesk.supportQuoteHistory(q, memberId,
+            tickets.filter(t => supportDesk.ticketHasDossier(events[t.id], 'quote', q.id)).map(t => t.reference)
+        )).filter(Boolean);
+        const audit = await supabaseAdmin.from('admin_audit_events').insert({
+            actor_type:'ADMIN', actor_id:authResult.userId, actor_name:'Admin', action:'SUPPORT_CONTEXT',
+            module_name:'Support', target_type:'conversation', target_id:req.params.id,
+            metadata:{member_id:memberId, quote_ids:linkedQuotes.map(q => q.id)}
+        });
+        if (audit.error) throw audit.error;
         return res.json({
             success: true,
             member: profile.data || null,
             requests,
-            linked_quotes: linked.data.map(q => ({...q, references:tickets.filter(t =>
-                supportDesk.ticketHasDossier(events[t.id], 'quote', q.id)).map(t => t.reference)})),
+            linked_quotes: linkedQuotes,
             quotes: quotes.filter(q => !quoteIds.includes(q.id)),
             missions,
             payments,

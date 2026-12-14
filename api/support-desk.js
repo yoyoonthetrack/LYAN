@@ -172,7 +172,22 @@ function consolidationPlan(threads) {
     return { keep_id: keep.id, copies, delete: false };
 }
 
+// Aucune signature déduite d'un statut ACCEPTED. Les anciennes versions
+// sont les instantanés de quote_revisions, pas les jalons actuels.
+function supportQuoteHistory(quote, memberId, references) {
+    if (!memberId || ![quote.requester_id, quote.provider_id].includes(memberId) || !references.length) return null;
+    const steps = list => (Array.isArray(list) ? list : []).filter(Boolean)
+        .map(({title, description, amount, display_order}) => ({title, description, amount, display_order}))
+        .sort((a,b) => a.display_order - b.display_order);
+    const history = items => (items || []).map(({milestones, ...fields}) => ({...fields, milestones: steps(milestones)}));
+    const {requester_id, provider_id, quote_revisions, quote_amendments, milestones, ...base} = quote;
+    return {...base, references, milestones:steps(milestones),
+        revisions:history(quote_revisions).sort((a,b) => a.version-b.version),
+        amendments:history(quote_amendments).sort((a,b) => Date.parse(a.created_at)-Date.parse(b.created_at))};
+}
+
 module.exports = {
+    supportQuoteHistory,
     DOSSIER_TYPES,
     STATUS_LABELS,
     CANNED_REPLIES,

@@ -4871,6 +4871,10 @@ document.addEventListener('DOMContentLoaded', async () => {
         const hidden = document.getElementById('supportReplyConversationId');
         const ticketInput = document.getElementById('supportReplyTicketId');
         if (hidden) hidden.value = conversationId;
+        if (ticketInput) ticketInput.value = '';
+        window.__supportContext = null;
+        window.renderSupportContext('thread');
+        for (const id of ['supportContext','supportNotes','supportStatusBar']) document.getElementById(id)?.replaceChildren();
         if (meta) meta.textContent = memberName ? memberName : 'Support LYANN';
         if (box) box.textContent = 'Chargement…';
         const res = await window.fetchWithAdminAuth(`/v1/admin/support/threads/${conversationId}`);
@@ -4928,12 +4932,11 @@ document.addEventListener('DOMContentLoaded', async () => {
             method:'POST', headers:{'Content-Type':'application/json'},
             body:JSON.stringify({conversation_id:conversationId, ids})
         }).then(r => r.json()).then(r => { if (r.updated) window.loadAdminSupportInbox(); }).catch(() => {});
-        window.__supportContext = null;
-        const contextRes = await window.fetchWithAdminAuth(`/v1/admin/support/threads/${conversationId}/context`);
-        const contextData = await contextRes.json().catch(() => ({}));
+        const contextData = await window.fetchWithAdminAuth(`/v1/admin/support/threads/${conversationId}/context`)
+            .then(res => res.json()).catch(() => ({}));
         if (hidden?.value !== conversationId) return;
         window.__supportContext = contextData;
-        window.renderSupportContext('thread');
+        window.renderSupportContext(document.querySelector('#supportDeskTabs .is-active')?.dataset.supportPane || 'thread');
     };
 
     window.renderSupportContext = function(pane) {
@@ -4949,7 +4952,11 @@ document.addEventListener('DOMContentLoaded', async () => {
         if (reply) reply.hidden = !showThread;
         context.hidden = showThread;
         if (showThread) return;
-        const data = window.__supportContext || {};
+        if (!window.__supportContext) {
+            context.textContent = 'Chargement du dossier…';
+            return;
+        }
+        const data = window.__supportContext;
         const member = data.member || {};
         if (pane === 'profile') {
             const name = `${member.first_name || ''} ${member.last_name || ''}`.trim() || 'Membre';
@@ -4970,6 +4977,10 @@ document.addEventListener('DOMContentLoaded', async () => {
             context.textContent = 'Contexte indisponible. Rouvrez la conversation pour réessayer.';
             return;
         }
+        const renderSteps = row => (row.milestones || []).map(step =>
+            `<li>${adminEscape(step.title || 'Étape')} · ${supportDeskAmount(step.amount)}<br>${adminEscape(step.description || '')}</li>`).join('');
+        const renderArchive = (row,label) => `<details><summary>${adminEscape(label)} · ${supportDeskAmount(row.total_amount)} · ${adminDate(row.created_at)}</summary>
+            <p>${adminEscape(row.description || '')}</p><ol>${renderSteps(row)}</ol></details>`;
         const lines = (data.linked_quotes || []).map(q => {
             const versions = (q.quote_versions || []).map(v =>
                 `<li>Version ${adminEscape(String(v.version_number))} · ${supportDeskAmount(v.total_amount)} · ${adminDate(v.created_at)}</li>`).join('');
@@ -4977,7 +4988,12 @@ document.addEventListener('DOMContentLoaded', async () => {
                 <p>${adminEscape(q.status)} · ${supportDeskAmount(q.total_amount)} · ${adminDate(q.created_at)}</p>
                 <p>${adminEscape(q.description || '')}</p>
                 <p>Référence · ${adminEscape(q.id)}<br>Annonce · ${adminEscape(q.request_id || '—')}<br>Mission · ${adminEscape(q.mission_id || '—')}</p>
-                <ul>${versions}</ul></details>`;
+                <p>Version actuelle · ${adminEscape(String(q.version ?? '—'))}</p><ol>${renderSteps(q)}</ol>
+                ${q.accepted_prestation_amount != null ? `<p>Montant accepté · ${supportDeskAmount(q.accepted_prestation_amount)}</p>` : ''}
+                <ul>${versions}</ul>
+                ${(q.revisions || []).map(v => renderArchive(v, 'Version archivée ' + v.version)).join('')}
+                ${(q.amendments || []).map(a => renderArchive(a, 'Avenant · ' + a.status)).join('')}
+                <p>Document signé indisponible dans ce dossier.</p></details>`;
         })
             .concat((data.quotes || []).map((row) => `<p><strong>Devis</strong> · ${adminEscape(row.status || '')}<br>${supportDeskAmount(row.total_amount)}</p>`))
             .concat((data.missions || []).map((row) => `<p><strong>${adminEscape(row.title || 'Mission')}</strong> · ${adminEscape(row.status || '')}<br>${supportDeskAmount(row.total_amount)}</p>`))

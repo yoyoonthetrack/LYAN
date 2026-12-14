@@ -124,3 +124,20 @@ test('les reçus Support excluent les lectures, réponses et doublons sans masqu
     assert.deepEqual(desk.pendingSupportIds(messages,support,new Set(['a','a'])),['b']);
     assert.deepEqual(desk.pendingSupportIds(messages,support,new Set(['a','b'])),[]);
 });
+
+test('historique Support restreint au dossier du membre, sans confondre acceptation et signature', () => {
+    const quote = {requester_id:member,provider_id:support,status:'ACCEPTED',version:3,
+        milestones:[{title:'actuel'}],
+        quote_revisions:[{version:2},{version:1,milestones:[{title:'B',display_order:2},{title:'A',display_order:1,private_data:true}]}],
+        quote_amendments:[{status:'DECLINED',milestones:null}]};
+    assert.equal(desk.supportQuoteHistory(quote,'autre',['HD']),null);
+    assert.equal(desk.supportQuoteHistory(quote,member,[]),null);
+    const view = desk.supportQuoteHistory(quote,member,['HD']);
+    assert.deepEqual(view.revisions.map(r=>r.version),[1,2]);
+    assert.deepEqual(view.revisions[0].milestones.map(m=>m.title),['A','B']);
+    assert.equal(view.milestones[0].title,'actuel');
+    assert.equal(view.amendments[0].status,'DECLINED');
+    assert.equal(view.revisions[0].milestones[0].private_data,undefined);
+    assert.equal(view.signature,undefined);
+    assert.equal(view.provider_id,undefined);
+});
