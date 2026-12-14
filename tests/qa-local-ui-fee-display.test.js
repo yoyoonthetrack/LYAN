@@ -31,9 +31,9 @@ for (const engine of ['chromium', 'webkit']) {
         const { A, B, stack, deal, connect, emails, PASSWORD } = j;
         connect(B.user.id, true);
 
-        await deal('Historique UI', ONE(180));
+        const historicDeal = await deal('Historique UI', ONE(180));
         stack.db.query(fs.readFileSync(path.join(__dirname, '..', '110_fee_policy_activate_v2_5_5.sql'), 'utf8'));
-        await deal('Nouveau UI', ONE(180));
+        const recentDeal = await deal('Nouveau UI', ONE(180));
 
         harness = await startHarness({ engine, live: { stackUrl: stack.url, anonKey: stack.anonKey, apiUrl: stack.apiUrl } });
 
@@ -44,40 +44,41 @@ for (const engine of ['chromium', 'webkit']) {
             await session.page.fill('#loginPassword', PASSWORD);
             await session.page.locator('#loginPassword').press('Enter');
             await session.page.waitForFunction(() => Object.keys(localStorage).some((k) => /^sb-.*-auth-token$/.test(k)), null, { timeout: 20000 });
-            await session.page.waitForLoadState('networkidle').catch(() => {});
             return session;
         }
-        // Ouvre la conversation, puis le dossier n° `index` de la liste « Dossiers ensemble » (0 = le plus récent) ; retourne le texte du dossier.
-        async function readDossier(session, contactId, index) {
+        // Deux devis du même montant dans le même fil. Identifier chaque demande sans dépendre du tri.
+        async function readDossier(session, contactId, deal) {
             const { page } = session;
+            page.setDefaultTimeout(15000);
             await page.goto(`${harness.origin}/discover.html`, { waitUntil: 'domcontentloaded' });
-            await page.waitForTimeout(2000);
-            // En production le module de versement est ajouté par le build ; le banc sert les pages sources.
+            await page.waitForFunction(() => !!window.LYANN_MESSAGING?.openConversation);
             await page.addScriptTag({ url: `${harness.origin}/payout-account.js` });
-            let opened = false;
-            for (let attempt = 0; attempt < 6 && !opened; attempt += 1) {
-                await page.evaluate(async (id) => { try { await window.LYANN_MESSAGING.openConversation({ contactId: id, name: 'x' }); } catch (_) { /* nouvel essai */ } }, contactId);
-                opened = await page.waitForFunction(() => /Dossiers \(\d+\)/.test(document.body.innerText), null, { timeout: 6000 }).then(() => true).catch(() => false);
-            }
-            assert.ok(opened, 'la conversation s’ouvre');
-            await page.locator('#chatMissionsTogetherBtn').click();
-            await page.waitForFunction(() => document.querySelectorAll('.chat-mission-pick-next').length >= 2, null, { timeout: 15000 });
-            await page.locator('.chat-mission-pick-next').nth(index).evaluate((el) => el.click());
-            await page.waitForFunction(() => { const e = document.querySelector('#chatActiveDossier'); return !!e && /Prestation/.test(e.innerText); }, null, { timeout: 15000 });
-            await page.waitForTimeout(600);
-            return (await page.evaluate(() => document.querySelector('#chatActiveDossier').innerText)).replace(/\s+/g, ' ');
+            await page.evaluate(id => {
+                void window.LYANN_MESSAGING.openConversation({ contactId: id, name: 'QA' });
+            }, contactId);
+            await page.locator('#chatMissionsTogetherBtn[data-count="2"]').click();
+            await page.locator(`button[data-picker-request="${deal.requestId}"]`).click();
+            const sheet = page.locator(`#chatTrackingOverlay [data-dossier-request="${deal.requestId}"]`);
+            await sheet.waitFor({ state: 'visible' });
+            await page.locator('#btnExitTracking').click();
+            const card = page.locator(`#chatActiveDossier[data-quote-id="${deal.quoteId}"][data-request-id="${deal.requestId}"]`);
+            await card.waitFor({ state: 'visible' });
+            const toggle = card.getByRole('button', { name: 'Déplier le détail du dossier' });
+            if (await toggle.isVisible()) await toggle.click();
+            await card.locator('.chat-dossier-money').waitFor({ state: 'visible' });
+            return (await card.innerText()).replace(/\s+/g, ' ');
         }
 
         const requester = await login(emails.requester);
         const provider = await login(emails.provider);
 
         await t.test('Demandeur : le devis récent affiche 9,00 € de frais et 189,00 € ; l’historique 5,40 € et 185,40 €', async () => {
-            const recent = await readDossier(requester, B.user.id, 0);
+            const recent = await readDossier(requester, B.user.id, recentDeal);
             assert.match(recent, /Frais de protection LYANN\s*9,00 €/);
             assert.match(recent, /Total à payer\s*189,00 €/);
             assert.match(recent, /Payer 189,00 €/);
             assert.doesNotMatch(recent, /185,40 €/);
-            const historic = await readDossier(requester, B.user.id, 1);
+            const historic = await readDossier(requester, B.user.id, historicDeal);
             assert.match(historic, /Frais de protection LYANN\s*5,40 €/);
             assert.match(historic, /Total à payer\s*185,40 €/);
             assert.match(historic, /Payer 185,40 €/);
@@ -85,8 +86,8 @@ for (const engine of ['chromium', 'webkit']) {
         });
 
         await t.test('Lyanneur : chaque dossier annonce le net de SA politique, sans mélange', async () => {
-            const recent = await readDossier(provider, A.user.id, 0);
-            const historic = await readDossier(provider, A.user.id, 1);
+            const recent = await readDossier(provider, A.user.id, recentDeal);
+            const historic = await readDossier(provider, A.user.id, historicDeal);
             assert.match(recent, /Commission LYANN\s*− 9,00 €\s*Net prévu après commission\s*171,00 €/, recent);
             assert.match(historic, /Commission LYANN\s*− 5,40 €\s*Net prévu après commission\s*174,60 €/, historic);
             assert.doesNotMatch(recent, /185,40 €|174,60 €/, recent);
