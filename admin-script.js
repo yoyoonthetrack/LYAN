@@ -4879,6 +4879,7 @@ document.addEventListener('DOMContentLoaded', async () => {
             if (box) box.textContent = data.error || 'Impossible de charger les messages.';
             return;
         }
+        if (hidden?.value !== conversationId) return;
         if (ticketInput) ticketInput.value = data.ticket?.id || '';
         const statusBar = document.getElementById('supportStatusBar');
         if (statusBar) {
@@ -4922,9 +4923,16 @@ document.addEventListener('DOMContentLoaded', async () => {
             });
             box.scrollTop = box.scrollHeight;
         }
+        const ids = (data.messages || []).filter(m => !m.from_support).map(m => m.id);
+        if (box && ids.length) window.fetchWithAdminAuth('/v1/admin/support/read', {
+            method:'POST', headers:{'Content-Type':'application/json'},
+            body:JSON.stringify({conversation_id:conversationId, ids})
+        }).then(r => r.json()).then(r => { if (r.updated) window.loadAdminSupportInbox(); }).catch(() => {});
         window.__supportContext = null;
         const contextRes = await window.fetchWithAdminAuth(`/v1/admin/support/threads/${conversationId}/context`);
-        window.__supportContext = await contextRes.json().catch(() => ({}));
+        const contextData = await contextRes.json().catch(() => ({}));
+        if (hidden?.value !== conversationId) return;
+        window.__supportContext = contextData;
         window.renderSupportContext('thread');
     };
 
@@ -4958,7 +4966,19 @@ document.addEventListener('DOMContentLoaded', async () => {
             context.innerHTML = (data.requests || []).map((row) => `<p><strong>${adminEscape(row.title || 'Annonce')}</strong><br>${adminEscape(row.status || '')}</p>`).join('') || '<p>Aucune annonce.</p>';
             return;
         }
-        const lines = []
+        if (!data.success) {
+            context.textContent = 'Contexte indisponible. Rouvrez la conversation pour réessayer.';
+            return;
+        }
+        const lines = (data.linked_quotes || []).map(q => {
+            const versions = (q.quote_versions || []).map(v =>
+                `<li>Version ${adminEscape(String(v.version_number))} · ${supportDeskAmount(v.total_amount)} · ${adminDate(v.created_at)}</li>`).join('');
+            return `<details open><summary><strong>Devis lié · ${adminEscape(q.quote_number || q.id)}</strong> · ${adminEscape(q.references.join(', '))}</summary>
+                <p>${adminEscape(q.status)} · ${supportDeskAmount(q.total_amount)} · ${adminDate(q.created_at)}</p>
+                <p>${adminEscape(q.description || '')}</p>
+                <p>Référence · ${adminEscape(q.id)}<br>Annonce · ${adminEscape(q.request_id || '—')}<br>Mission · ${adminEscape(q.mission_id || '—')}</p>
+                <ul>${versions}</ul></details>`;
+        })
             .concat((data.quotes || []).map((row) => `<p><strong>Devis</strong> · ${adminEscape(row.status || '')}<br>${supportDeskAmount(row.total_amount)}</p>`))
             .concat((data.missions || []).map((row) => `<p><strong>${adminEscape(row.title || 'Mission')}</strong> · ${adminEscape(row.status || '')}<br>${supportDeskAmount(row.total_amount)}</p>`))
             .concat((data.payments || []).map((row) => `<p><strong>Paiement</strong> · ${adminEscape(row.payment_status || '')}<br>Prestation ${supportDeskEuro(row.service_amount_cents)} · Commission ${supportDeskEuro(row.lyann_revenue_cents)} · Versement ${supportDeskEuro(row.provider_net_cents)} · ${adminEscape(row.transfer_status || '')}</p>`))

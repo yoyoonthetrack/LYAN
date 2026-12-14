@@ -73,6 +73,16 @@ function chooseTicket(tickets, eventsByTicket, dossier) {
     return general[0] || null;
 }
 
+function nextThreadStatus(ticket, last, memberId, before) {
+    return reopenStatus(ticket, Boolean(!before && memberId && last?.sender_id === memberId &&
+        Date.parse(last.created_at) > Date.parse(ticket?.resolved_at || ticket?.updated_at)));
+}
+
+function pendingSupportIds(messages, supportId, known) {
+    return messages.filter(m => m.is_read === false && m.sender_id && m.sender_id !== supportId &&
+        !known.has(m.id)).map(m => m.id);
+}
+
 function reopenStatus(ticket, memberJustWrote) {
     if (!memberJustWrote || !ticket) return null;
     if (ticket.status === 'resolved' || ticket.status === 'closed') return 'waiting';
@@ -173,6 +183,8 @@ module.exports = {
     chooseTicket,
     ticketHasDossier,
     reopenStatus,
+    nextThreadStatus,
+    pendingSupportIds,
     supportReplyRow,
     validateSupportAttachment,
     consolidationPlan

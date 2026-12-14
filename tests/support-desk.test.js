@@ -107,3 +107,20 @@ test('la liste Support n’est plus coupée à 80 et se pagine', () => {
     ]);
     assert.deepEqual(counts, { open: 1, in_progress: 1, waiting: 1, resolved: 2 });
 });
+
+test('la lecture ne réouvre ni une demande résolue après le dernier message ni une page ancienne', () => {
+    const ticket = {status:'resolved',resolved_at:'2026-12-14T08:00:00Z'};
+    const last = {sender_id:member,created_at:'2026-12-14T08:01:00Z'};
+    assert.equal(desk.nextThreadStatus(ticket,last,member),'waiting');
+    assert.equal(desk.nextThreadStatus(ticket,last,member,'older'),null);
+    assert.equal(desk.nextThreadStatus(ticket,{...last,sender_id:support},member),null);
+    assert.equal(desk.nextThreadStatus(ticket,{...last,created_at:ticket.resolved_at},member),null);
+    assert.equal(desk.nextThreadStatus(ticket,null,member),null);
+});
+
+test('les reçus Support excluent les lectures, réponses et doublons sans masquer une nouvelle arrivée', () => {
+    const row = {sender_id:member,is_read:false};
+    const messages = [{...row,id:'a'},{...row,id:'b'},{...row,id:'c',sender_id:support},{...row,id:'d',is_read:true}];
+    assert.deepEqual(desk.pendingSupportIds(messages,support,new Set(['a','a'])),['b']);
+    assert.deepEqual(desk.pendingSupportIds(messages,support,new Set(['a','b'])),[]);
+});

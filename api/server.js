@@ -3533,7 +3533,7 @@ async function ticketsForConversations(conversationIds) {
     if (!conversationIds.length) return [];
     const { data, error } = await supabaseAdmin
         .from('helpdesk_tickets')
-        .select('id, reference, subject, status, member_id, conversation_id, created_at, updated_at')
+        .select('id, reference, subject, status, member_id, conversation_id, created_at, updated_at, resolved_at')
         .in('conversation_id', conversationIds);
     if (error) return [];
     return data || [];
@@ -3558,7 +3558,8 @@ async function dossierEventsFor(ticketIds) {
 async function ensureSupportTicket(actorId, conversationId, memberId, dossier) {
     const tickets = await ticketsForConversations([conversationId]);
     const events = await dossierEventsFor(tickets.map((ticket) => ticket.id));
-    const existing = supportDesk.chooseTicket(tickets, events, dossier);
+    const existing = dossier ? supportDesk.chooseTicket(tickets, events, dossier)
+        : tickets.filter(t => t.member_id === memberId).sort((a,b) => Date.parse(b.updated_at) - Date.parse(a.updated_at))[0];
     if (existing) return existing;
     const subject = dossier
         ? `Dossier ${dossier.type}`
@@ -3571,7 +3572,7 @@ async function ensureSupportTicket(actorId, conversationId, memberId, dossier) {
         status: 'open',
         priority: 'medium',
         conversation_id: conversationId
-    }).select('id, reference, subject, status, member_id, conversation_id, created_at, updated_at').single();
+    }).select('id, reference, subject, status, member_id, conversation_id, created_at, updated_at, resolved_at').single();
     if (error) return null;
     if (dossier) {
         await supabaseAdmin.from('helpdesk_events').insert({
@@ -3615,10 +3616,12 @@ app.get('/v1/admin/support/threads', async (req, res) => {
             (q) => q.in('conversation_id', conversationIds).order('created_at', { ascending: false }).limit(5000)
         );
         const latestByConv = {};
+        const tickets = await ticketsForConversations(conversationIds);
+        const pending = new Set(supportDesk.pendingSupportIds(messages || [], supportId, await supportReadIds(tickets)));
         const unreadByConv = {};
         (messages || []).forEach((row) => {
             if (!latestByConv[row.conversation_id]) latestByConv[row.conversation_id] = row;
-            if (row.is_read === false && row.sender_id && row.sender_id !== supportId) {
+            if (pending.has(row.id)) {
                 unreadByConv[row.conversation_id] = (unreadByConv[row.conversation_id] || 0) + 1;
             }
         });
@@ -3626,11 +3629,10 @@ app.get('/v1/admin/support/threads', async (req, res) => {
             .filter((row) => row.user_id !== supportId)
             .map((row) => row.user_id);
         const profiles = await adminMapProfiles(memberIds);
-        const tickets = await ticketsForConversations(conversationIds);
         const ticketByConv = {};
         tickets.forEach((ticket) => {
             const current = ticketByConv[ticket.conversation_id];
-            if (!current || String(ticket.created_at) < String(current.created_at)) ticketByConv[ticket.conversation_id] = ticket;
+            if (!current || String(ticket.updated_at) > String(current.updated_at)) ticketByConv[ticket.conversation_id] = ticket;
         });
         const queryText = String(req.query.q || '').trim().toLowerCase();
         const statusFilter = String(req.query.status || 'all');
@@ -3712,7 +3714,7 @@ app.get('/v1/admin/support/threads/:id', async (req, res) => {
             : [];
         const profiles = await adminMapProfiles(ordered.map((row) => row.sender_id).concat(memberId ? [memberId] : []));
         const last = ordered[ordered.length - 1];
-        const nextStatus = supportDesk.reopenStatus(ticket, Boolean(last && last.sender_id && last.sender_id !== supportId));
+        const nextStatus = supportDesk.nextThreadStatus(ticket, last, memberId, before);
         if (ticket && nextStatus && ticket.status !== nextStatus) {
             await supabaseAdmin.from('helpdesk_tickets').update({ status: nextStatus, updated_at: new Date().toISOString(), resolved_at: null }).eq('id', ticket.id);
             ticket.status = nextStatus;
@@ -3741,6 +3743,49 @@ app.get('/v1/admin/support/threads/:id', async (req, res) => {
     } catch (e) {
         return res.status(500).json({ success: false, error: e.message || 'Impossible de lire la conversation.' });
     }
+});
+
+// Les reçus du helpdesk restent distincts de ceux des participants du chat.
+async function supportReadIds(tickets) {
+    const ids = new Set();
+    for (let offset=0; offset<tickets.length; offset+=80) {
+        const batch = tickets.slice(offset,offset+80).map(t=>t.id);
+        for (let start=0;;start+=500) {
+            const {data,error} = await supabaseAdmin.from('helpdesk_events').select('payload')
+                .in('ticket_id',batch).eq('action','support_read').order('id').range(start,start+499);
+            if (error) throw error;
+            for (const e of data) for (const id of e.payload?.ids || []) ids.add(id);
+            if (data.length<500) break;
+        }
+    }
+    return ids;
+}
+
+// Accuser uniquement les messages reçus et affichés, jamais les arrivées concurrentes.
+app.post('/v1/admin/support/read', async (req, res) => {
+    const auth = await authorizeSupportDesk(req);
+    if (!auth.authorized) return res.status(auth.status).json({success:false});
+    const {conversation_id: id, ids} = req.body || {};
+    if (!supportDesk.isUuid(id) || !Array.isArray(ids) || !ids.length || ids.length > 80 ||
+        !ids.every(supportDesk.isUuid)) return res.status(400).json({success:false});
+    const support = await resolveSupportUserId();
+    if (!support || !(await supportParticipant(id, support)).ok) return res.status(403).json({success:false});
+    try {
+        const tickets = await ticketsForConversations([id]);
+        if (!tickets.length) return res.status(409).json({success:false});
+        const known = await supportReadIds(tickets);
+        const {data, error} = await supabaseAdmin.from('messages').select('id')
+            .eq('conversation_id',id).neq('sender_id',support).eq('is_read',false).in('id',ids);
+        if (error) throw error;
+        const fresh = data.map(m=>m.id).filter(mid=>!known.has(mid));
+        if (fresh.length) {
+            const saved = await supabaseAdmin.from('helpdesk_events').insert({
+                ticket_id:tickets[0].id, actor_id:auth.userId, action:'support_read', payload:{ids:fresh}
+            });
+            if (saved.error) throw saved.error;
+        }
+        res.json({success:true, updated:fresh.length});
+    } catch { res.status(503).json({success:false}); }
 });
 
 app.post('/v1/admin/support/reply', async (req, res) => {
@@ -3837,17 +3882,28 @@ app.get('/v1/admin/support/threads/:id/context', async (req, res) => {
             supabaseAdmin.from('profiles').select('id, first_name, last_name, city').eq('id', memberId).maybeSingle(),
             safe(supabaseAdmin.from('requests').select('id, title, status, created_at').eq('requester_id', memberId).order('created_at', { ascending: false }).limit(12)),
             safe(supabaseAdmin.from('quotes').select('id, status, total_amount, request_id, requester_id, provider_id, created_at').or(`requester_id.eq.${memberId},provider_id.eq.${memberId}`).order('created_at', { ascending: false }).limit(12)),
-            safe(supabaseAdmin.from('missions').select('id, title, status, total_amount, requester_id, helper_id, request_id, created_at').or(`requester_id.eq.${memberId},helper_id.eq.${memberId}`).order('created_at', { ascending: false }).limit(12)),
+            safe(supabaseAdmin.from('missions').select('id, title, status, total_amount, requester_id, helper_id, related_request_id, created_at').or(`requester_id.eq.${memberId},helper_id.eq.${memberId}`).order('created_at', { ascending: false }).limit(12)),
             safe(supabaseAdmin.from('payments').select(PAYMENT_AMOUNT_COLUMNS + ', milestone_id, requester_id, provider_id, created_at').or(`requester_id.eq.${memberId},provider_id.eq.${memberId}`).order('created_at', { ascending: false }).limit(12)),
             safe(supabaseAdmin.from('disputes').select('id, status, mission_id, milestone_id, created_at').order('created_at', { ascending: false }).limit(20))
         ]);
+        const tickets = (await ticketsForConversations([req.params.id])).filter(t => t.member_id === memberId);
+        const events = await dossierEventsFor(tickets.map(t => t.id));
+        const quoteIds = [...new Set(Object.values(events).flat().map(e => e.payload)
+            .filter(d => d?.entity_type === 'quote' && supportDesk.isUuid(d.entity_id)).map(d => d.entity_id))];
+        // Un identifiant fourni par un membre ne suffit jamais à autoriser une lecture.
+        const linked = quoteIds.length ? await supabaseAdmin.from('quotes')
+            .select('id,quote_number,description,status,current_version,total_amount,request_id,mission_id,created_at,quote_versions(version_number,total_amount,created_at)')
+            .in('id',quoteIds).or(`requester_id.eq.${memberId},provider_id.eq.${memberId}`) : {data:[]};
+        if (linked.error) throw linked.error;
         const missionIds = new Set((missions || []).map((row) => row.id));
         await recordMaisonAudit(authResult.userId, 'SUPPORT_CONTEXT', req.params.id, { member_id: memberId });
         return res.json({
             success: true,
             member: profile.data || null,
             requests,
-            quotes,
+            linked_quotes: linked.data.map(q => ({...q, references:tickets.filter(t =>
+                supportDesk.ticketHasDossier(events[t.id], 'quote', q.id)).map(t => t.reference)})),
+            quotes: quotes.filter(q => !quoteIds.includes(q.id)),
             missions,
             payments,
             disputes: (disputes || []).filter((row) => row.mission_id && missionIds.has(row.mission_id)),

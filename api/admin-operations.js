@@ -175,7 +175,7 @@ function createOperationsEngine({ db, now = () => new Date().toISOString(), noti
         }
         const patch = { status, updated_at: now() };
         if (status === 'resolved' || status === 'closed') patch.resolved_at = ticket.resolved_at || now();
-        if (status === 'open') patch.resolved_at = null;
+        if (status === 'open' || status === 'waiting') patch.resolved_at = null;
         const updated = await db.updateTicket(id, patch);
         await db.insertEvent({
             ticket_id: id,
@@ -805,7 +805,16 @@ function registerMemberHelpdesk(app, { supabaseAdmin, requireBearerUser }) {
                     });
                 }
             }
-            const next = supportDeskReopen(ticket, true);
+            // L’ouverture depuis un devis appelle aussi touch, sans envoyer de message.
+            let next = null;
+            if (supportDeskReopen(ticket, true)) {
+                const since = ticket.resolved_at || ticket.updated_at;
+                const latest = await supabaseAdmin.from('messages').select('id')
+                    .eq('conversation_id', conversationId).eq('sender_id', auth.userId)
+                    .gt('created_at', since).limit(1);
+                if (latest.error) throw latest.error;
+                next = supportDeskReopen(ticket, Boolean(latest.data?.length));
+            }
             if (next) {
                 const updated = await engine.setStatus(auth.userId, ticket.id, next);
                 if (updated.ok) ticket = updated.ticket;
