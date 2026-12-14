@@ -1,3 +1,4 @@
+const { rules } = require('../marketing/targeting');
 const { validate, render } = require('../marketing/email');
 const env = process.env;
 const root = 'https://lyann.app/v1/marketing';
@@ -84,12 +85,49 @@ module.exports = function register(app, db, admin, user, runtime) {
     manage('get', '', async (_, res) => {
         const campaigns = await read(db.from('mail_campaigns').select('*').order('days'));
         const history = await read(db.from('mail_history').select('campaign,state,created').order('created', { ascending: false }).limit(100));
-        res.json({ campaigns, history, live: live() });
+        const segments = await read(db.from('mail_segments').select('*').order('name'));
+        res.json({ campaigns, history, segments, live: live() });
+    });
+    manage('get', '/outcomes', async (_,res) => {
+        res.json(await read(db.from('mail_outcomes').select('*')));
+    });
+    manage('post', '/segments', async (req,res) => {
+        const {name,audience}=req.body;
+        if (typeof name!=='string'||!name.trim()||name.length>70||!['all','payout'].includes(audience))
+            return res.sendStatus(400);
+        let filters;
+        try { filters = rules({...req.body.rules,kind:'signup',at:null}); }
+        catch { return res.sendStatus(400); }
+        const segment = await read(db.from('mail_segments').insert({
+            name:name.trim(),rules:filters,audience
+        }).select('*').single());
+        res.json(segment);
+    });
+    manage('post', '/estimate', async (req,res) => {
+        let filters;
+        try { filters = rules(req.body.rules); } catch { return res.sendStatus(400); }
+        if (!['all','payout'].includes(req.body.audience)) return res.sendStatus(400);
+        const { count,error } = await db.rpc('mail_members', {
+            filters, audience_name:req.body.audience
+        }, {count:'exact',head:true});
+        if (error || count == null) return res.sendStatus(503);
+        res.json({count});
     });
     manage('post', '', async (req, res) => {
+        if (req.body.pause === true) {
+            const paused = await read(db.from('mail_campaigns').update({active:false})
+                .eq('id',req.body.id).eq('since',req.body.since).select('id').maybeSingle());
+            return paused ? res.json(paused) : res.sendStatus(409);
+        }
         let row;
         try {
             row = validate(req.body);
+            row.rules = rules(req.body.rules);
+            if (row.rules.kind === 'completion' && req.body.active === true &&
+                (live() || req.body.confirmExisting !== true)) return res.sendStatus(409);
+            if (row.rules.kind === 'once' && req.body.active === true &&
+                (live() || req.body.confirmExisting !== true || Date.parse(row.rules.at) <= Date.now()))
+                return res.sendStatus(409);
         }
         catch {
             return res.sendStatus(400);

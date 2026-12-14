@@ -9,7 +9,7 @@ test('four templates, local assets, escaped names and text', () => {
     assert.deepEqual(templates.map(t => t.days), [0, 3, 5, 10]);
     for (const row of templates) {
         const c = validate(row).content;
-        assert.ok(fs.existsSync('assets/onboarding/photo-' + c.photo + '.webp'));
+        assert.ok(fs.existsSync('.' + require('./email').asset(c.photo)));
         const { html, text } = render({ ...c, title: '<script>' }, '<img>');
         assert.match(html, /Sé lyann a lòt/);
         assert.doesNotMatch(html, /<script>|<img>|{{prenom}}/);
@@ -53,5 +53,22 @@ test('admin and cron reject anonymous calls before database access', async () =>
         let code;
         await routes[path]({ headers: {} }, { set() { }, sendStatus: n => code = n });
         assert.equal(code, 403);
+    }
+});
+test('custom JPEG preview, inline attachment and invalid inputs', () => {
+    const image = 'data:image/jpeg;base64,' + fs.readFileSync('assets/marketing/payment.jpg').toString('base64');
+    const row = { ...templates[0], content: { ...content, photo: 'custom', image } };
+    const c = validate(row).content;
+    assert.ok(render(c,'Alex','#','').html.includes(image));
+    const message = render(c,'Alex');
+    assert.ok(message.html.includes('cid:' + message.attachments[0].content_id));
+    assert.ok(!message.html.includes(image));
+    for (const change of [{image:'https://invalid'}, {image:image.repeat(20)}, {position:-1}, {position:101}])
+        assert.throws(() => validate({...row, content:{...c,...change}}));
+});
+test('portrait focal points and custom position', () => {
+    for (const [photo,y] of Object.entries(require('./email').focus)) {
+        assert.ok(render({...content,photo}).html.includes('object-position:50% '+y+'%'));
+        assert.ok(render({...content,photo,position:0}).html.includes('object-position:50% 0%'));
     }
 });
