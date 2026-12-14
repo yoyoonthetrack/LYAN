@@ -30,6 +30,10 @@
     ".well-known"
   ],
   "includeFiles": [
+    "marketing/email.js",
+    "marketing/admin.js",
+    "marketing/preference.js",
+    "marketing/targeting.js",
     ".vercelignore",
     "package.json",
     "package-lock.json",
@@ -45,6 +49,13 @@
     "vercel.staging.json"
   ],
   "requiredResources": [
+    "marketing/admin.js",
+    "marketing/email.js",
+    "marketing/preference.js",
+    "marketing/targeting.js",
+    "admin-studio.css",
+    "api/support-desk.js",
+    "api/marketing.js",
     "api/index.js",
     "api/render.js",
     "api/public-explorer-requests.js",

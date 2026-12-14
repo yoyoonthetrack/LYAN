@@ -414,6 +414,15 @@ app.use((req, res, next) => {
     } else {
         const maisonMedia = url.includes('/v1/admin/maison/');
         const reqPath = String(req.originalUrl || req.url || req.path || '').split('?')[0];
+        // A 20 MiB PDF expands to ~26.7 MiB in base64. Check the role before
+        // accepting a larger body, and leave all other request limits intact.
+        if (req.method === 'POST' && reqPath === '/v1/admin/support/reply') {
+            return authorizeSupportDesk(req).then(auth => {
+                if (!auth.authorized) return res.status(auth.status).json({ success: false, error: auth.error });
+                res.locals.supportReplyAdmin = auth;
+                return express.json({ limit: '28mb' })(req, res, next);
+            }).catch(next);
+        }
         const highlightImage = reqPath === '/v1/admin/editorial/highlights/image';
         const disputeEvidence = /^\/v1\/disputes\/[^/]+\/evidence$/.test(reqPath);
         express.json({ limit: disputeEvidence ? '12mb' : reqPath === '/v1/business/documents' ? '3mb' : maisonMedia ? '16mb' : highlightImage ? '2mb' : '1mb' })(req, res, next);
@@ -3735,14 +3744,14 @@ app.get('/v1/admin/support/threads/:id', async (req, res) => {
 });
 
 app.post('/v1/admin/support/reply', async (req, res) => {
-    const authResult = await authorizeSupportDesk(req);
+    const authResult = res.locals.supportReplyAdmin || await authorizeSupportDesk(req);
     if (!authResult.authorized) {
         return res.status(authResult.status).json({ success: false, error: authResult.error });
     }
     const conversationId = String(req.body?.conversation_id || '').trim();
     const content = String(req.body?.content || '').trim();
     const rawFile = req.body?.attachment;
-    if (!conversationId || (content.length < 1 && !rawFile)) {
+    if (!conversationId || (!content && !rawFile?.data_base64) || (rawFile && !rawFile.data_base64)) {
         return res.status(400).json({ success: false, error: 'Conversation et message obligatoires.' });
     }
     try {

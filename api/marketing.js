@@ -19,6 +19,8 @@ async function resend(path, body, key) {
     return r.json();
 }
 function live() {
+    if (env.LYANN_RUNTIME === 'staging' || env.VERCEL_ENV === 'preview' ||
+        [env.SUPABASE_URL,env.LYANN_SUPABASE_URL].some(url => url?.includes('tdktfbtqceldlaeqjtow'))) return false;
     return env.MAIL_MODE === 'live' && !!env.MAIL_RESEND_KEY && !!env.MAIL_FROM && Number.isFinite(Date.parse(env.MAIL_START));
 }
 async function incomplete(id, runtime) {

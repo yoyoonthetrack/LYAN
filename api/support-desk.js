@@ -110,7 +110,17 @@ function validateSupportAttachment(file) {
         return { ok: false, error: 'Ce type de fichier n’est pas accepté.' };
     }
     if (dangerousPrefix(buffer)) return { ok: false, error: 'Ce fichier n’est pas accepté.' };
-    if (PHOTO_MIMES[mime]) {
+    if (buffer && !size) return { ok: false, error: 'Fichier vide.' };
+    if (Object.hasOwn(PHOTO_MIMES, mime)) {
+        if (buffer) {
+            const prefix = buffer.subarray(0, 12).toString('hex');
+            const valid = (mime === 'image/jpeg' && prefix.startsWith('ffd8ff')) ||
+                (mime === 'image/png' && prefix.startsWith('89504e47')) ||
+                (mime === 'image/webp' && prefix.startsWith('52494646') && prefix.endsWith('57454250')) ||
+                (['image/heic','image/heif'].includes(mime) &&
+                    /^ftyp(heic|heix|hevc|hevx|mif1|msf1)$/.test(buffer.subarray(4,12).toString('ascii')));
+            if (!valid) return { ok: false, error: 'Format de photo incohérent.' };
+        }
         if (size > MAX_PHOTO_BYTES) return { ok: false, error: 'Cette photo dépasse 10 Mo.' };
         return { ok: true, kind: 'photo', mime, ext: PHOTO_MIMES[mime], name, label: 'Photo' };
     }

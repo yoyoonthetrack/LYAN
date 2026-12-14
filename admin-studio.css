@@ -127,3 +127,40 @@
     color:var(--brand);
     box-shadow:inset 3px 0 0 var(--brand),inset 0 0 0 100px var(--tint);
 }
+
+/* Support Cursor : mêmes commandes, panneaux et points d'accès. */
+#adminShellView[data-studio] #mailOpen {
+    margin:8px 12px; border:1px solid var(--line); border-radius:12px;
+    background:var(--tint); color:var(--brand); font:600 .88rem var(--face);
+    padding:12px; cursor:pointer; overflow-wrap:anywhere;
+}
+#adminShellView[data-studio] #mailOpen:hover {background:var(--brand);color:white}
+#adminShellView[data-studio] #supportDesk {--admin-brand-primary:var(--brand);--admin-brand-primary-dark:var(--ink)}
+#adminShellView[data-studio] .support-desk-head {justify-content:space-between;gap:12px}
+#adminShellView[data-studio] .support-desk-head h2 {font-size:1.42rem;letter-spacing:-.04em}
+#adminShellView[data-studio] .support-desk-pill {font-weight:600;padding:6px 12px}
+#adminShellView[data-studio] .support-desk-counts {margin:18px 0 12px}
+#adminShellView[data-studio] #supportDesk button {font-family:var(--face)}
+#adminShellView[data-studio] .support-desk-counts button {padding:14px;border-radius:14px;overflow-wrap:anywhere}
+#adminShellView[data-studio] .support-desk-counts strong {font-size:1.5rem;font-variant-numeric:tabular-nums}
+#adminShellView[data-studio] .support-desk-counts button.is-active {background:var(--brand);color:white}
+#adminShellView[data-studio] .support-desk-counts button.is-active strong {color:white}
+#adminShellView[data-studio] #supportDeskSearch {width:100%;margin-bottom:16px;background:var(--paper)}
+#adminShellView[data-studio] :is(.support-desk-thread,.support-desk-list,.support-desk-bubble,#supportContext) {min-width:0;overflow-wrap:anywhere}
+#adminShellView[data-studio] .support-desk-item {padding:12px;font-size:.92rem}
+#adminShellView[data-studio] .support-desk-item + .support-desk-item {border-top:1px solid var(--line)}
+#adminShellView[data-studio] #supportThreadMeta {font-weight:600}
+#adminShellView[data-studio] :is(.support-desk-tabs,.support-desk-status,.support-desk-reply) {margin:12px 0}
+#adminShellView[data-studio] :is(.support-desk-tabs,.support-desk-status) button {padding:9px 12px;font-size:.85rem;font-weight:600}
+#adminShellView[data-studio] .support-desk-tabs button.is-active {background:var(--brand);color:white}
+#adminShellView[data-studio] #supportThreadMessages {background:var(--paper);padding:16px}
+#adminShellView[data-studio] .support-desk-bubble p {background:white;border:1px solid var(--line);border-radius:14px 14px 14px 4px;padding:11px 14px;max-width:100%}
+#adminShellView[data-studio] .support-desk-bubble.is-support p {background:var(--tint);border-radius:14px 14px 4px 14px;color:var(--ink)}
+#adminShellView[data-studio] .support-desk-reply > * {min-width:0;max-width:100%}
+#adminShellView[data-studio] #supportAttach::file-selector-button {padding:9px 12px;background:var(--paper);border:1px solid var(--line);border-radius:10px;color:var(--ink);font-family:var(--face)}
+#adminShellView[data-studio] #supportNoteInput {background:#fffaed;border-color:#eed9ac}
+@media(max-width:760px) {
+    #adminShellView[data-studio] .support-desk-counts {grid-template-columns:repeat(2,minmax(0,1fr))}
+    #adminShellView[data-studio] .support-desk-counts button:first-child {grid-column:1/-1}
+    #adminShellView[data-studio] .support-desk-layout {grid-template-columns:minmax(0,1fr)}
+}
