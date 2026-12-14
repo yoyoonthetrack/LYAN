@@ -1,0 +1,44 @@
+name: LYANN Studio isolated validation
+on:
+  push:
+    branches: [integration/lyann-launch]
+permissions:
+  contents: read
+jobs:
+  validation:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    env:
+      LYANN_PG_BIN: /usr/lib/postgresql/17/bin
+      LYANN_POSTGREST_BIN: ${{ runner.temp }}/postgrest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Install disposable PostgreSQL 17 and verified PostgREST
+        run: |
+          set -euo pipefail
+          if [ ! -x "$LYANN_PG_BIN/initdb" ]; then
+            curl -fsSL https://www.postgresql.org/media/keys/ACCC4CF8.asc | sudo gpg --dearmor -o /usr/share/keyrings/lyann-pgdg.gpg
+            echo "deb [signed-by=/usr/share/keyrings/lyann-pgdg.gpg] https://apt.postgresql.org/pub/repos/apt noble-pgdg main" | sudo tee /etc/apt/sources.list.d/lyann-pgdg.list
+            sudo apt-get update
+            sudo apt-get install -y --no-install-recommends postgresql-17
+          fi
+          cd "$RUNNER_TEMP"
+          curl -fsSL --retry 3 https://github.com/PostgREST/postgrest/releases/download/v16.8/postgrest-v16.8-linux-static-x86-64.tar.xz -o rest.tar.xz
+          echo "b71a3d14938c9539d04080d14ecfb21bf2ee010feb8f20261abd38eabcaf2fac  rest.tar.xz" | sha256sum -c -
+          tar -xf rest.tar.xz
+          "$LYANN_POSTGREST_BIN" --version
+          "$LYANN_PG_BIN/initdb" --version
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+      - name: Three financial checks on temporary local clusters
+        run: |
+          set -eo pipefail
+          node --test --test-reporter=tap --test-concurrency=1 tests/fee-policy-rollback.test.js tests/fee-policy-v2-journey.test.js tests/finance-real-schema-sql.test.js | tee "$RUNNER_TEMP/financial.tap"
+          grep -Eq '^# pass 3$' "$RUNNER_TEMP/financial.tap"
+      - name: Admin, Support and Marketing
+        if: always()
+        run: node --test tests/admin-*.test.js tests/studio-integration.test.js tests/support-desk.test.js marketing/*.test.js
