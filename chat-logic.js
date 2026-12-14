@@ -90,6 +90,22 @@ window.upgradeLyannStarSelects = function(root) {
     });
 };
 
+function noteSupportThread(contactId, conversationId) {
+    const client = window.LYANN_API_CLIENT;
+    if (!conversationId || !client || typeof client.authorizedBackendJson !== 'function') return;
+    if (!isLyannSupportContact(contactId)) return;
+    const link = window.__lyannSupportLink || {};
+    client.authorizedBackendJson('/v1/me/support/touch', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+            conversation_id: conversationId,
+            entity_type: link.entityType || '',
+            entity_id: link.entityId || ''
+        })
+    }).catch(() => {});
+}
+
 function isLyannSupportContact(contactId) {
     const id = contactId || currentChatContact?.id || window.LYANN_ACTIVE_CHAT_CONTACT?.id;
     return Boolean(id && window.LYANN_SUPPORT_USER_ID && String(id) === String(window.LYANN_SUPPORT_USER_ID));
@@ -191,6 +207,23 @@ function paintCompactThreadBanner(banner, { kicker, title, meta, requestId, onOp
             onOpen(event);
         });
         actions.appendChild(open);
+        if (requestId && window.LYANN_ROUTER) {
+            const support = document.createElement('button');
+            support.type = 'button';
+            support.className = 'lyann-thread-context-open';
+            support.textContent = 'Support';
+            support.addEventListener('click', (event) => {
+                event.stopPropagation();
+                const dossier = currentChatContact && currentChatContact.activeDossier;
+                const quote = dossier && Array.isArray(dossier.quotes) ? dossier.quotes[0] : null;
+                window.LYANN_ROUTER.go('support', {
+                    entityType: quote && quote.id ? 'quote' : 'request',
+                    entityId: quote && quote.id ? quote.id : requestId,
+                    requestId
+                });
+            });
+            actions.appendChild(support);
+        }
         banner.onclick = (event) => {
             if (event.target.closest('button')) return;
             onOpen(event);
@@ -1394,6 +1427,7 @@ async function deliverTextMessage(contactId, normalizedMsg, optimisticNode) {
         if (optimisticNode) console.log('[CHAT] reconciled');
         outgoingSends.delete(normalizedMsg.id);
         const noted = window.LYANN_MESSAGING_REPOSITORY?.noteIncomingPreview?.(userId, sharedConvId, contentToSave, sentRow?.created_at, { unread: false, message_type: normalizedMsg.messageType || null });
+        if (typeof noteSupportThread === 'function') noteSupportThread(contactId, sharedConvId);
         publishChatActivity({
             contactId: noted?.contactId || contactId,
             preview: noted?.preview || inboxPreviewText(contentToSave),
@@ -1793,7 +1827,7 @@ window.refreshChatUI = async function (options = {}) {
         currentChatContact.requestId = null;
         currentChatContact.requestData = null;
         hideChatMissionChrome();
-        if (window.LYANN_MEMBER_HELPDESK) window.LYANN_MEMBER_HELPDESK.syncBar(true);
+        if (window.LYANN_MEMBER_HELPDESK) window.LYANN_MEMBER_HELPDESK.syncBar(false);
     } else if (window.LYANN_MEMBER_HELPDESK) {
         window.LYANN_MEMBER_HELPDESK.syncBar(false);
     }
@@ -9171,6 +9205,7 @@ async function deliverAttachment(clientId) {
             attachment_name: job.name,
             unread: false
         });
+        if (typeof noteSupportThread === 'function') noteSupportThread(job.contactId, sharedConvId);
         publishChatActivity({
             contactId: noted?.contactId || job.contactId,
             preview: noted?.preview || (job.kind === 'photo' ? '📷 Photo' : (job.kind === 'video' ? '🎬 Vidéo' : ('📄 ' + (job.name || 'Document')))),

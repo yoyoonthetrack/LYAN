@@ -908,7 +908,8 @@ document.addEventListener('DOMContentLoaded', async () => {
         'sec-disputes': ['disputes.read', 'disputes.manage'],
         'sec-cancellations': ['disputes.manage', 'finance.refund'],
         'sec-audit-logs': ['audit.read'],
-        'sec-content': ['moderation.manage']
+        'sec-content': ['moderation.manage'],
+        'sec-support': ['support.manage']
     };
 
     function adminCanSeeSection(sectionId) {
@@ -4784,32 +4785,93 @@ document.addEventListener('DOMContentLoaded', async () => {
         alert(messages || 'Aucun message dans cette conversation.');
     };
 
-    window.loadAdminSupportInbox = async function() {
-        const tbody = document.getElementById('supportInboxTableBody');
-        if (!tbody) return;
-        const res = await window.fetchWithAdminAuth('/v1/admin/support/threads');
+    window.__supportDeskQuery = window.__supportDeskQuery || { offset: 0, status: 'all', q: '' };
+
+    function supportDeskEuro(cents) {
+        const value = Number(cents);
+        if (!Number.isFinite(value)) return '—';
+        return (value / 100).toLocaleString('fr-FR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + ' €';
+    }
+
+    function supportDeskAmount(value) {
+        const number = Number(value);
+        if (!Number.isFinite(number)) return '—';
+        return number.toLocaleString('fr-FR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + ' €';
+    }
+
+    window.loadAdminSupportInbox = async function(options) {
+        const list = document.getElementById('supportInboxTableBody');
+        if (!list) return;
+        const incoming = options || {};
+        const query = window.__supportDeskQuery;
+        if (incoming.append) query.offset = incoming.offset || 0;
+        else {
+            query.offset = 0;
+            if (incoming.status) query.status = incoming.status;
+            if (Object.prototype.hasOwnProperty.call(incoming, 'q')) query.q = incoming.q;
+        }
+        const params = new URLSearchParams({
+            offset: String(query.offset || 0),
+            limit: '40',
+            status: query.status || 'all',
+            q: query.q || ''
+        });
+        const res = await window.fetchWithAdminAuth('/v1/admin/support/threads?' + params.toString());
         const data = await res.json().catch(() => ({}));
         if (!res.ok || !data.success) {
-            tbody.innerHTML = adminEmpty(3, data.error || 'Inbox Support LYANN indisponible.');
+            list.innerHTML = `<p>${adminEscape(data.error || 'Inbox Support LYANN indisponible.')}</p>`;
             return;
         }
+        const counts = data.counts || {};
+        const countHost = document.getElementById('supportDeskCounts');
+        if (countHost) {
+            const items = [
+                ['open', 'Nouveau', counts.open || 0],
+                ['in_progress', 'En cours', counts.in_progress || 0],
+                ['waiting', 'En attente', counts.waiting || 0],
+                ['resolved', 'Résolu', counts.resolved || 0]
+            ];
+            countHost.innerHTML = items.map(([status, label, count]) => `<button type="button" data-support-status="${status}" class="${query.status === status ? 'is-active' : ''}"><strong>${count}</strong><span>${label}</span></button>`).join('')
+                + `<button type="button" data-support-status="all" class="${query.status === 'all' ? 'is-active' : ''}"><strong>${data.matched || data.total || 0}</strong><span>Tous</span></button>`;
+            countHost.querySelectorAll('[data-support-status]').forEach((button) => {
+                button.addEventListener('click', () => window.loadAdminSupportInbox({ status: button.getAttribute('data-support-status'), offset: 0 }));
+            });
+        }
+        const unread = document.getElementById('supportDeskUnread');
+        if (unread) unread.textContent = `${data.unread || 0} non lu${data.unread > 1 ? 's' : ''}`;
+        const canned = document.getElementById('supportCanned');
+        if (canned && canned.options.length < 2 && Array.isArray(data.replies)) {
+            data.replies.forEach((reply) => {
+                const option = document.createElement('option');
+                option.value = reply.text;
+                option.textContent = reply.label;
+                canned.appendChild(option);
+            });
+        }
         const rows = data.rows || [];
-        tbody.innerHTML = rows.length ? rows.map((row) => `<tr>
-            <td><strong>${adminEscape(row.member_name)}</strong></td>
-            <td>${adminEscape((row.last_message || '').slice(0, 90))}</td>
-            <td><button class="admin-btn admin-btn-sm admin-btn-primary" type="button" data-support-thread="${adminEscape(row.id)}" data-support-name="${adminEscape(row.member_name)}">Ouvrir</button></td>
-        </tr>`).join('') : adminEmpty(3, 'Aucun message Support LYANN.');
-        tbody.querySelectorAll('[data-support-thread]').forEach((btn) => {
-            btn.addEventListener('click', () => window.openAdminSupportThread(btn.getAttribute('data-support-thread'), btn.getAttribute('data-support-name')));
+        const markup = rows.map((row) => `<button type="button" class="support-desk-item" data-support-thread="${adminEscape(row.id)}" data-support-name="${adminEscape(row.member_name)}">
+            <strong>${adminEscape(row.member_name)}</strong>
+            <span>${adminEscape(row.status_label || 'Nouveau')}${row.unread ? ' · ' + row.unread + ' non lu' : ''}</span>
+            <em>${adminEscape((row.last_message || '').slice(0, 90))}</em>
+        </button>`).join('');
+        list.innerHTML = (incoming.append ? list.innerHTML : '') + (markup || (incoming.append ? '' : '<p>Aucun message Support LYANN.</p>'));
+        list.querySelectorAll('[data-support-thread]').forEach((button) => {
+            button.addEventListener('click', () => window.openAdminSupportThread(button.getAttribute('data-support-thread'), button.getAttribute('data-support-name')));
         });
+        const more = document.getElementById('supportDeskMore');
+        if (more) {
+            more.hidden = data.next_offset == null;
+            more.onclick = () => window.loadAdminSupportInbox({ offset: data.next_offset, append: true });
+        }
     };
 
     window.openAdminSupportThread = async function(conversationId, memberName) {
         const meta = document.getElementById('supportThreadMeta');
         const box = document.getElementById('supportThreadMessages');
         const hidden = document.getElementById('supportReplyConversationId');
+        const ticketInput = document.getElementById('supportReplyTicketId');
         if (hidden) hidden.value = conversationId;
-        if (meta) meta.textContent = memberName ? `Conversation avec ${memberName}` : 'Conversation Support LYANN';
+        if (meta) meta.textContent = memberName ? memberName : 'Support LYANN';
         if (box) box.textContent = 'Chargement…';
         const res = await window.fetchWithAdminAuth(`/v1/admin/support/threads/${conversationId}`);
         const data = await res.json().catch(() => ({}));
@@ -4817,27 +4879,147 @@ document.addEventListener('DOMContentLoaded', async () => {
             if (box) box.textContent = data.error || 'Impossible de charger les messages.';
             return;
         }
+        if (ticketInput) ticketInput.value = data.ticket?.id || '';
+        const statusBar = document.getElementById('supportStatusBar');
+        if (statusBar) {
+            const current = data.ticket?.status || 'open';
+            statusBar.innerHTML = ['open', 'in_progress', 'waiting', 'resolved'].map((status) => {
+                const label = { open: 'Nouveau', in_progress: 'En cours', waiting: 'En attente', resolved: 'Résolu' }[status];
+                return `<button type="button" data-support-set="${status}" class="${current === status ? 'is-active' : ''}">${label}</button>`;
+            }).join('');
+            statusBar.querySelectorAll('[data-support-set]').forEach((button) => {
+                button.addEventListener('click', async () => {
+                    const ticketId = document.getElementById('supportReplyTicketId')?.value;
+                    if (!ticketId) return;
+                    await window.fetchWithAdminAuth('/v1/admin/support/status', {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({ ticket_id: ticketId, status: button.getAttribute('data-support-set') })
+                    });
+                    await window.openAdminSupportThread(conversationId, memberName);
+                    await window.loadAdminSupportInbox({ offset: 0 });
+                });
+            });
+        }
+        const notes = document.getElementById('supportNotes');
+        if (notes) {
+            notes.innerHTML = (data.notes || []).map((note) => `<p><strong>Note interne</strong> · ${adminDate(note.created_at)}<br>${adminEscape(note.body || '')}</p>`).join('');
+        }
         if (box) {
             box.innerHTML = (data.messages || []).length
-                ? data.messages.map((msg) => `<div style="margin-bottom:10px;${msg.from_support ? 'text-align:right;' : ''}">
-                    <div style="font-size:0.72rem;color:var(--admin-text-muted);">${adminEscape(msg.sender_name)} · ${adminDate(msg.created_at)}</div>
-                    <div style="display:inline-block;padding:8px 10px;border-radius:12px;background:${msg.from_support ? 'rgba(74,124,89,0.12)' : '#f1f5f9'};">${adminEscape(msg.content || '')}</div>
+                ? data.messages.map((msg) => `<div class="support-desk-bubble ${msg.from_support ? 'is-support' : ''}">
+                    <div>${adminEscape(msg.sender_name)} · ${adminDate(msg.created_at)}</div>
+                    <p>${adminEscape(msg.content || '')}</p>
+                    ${msg.attachment_url ? `<button type="button" data-support-file="${adminEscape(msg.attachment_url)}">${adminEscape(msg.attachment_name || 'Pièce jointe')}</button>` : ''}
                 </div>`).join('')
                 : 'Aucun message.';
+            box.querySelectorAll('[data-support-file]').forEach((button) => {
+                button.addEventListener('click', async () => {
+                    const fileRes = await window.fetchWithAdminAuth('/v1/admin/support/attachment?path=' + encodeURIComponent(button.getAttribute('data-support-file')));
+                    const fileData = await fileRes.json().catch(() => ({}));
+                    if (fileData.url) window.open(fileData.url, '_blank', 'noopener');
+                });
+            });
             box.scrollTop = box.scrollHeight;
         }
+        window.__supportContext = null;
+        const contextRes = await window.fetchWithAdminAuth(`/v1/admin/support/threads/${conversationId}/context`);
+        window.__supportContext = await contextRes.json().catch(() => ({}));
+        window.renderSupportContext('thread');
     };
+
+    window.renderSupportContext = function(pane) {
+        const context = document.getElementById('supportContext');
+        const messages = document.getElementById('supportThreadMessages');
+        const reply = document.getElementById('supportReplyForm');
+        if (!context) return;
+        document.querySelectorAll('#supportDeskTabs button').forEach((button) => {
+            button.classList.toggle('is-active', button.getAttribute('data-support-pane') === pane);
+        });
+        const showThread = pane === 'thread';
+        if (messages) messages.hidden = !showThread;
+        if (reply) reply.hidden = !showThread;
+        context.hidden = showThread;
+        if (showThread) return;
+        const data = window.__supportContext || {};
+        const member = data.member || {};
+        if (pane === 'profile') {
+            const name = `${member.first_name || ''} ${member.last_name || ''}`.trim() || 'Membre';
+            context.innerHTML = `<p><strong>${adminEscape(name)}</strong><br>${adminEscape(member.city || 'Ville non renseignée')}</p>
+                <button type="button" class="admin-btn" id="supportOpenProfile">Fiche membre</button>`;
+            document.getElementById('supportOpenProfile')?.addEventListener('click', () => {
+                if (!member.id) return;
+                window.__adminUsersCache = (window.__adminUsersCache || []).filter((row) => row.id !== member.id).concat([member]);
+                window.openAdminUserDetail(member.id);
+            });
+            return;
+        }
+        if (pane === 'requests') {
+            context.innerHTML = (data.requests || []).map((row) => `<p><strong>${adminEscape(row.title || 'Annonce')}</strong><br>${adminEscape(row.status || '')}</p>`).join('') || '<p>Aucune annonce.</p>';
+            return;
+        }
+        const lines = []
+            .concat((data.quotes || []).map((row) => `<p><strong>Devis</strong> · ${adminEscape(row.status || '')}<br>${supportDeskAmount(row.total_amount)}</p>`))
+            .concat((data.missions || []).map((row) => `<p><strong>${adminEscape(row.title || 'Mission')}</strong> · ${adminEscape(row.status || '')}<br>${supportDeskAmount(row.total_amount)}</p>`))
+            .concat((data.payments || []).map((row) => `<p><strong>Paiement</strong> · ${adminEscape(row.payment_status || '')}<br>Prestation ${supportDeskEuro(row.service_amount_cents)} · Commission ${supportDeskEuro(row.lyann_revenue_cents)} · Versement ${supportDeskEuro(row.provider_net_cents)} · ${adminEscape(row.transfer_status || '')}</p>`))
+            .concat((data.disputes || []).map((row) => `<p><strong>Litige</strong> · ${adminEscape(row.status || '')}</p>`));
+        context.innerHTML = lines.join('') || '<p>Aucun dossier lié.</p>';
+        context.innerHTML += `<div class="support-desk-tools">
+            <button type="button" class="admin-btn" data-support-tool="sec-disputes">Litiges</button>
+            <button type="button" class="admin-btn" data-support-tool="sec-cancellations">Annulations</button>
+            <button type="button" class="admin-btn" data-support-tool="sec-chat">Échanges privés audités</button>
+        </div>`;
+        context.querySelectorAll('[data-support-tool]').forEach((button) => {
+            button.addEventListener('click', () => {
+                document.querySelector(`.admin-nav-item[data-section="${button.getAttribute('data-support-tool')}"]`)?.click();
+            });
+        });
+    };
+
+    document.getElementById('supportDeskTabs')?.addEventListener('click', (event) => {
+        const button = event.target.closest('[data-support-pane]');
+        if (!button) return;
+        window.renderSupportContext(button.getAttribute('data-support-pane'));
+    });
+
+    document.getElementById('supportCanned')?.addEventListener('change', (event) => {
+        const input = document.getElementById('supportReplyInput');
+        if (input && event.target.value) input.value = event.target.value;
+    });
+
+    document.getElementById('supportDeskSearch')?.addEventListener('input', (event) => {
+        clearTimeout(window.__supportSearchTimer);
+        window.__supportSearchTimer = setTimeout(() => {
+            window.loadAdminSupportInbox({ q: event.target.value.trim(), offset: 0 });
+        }, 250);
+    });
 
     document.getElementById('supportReplyForm')?.addEventListener('submit', async (event) => {
         event.preventDefault();
         const conversationId = document.getElementById('supportReplyConversationId')?.value;
         const input = document.getElementById('supportReplyInput');
+        const fileInput = document.getElementById('supportAttach');
         const content = (input?.value || '').trim();
-        if (!conversationId || !content) return;
+        const file = fileInput?.files && fileInput.files[0];
+        if (!conversationId || (!content && !file)) return;
+        let attachment = null;
+        if (file) {
+            attachment = await new Promise((resolve) => {
+                const reader = new FileReader();
+                reader.onload = () => resolve({
+                    name: file.name,
+                    mime: file.type,
+                    data_base64: String(reader.result || '').split(',')[1] || ''
+                });
+                reader.onerror = () => resolve(null);
+                reader.readAsDataURL(file);
+            });
+            if (!attachment) return;
+        }
         const res = await window.fetchWithAdminAuth('/v1/admin/support/reply', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ conversation_id: conversationId, content })
+            body: JSON.stringify({ conversation_id: conversationId, content, attachment })
         });
         const data = await res.json().catch(() => ({}));
         if (!res.ok || !data.success) {
@@ -4845,14 +5027,38 @@ document.addEventListener('DOMContentLoaded', async () => {
             return;
         }
         if (input) input.value = '';
-        await window.openAdminSupportThread(conversationId, document.getElementById('supportThreadMeta')?.textContent?.replace(/^Conversation avec /, '') || '');
-        await window.loadAdminSupportInbox();
+        if (fileInput) fileInput.value = '';
+        await window.openAdminSupportThread(conversationId, document.getElementById('supportThreadMeta')?.textContent || '');
+        await window.loadAdminSupportInbox({ offset: 0 });
+    });
+
+    document.getElementById('supportNoteForm')?.addEventListener('submit', async (event) => {
+        event.preventDefault();
+        const ticketId = document.getElementById('supportReplyTicketId')?.value;
+        const input = document.getElementById('supportNoteInput');
+        const body = (input?.value || '').trim();
+        if (!ticketId || !body) return;
+        const res = await window.fetchWithAdminAuth('/v1/admin/support/notes', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ ticket_id: ticketId, body })
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok || !data.success) {
+            alert(data.error || 'Note non enregistrée.');
+            return;
+        }
+        if (input) input.value = '';
+        const conversationId = document.getElementById('supportReplyConversationId')?.value;
+        if (conversationId) await window.openAdminSupportThread(conversationId, document.getElementById('supportThreadMeta')?.textContent || '');
     });
 
     if (!window.__lyannSupportInboxPoll) {
         window.__lyannSupportInboxPoll = setInterval(() => {
-            const section = document.getElementById('sec-chat');
+            const section = document.getElementById('sec-support');
             if (!section || section.offsetParent === null) return;
+            const active = document.activeElement;
+            if (active && (active.id === 'supportReplyInput' || active.id === 'supportNoteInput' || active.id === 'supportDeskSearch')) return;
             window.loadAdminSupportInbox();
         }, 8000);
     }
@@ -5451,7 +5657,10 @@ document.addEventListener('DOMContentLoaded', async () => {
             'sec-taxonomy': async () => {
                 if (typeof loadAdminTaxonomyManagement === 'function') loadAdminTaxonomyManagement();
             },
-            'sec-support': () => window.loadAdminHelpdesk(),
+            'sec-support': () => {
+                window.loadAdminHelpdesk();
+                window.loadAdminSupportInbox({ offset: 0 });
+            },
             'sec-chat': async () => {
                 const data = await fetchAdminOps('conversations');
                 const tbody = document.getElementById('conversationsAdminTableBody');
@@ -5462,7 +5671,6 @@ document.addEventListener('DOMContentLoaded', async () => {
                     <td>${adminDate(row.updated_at || row.created_at)}</td>
                     <td><button class="admin-btn admin-btn-sm admin-btn-primary" data-conversation-id="${adminEscape(row.id)}" onclick="window.inspectAdminConversation('${row.id}')">Consulter</button></td>
                 </tr>`).join('') : adminEmpty(4, 'Aucune conversation.');
-                await window.loadAdminSupportInbox();
             },
             'sec-team': async () => {
                 const data = await fetchAdminOps('team');

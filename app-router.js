@@ -605,13 +605,18 @@
     prepareForegroundSurface();
     return hardNavigate('legal.html');
   });
-  register('support', async () => {
+  register('support', async (payload = {}) => {
     if (knownLoggedOut()) return openLoginPrompt();
     const client = window.LYANN_API_CLIENT || window.apiClient;
+    const entityType = payload.entityType || payload.entity_type || (payload.requestId ? 'request' : '');
+    const entityId = payload.entityId || payload.entity_id || payload.requestId || '';
+    window.__lyannSupportLink = entityType && entityId ? { entityType, entityId, requestId: payload.requestId || null } : null;
     let supportId = window.LYANN_SUPPORT_USER_ID || null;
+    let conversationId = null;
     try {
       const opened = await client?.openSupportConversation?.();
       supportId = opened?.data?.supportUserId || opened?.supportUserId || await client?.getSupportUserId?.() || supportId;
+      conversationId = opened?.data?.id || null;
     } catch (_) {
       supportId = await client?.getSupportUserId?.() || supportId;
     }
@@ -621,13 +626,20 @@
       }
       return false;
     }
+    if (conversationId && window.__lyannSupportLink && client?.authorizedBackendJson) {
+      client.authorizedBackendJson('/v1/me/support/touch', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          conversation_id: conversationId,
+          entity_type: window.__lyannSupportLink.entityType,
+          entity_id: window.__lyannSupportLink.entityId
+        })
+      }).catch(() => {});
+    }
     const messaging = window.LYANN_MESSAGING;
     if (messaging) {
-      const openedChat = messaging.openConversation({ contactId: supportId, name: 'Support LYANN' });
-      if (window.LYANN_MEMBER_HELPDESK && typeof window.LYANN_MEMBER_HELPDESK.open === 'function') {
-        Promise.resolve(openedChat).finally(() => window.LYANN_MEMBER_HELPDESK.open());
-      }
-      return openedChat;
+      return messaging.openConversation({ contactId: supportId, name: 'Support LYANN', conversationId });
     }
     const params = new URLSearchParams({ action: 'messages', contact: supportId, name: 'Support LYANN' });
     return hardNavigate(`discover.html?${params.toString()}`);
@@ -811,6 +823,10 @@
     const category = element.getAttribute('data-category') || undefined;
 
     const payload = { id: contactId || requestId, requestId, contactId, name, avatar, title, query, category };
+    const entityType = element.getAttribute('data-entity-type');
+    const entityId = element.getAttribute('data-entity-id');
+    if (entityType) payload.entityType = entityType;
+    if (entityId) payload.entityId = entityId;
     if (element.getAttribute('data-direct') === 'true' && contactId && !element.getAttribute('data-request-id')) {
       payload.direct = true;
       payload.requestId = undefined;

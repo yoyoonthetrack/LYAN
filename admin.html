@@ -795,33 +795,6 @@
                         </tbody>
                     </table>
                 </div>
-                <div class="admin-card" style="margin-top: 20px;">
-                    <h3 style="margin-top:0;">Inbox Support LYANN</h3>
-                    <p style="font-size:0.85rem;color:var(--admin-text-muted);">Répondez ici aux messages envoyés à Support LYANN. La réponse arrive dans la messagerie du membre.</p>
-                    <div style="display:grid;grid-template-columns:minmax(240px,1fr) minmax(320px,1.4fr);gap:16px;">
-                        <table class="admin-table">
-                            <thead>
-                                <tr>
-                                    <th>Membre</th>
-                                    <th>Dernier message</th>
-                                    <th></th>
-                                </tr>
-                            </thead>
-                            <tbody id="supportInboxTableBody">
-                                <tr><td colspan="3" class="admin-empty-cell">Chargement…</td></tr>
-                            </tbody>
-                        </table>
-                        <div>
-                            <div id="supportThreadMeta" style="font-size:0.85rem;color:var(--admin-text-muted);margin-bottom:8px;">Sélectionnez une conversation.</div>
-                            <div id="supportThreadMessages" style="min-height:180px;max-height:320px;overflow:auto;border:1px solid rgba(148,163,184,0.35);border-radius:12px;padding:12px;background:#fff;"></div>
-                            <form id="supportReplyForm" style="display:flex;gap:8px;margin-top:12px;">
-                                <input type="hidden" id="supportReplyConversationId">
-                                <input class="admin-input" id="supportReplyInput" placeholder="Répondre en tant que Support LYANN…" style="flex:1;" maxlength="2000">
-                                <button type="submit" class="admin-btn admin-btn-primary">Envoyer</button>
-                            </form>
-                        </div>
-                    </div>
-                </div>
             </section>
 
             <!-- ==========================================================================
@@ -1937,6 +1910,43 @@
                  PÔLE 22 : SUPPORT CLIENT
                  ========================================================================== -->
             <section id="sec-support" class="admin-section">
+                <div id="supportDesk" class="admin-card">
+                    <div class="support-desk-head">
+                        <h2>Support LYANN</h2>
+                        <span id="supportDeskUnread" class="support-desk-pill">0 non lu</span>
+                    </div>
+                    <div id="supportDeskCounts" class="support-desk-counts"></div>
+                    <input id="supportDeskSearch" class="admin-input" type="search" placeholder="Rechercher un membre..." autocomplete="off">
+                    <div class="support-desk-layout">
+                        <div id="supportInboxTableBody" class="support-desk-list"></div>
+                        <div class="support-desk-thread">
+                            <div id="supportThreadMeta">Sélectionnez une conversation.</div>
+                            <div class="support-desk-tabs" id="supportDeskTabs">
+                                <button type="button" data-support-pane="thread" class="is-active">Messages</button>
+                                <button type="button" data-support-pane="profile">Profil</button>
+                                <button type="button" data-support-pane="requests">Annonces</button>
+                                <button type="button" data-support-pane="dossiers">Dossiers</button>
+                            </div>
+                            <div id="supportThreadMessages"></div>
+                            <div id="supportContext" hidden></div>
+                            <form id="supportReplyForm" class="support-desk-reply">
+                                <input type="hidden" id="supportReplyConversationId">
+                                <input type="hidden" id="supportReplyTicketId">
+                                <select id="supportCanned" class="admin-input" aria-label="Réponses prédéfinies"><option value="">Réponse prédéfinie</option></select>
+                                <input class="admin-input" id="supportReplyInput" placeholder="Répondre en tant que Support LYANN…" maxlength="2000">
+                                <input id="supportAttach" type="file" accept="image/jpeg,image/png,image/webp,image/heic,image/heif,application/pdf">
+                                <button type="submit" class="admin-btn admin-btn-primary">Envoyer</button>
+                            </form>
+                            <div id="supportStatusBar" class="support-desk-status"></div>
+                            <div id="supportNotes" class="support-desk-notes"></div>
+                            <form id="supportNoteForm" class="support-desk-reply">
+                                <input class="admin-input" id="supportNoteInput" placeholder="Note interne, invisible pour le membre" maxlength="2000">
+                                <button type="submit" class="admin-btn">Noter</button>
+                            </form>
+                        </div>
+                    </div>
+                    <button type="button" class="admin-btn" id="supportDeskMore" hidden>Conversations suivantes</button>
+                </div>
                 <div class="admin-page-header">
                     <div>
                         <h1 class="admin-page-title">Helpdesk</h1>

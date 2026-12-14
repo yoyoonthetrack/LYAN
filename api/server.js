@@ -187,6 +187,7 @@ const { apnsConfig, describeApnsKey, sendApns } = require('./apns-send');
 const { fcmConfig, sendFcm } = require('./fcm-send');
 const { dispatchPushSend } = require('./push-dispatch');
 const { automaticPushEnabled, cronAuthorized, drainQueue, pushAudience, keepNewerDeviceToken, safeDrainFailure } = require('./push-queue');
+const supportDesk = require('./support-desk');
 const { buildHtml, injectIsolatedSupabaseConfig } = require('../shared-html-build');
 if (process.env.LYANN_DOTENV_PATH) {
     require('dotenv').config({ path: process.env.LYANN_DOTENV_PATH, override: true });
@@ -3503,8 +3504,78 @@ async function resolveSupportUserId() {
     return data;
 }
 
+async function authorizeSupportDesk(req) {
+    return verifyAdminPermission(req, 'support.manage');
+}
+
+async function supportParticipant(conversationId, supportId) {
+    const { data, error } = await supabaseAdmin
+        .from('conversation_participants')
+        .select('user_id')
+        .eq('conversation_id', conversationId)
+        .eq('user_id', supportId)
+        .maybeSingle();
+    if (error) return { error };
+    return { ok: Boolean(data) };
+}
+
+async function ticketsForConversations(conversationIds) {
+    if (!conversationIds.length) return [];
+    const { data, error } = await supabaseAdmin
+        .from('helpdesk_tickets')
+        .select('id, reference, subject, status, member_id, conversation_id, created_at, updated_at')
+        .in('conversation_id', conversationIds);
+    if (error) return [];
+    return data || [];
+}
+
+async function dossierEventsFor(ticketIds) {
+    if (!ticketIds.length) return {};
+    const { data, error } = await supabaseAdmin
+        .from('helpdesk_events')
+        .select('ticket_id, action, payload, created_at')
+        .in('ticket_id', ticketIds)
+        .eq('action', 'dossier');
+    if (error) return {};
+    const map = {};
+    (data || []).forEach((event) => {
+        if (!map[event.ticket_id]) map[event.ticket_id] = [];
+        map[event.ticket_id].push(event);
+    });
+    return map;
+}
+
+async function ensureSupportTicket(actorId, conversationId, memberId, dossier) {
+    const tickets = await ticketsForConversations([conversationId]);
+    const events = await dossierEventsFor(tickets.map((ticket) => ticket.id));
+    const existing = supportDesk.chooseTicket(tickets, events, dossier);
+    if (existing) return existing;
+    const subject = dossier
+        ? `Dossier ${dossier.type}`
+        : 'Demande Support LYANN';
+    const { data, error } = await supabaseAdmin.from('helpdesk_tickets').insert({
+        reference: `HD-${String(Date.now()).slice(-8)}`,
+        member_id: memberId || null,
+        created_by: actorId || null,
+        subject,
+        status: 'open',
+        priority: 'medium',
+        conversation_id: conversationId
+    }).select('id, reference, subject, status, member_id, conversation_id, created_at, updated_at').single();
+    if (error) return null;
+    if (dossier) {
+        await supabaseAdmin.from('helpdesk_events').insert({
+            ticket_id: data.id,
+            actor_id: actorId || null,
+            action: 'dossier',
+            payload: { entity_type: dossier.type, entity_id: dossier.id }
+        });
+    }
+    return data;
+}
+
 app.get('/v1/admin/support/threads', async (req, res) => {
-    const authResult = await verifyAdminPermission(req, 'users.manage');
+    const authResult = await authorizeSupportDesk(req);
     if (!authResult.authorized) {
         return res.status(authResult.status).json({ success: false, error: authResult.error });
     }
@@ -3518,8 +3589,10 @@ app.get('/v1/admin/support/threads', async (req, res) => {
             'conversation_id, user_id',
             (q) => q.eq('user_id', supportId)
         );
-        const conversationIds = [...new Set((parts || []).map((row) => row.conversation_id).filter(Boolean))].slice(0, 80);
-        if (!conversationIds.length) return res.json({ success: true, support_user_id: supportId, rows: [] });
+        const conversationIds = [...new Set((parts || []).map((row) => row.conversation_id).filter(Boolean))];
+        if (!conversationIds.length) {
+            return res.json({ success: true, support_user_id: supportId, rows: [], total: 0, counts: supportDesk.countStatuses([]), unread: 0, next_offset: null, replies: supportDesk.CANNED_REPLIES });
+        }
 
         const allParts = await adminSafeSelect(
             'conversation_participants',
@@ -3528,37 +3601,77 @@ app.get('/v1/admin/support/threads', async (req, res) => {
         );
         const messages = await adminSafeSelect(
             'messages',
-            'id, conversation_id, sender_id, content, created_at',
-            (q) => q.in('conversation_id', conversationIds).order('created_at', { ascending: false }).limit(400)
+            'id, conversation_id, sender_id, content, created_at, is_read, attachment_type',
+            (q) => q.in('conversation_id', conversationIds).order('created_at', { ascending: false }).limit(5000)
         );
         const latestByConv = {};
+        const unreadByConv = {};
         (messages || []).forEach((row) => {
             if (!latestByConv[row.conversation_id]) latestByConv[row.conversation_id] = row;
+            if (row.is_read === false && row.sender_id && row.sender_id !== supportId) {
+                unreadByConv[row.conversation_id] = (unreadByConv[row.conversation_id] || 0) + 1;
+            }
         });
         const memberIds = (allParts || [])
             .filter((row) => row.user_id !== supportId)
             .map((row) => row.user_id);
         const profiles = await adminMapProfiles(memberIds);
-        const rows = conversationIds.map((id) => {
+        const tickets = await ticketsForConversations(conversationIds);
+        const ticketByConv = {};
+        tickets.forEach((ticket) => {
+            const current = ticketByConv[ticket.conversation_id];
+            if (!current || String(ticket.created_at) < String(current.created_at)) ticketByConv[ticket.conversation_id] = ticket;
+        });
+        const queryText = String(req.query.q || '').trim().toLowerCase();
+        const statusFilter = String(req.query.status || 'all');
+        let rows = conversationIds.map((id) => {
             const memberId = (allParts || []).find((row) => row.conversation_id === id && row.user_id !== supportId)?.user_id;
             const latest = latestByConv[id];
+            const ticket = ticketByConv[id] || null;
+            const status = ticket ? ticket.status : 'open';
             return {
                 id,
                 member_id: memberId || null,
                 member_name: adminProfileName(profiles[memberId]),
-                last_message: latest?.content || '',
+                last_message: latest?.content || (latest?.attachment_type ? 'Pièce jointe' : ''),
                 last_sender_id: latest?.sender_id || null,
-                updated_at: latest?.created_at || null
+                updated_at: latest?.created_at || null,
+                unread: unreadByConv[id] || 0,
+                status,
+                status_label: supportDesk.statusLabel(status),
+                ticket_id: ticket ? ticket.id : null
             };
+        }).filter((row) => {
+            if (!queryText) return true;
+            return String(row.member_name || '').toLowerCase().includes(queryText) || String(row.member_id || '').toLowerCase().includes(queryText);
+        });
+        const counts = supportDesk.countStatuses(rows.map((row) => ({ status: row.status })));
+        const unread = rows.reduce((sum, row) => sum + row.unread, 0);
+        const visible = rows.filter((row) => {
+            if (statusFilter === 'resolved') return row.status === 'resolved' || row.status === 'closed';
+            if (statusFilter !== 'all' && row.status !== statusFilter) return false;
+            return true;
         }).sort((a, b) => new Date(b.updated_at || 0) - new Date(a.updated_at || 0));
-        return res.json({ success: true, support_user_id: supportId, rows });
+        const page = supportDesk.pageRows(visible, req.query);
+        return res.json({
+            success: true,
+            support_user_id: supportId,
+            rows: page.rows,
+            total: page.total,
+            matched: rows.length,
+            offset: page.offset,
+            next_offset: page.next_offset,
+            counts,
+            unread,
+            replies: supportDesk.CANNED_REPLIES
+        });
     } catch (e) {
         return res.status(500).json({ success: false, error: e.message || 'Impossible de charger Aide LYANN.' });
     }
 });
 
 app.get('/v1/admin/support/threads/:id', async (req, res) => {
-    const authResult = await verifyAdminPermission(req, 'users.manage');
+    const authResult = await authorizeSupportDesk(req);
     if (!authResult.authorized) {
         return res.status(authResult.status).json({ success: false, error: authResult.error });
     }
@@ -3567,33 +3680,52 @@ app.get('/v1/admin/support/threads/:id', async (req, res) => {
         if (!supportId) {
             return res.status(503).json({ success: false, error: 'Identité Aide LYANN indisponible.' });
         }
-        const { data: participant, error: partError } = await supabaseAdmin
-            .from('conversation_participants')
-            .select('user_id')
-            .eq('conversation_id', req.params.id)
-            .eq('user_id', supportId)
-            .maybeSingle();
-        if (partError) return res.status(500).json({ success: false, error: partError.message });
-        if (!participant) return res.status(403).json({ success: false, error: 'Cette conversation n’est pas une file Aide LYANN.' });
+        const gate = await supportParticipant(req.params.id, supportId);
+        if (gate.error) return res.status(500).json({ success: false, error: gate.error.message });
+        if (!gate.ok) return res.status(403).json({ success: false, error: 'Cette conversation n’est pas une file Aide LYANN.' });
 
-        const { data: messages, error } = await supabaseAdmin
+        const before = String(req.query.before || '');
+        let query = supabaseAdmin
             .from('messages')
-            .select('id, sender_id, content, created_at')
+            .select('id, sender_id, content, created_at, attachment_url, attachment_type, attachment_name')
             .eq('conversation_id', req.params.id)
-            .order('created_at', { ascending: true })
-            .limit(200);
+            .order('created_at', { ascending: false })
+            .limit(80);
+        if (before) query = query.lt('created_at', before);
+        const { data: messages, error } = await query;
         if (error) return res.status(500).json({ success: false, error: error.message });
-        const profiles = await adminMapProfiles((messages || []).map((row) => row.sender_id));
+        const ordered = (messages || []).slice().reverse();
+        const memberId = (await supabaseAdmin.from('conversation_participants').select('user_id').eq('conversation_id', req.params.id).neq('user_id', supportId).limit(1)).data?.[0]?.user_id || null;
+        const ticket = await ensureSupportTicket(authResult.userId, req.params.id, memberId, null);
+        const notes = ticket
+            ? (await supabaseAdmin.from('helpdesk_messages').select('id, body, created_at, author_id').eq('ticket_id', ticket.id).eq('kind', 'internal').order('created_at', { ascending: true })).data || []
+            : [];
+        const profiles = await adminMapProfiles(ordered.map((row) => row.sender_id).concat(memberId ? [memberId] : []));
+        const last = ordered[ordered.length - 1];
+        const nextStatus = supportDesk.reopenStatus(ticket, Boolean(last && last.sender_id && last.sender_id !== supportId));
+        if (ticket && nextStatus && ticket.status !== nextStatus) {
+            await supabaseAdmin.from('helpdesk_tickets').update({ status: nextStatus, updated_at: new Date().toISOString(), resolved_at: null }).eq('id', ticket.id);
+            ticket.status = nextStatus;
+        }
         return res.json({
             success: true,
             support_user_id: supportId,
-            messages: (messages || []).map((row) => ({
+            member_id: memberId,
+            member_name: adminProfileName(profiles[memberId]),
+            ticket,
+            status_label: supportDesk.statusLabel(ticket && ticket.status),
+            notes,
+            older: (messages || []).length === 80 ? ordered[0]?.created_at || null : null,
+            messages: ordered.map((row) => ({
                 id: row.id,
                 sender_id: row.sender_id,
                 sender_name: row.sender_id === supportId ? 'Support LYANN' : adminProfileName(profiles[row.sender_id]),
                 from_support: row.sender_id === supportId,
                 content: row.content,
-                created_at: row.created_at
+                created_at: row.created_at,
+                attachment_url: row.attachment_url || null,
+                attachment_type: row.attachment_type || null,
+                attachment_name: row.attachment_name || null
             }))
         });
     } catch (e) {
@@ -3602,13 +3734,14 @@ app.get('/v1/admin/support/threads/:id', async (req, res) => {
 });
 
 app.post('/v1/admin/support/reply', async (req, res) => {
-    const authResult = await verifyAdminPermission(req, 'users.manage');
+    const authResult = await authorizeSupportDesk(req);
     if (!authResult.authorized) {
         return res.status(authResult.status).json({ success: false, error: authResult.error });
     }
     const conversationId = String(req.body?.conversation_id || '').trim();
     const content = String(req.body?.content || '').trim();
-    if (!conversationId || content.length < 1) {
+    const rawFile = req.body?.attachment;
+    if (!conversationId || (content.length < 1 && !rawFile)) {
         return res.status(400).json({ success: false, error: 'Conversation et message obligatoires.' });
     }
     try {
@@ -3616,26 +3749,120 @@ app.post('/v1/admin/support/reply', async (req, res) => {
         if (!supportId) {
             return res.status(503).json({ success: false, error: 'Identité Aide LYANN indisponible. Exécutez la migration 39.' });
         }
-        const { data: participant, error: partError } = await supabaseAdmin
-            .from('conversation_participants')
-            .select('user_id')
-            .eq('conversation_id', conversationId)
-            .eq('user_id', supportId)
-            .maybeSingle();
-        if (partError) return res.status(500).json({ success: false, error: partError.message });
-        if (!participant) return res.status(403).json({ success: false, error: 'Réponse réservée aux conversations Aide LYANN.' });
-
-        const { data, error } = await supabaseAdmin
-            .from('messages')
-            .insert({ conversation_id: conversationId, sender_id: supportId, content })
-            .select('id, created_at')
-            .single();
+        const gate = await supportParticipant(conversationId, supportId);
+        if (gate.error) return res.status(500).json({ success: false, error: gate.error.message });
+        if (!gate.ok) return res.status(403).json({ success: false, error: 'Réponse réservée aux conversations Aide LYANN.' });
+        let attachment = null;
+        if (rawFile && rawFile.data_base64) {
+            let buffer;
+            try { buffer = Buffer.from(String(rawFile.data_base64), 'base64'); } catch (_) { buffer = null; }
+            const checked = supportDesk.validateSupportAttachment({ name: rawFile.name, mime: rawFile.mime, buffer });
+            if (!checked.ok) return res.status(400).json({ success: false, error: checked.error });
+            const objectPath = `${conversationId}/${supportId}/${require('crypto').randomUUID()}.${checked.ext}`;
+            const uploaded = await supabaseAdmin.storage.from('chat-attachments').upload(objectPath, buffer, { contentType: checked.mime, upsert: false });
+            if (uploaded.error) return res.status(500).json({ success: false, error: 'La pièce jointe n’a pas été enregistrée.' });
+            attachment = { path: objectPath, kind: checked.kind, name: checked.name, label: checked.label };
+        }
+        const row = supportDesk.supportReplyRow(conversationId, supportId, content, attachment);
+        const { data, error } = await supabaseAdmin.from('messages').insert(row).select('id, created_at').single();
         if (error) return res.status(500).json({ success: false, error: error.message });
-        await recordMaisonAudit(authResult.userId, 'SUPPORT_REPLY', conversationId, { message_id: data.id });
+        await recordMaisonAudit(authResult.userId, 'SUPPORT_REPLY', conversationId, { message_id: data.id, attachment: Boolean(attachment) });
         return res.json({ success: true, message: data });
     } catch (e) {
         return res.status(500).json({ success: false, error: e.message || 'Impossible d’envoyer la réponse.' });
     }
+});
+
+app.post('/v1/admin/support/notes', async (req, res) => {
+    const authResult = await authorizeSupportDesk(req);
+    if (!authResult.authorized) return res.status(authResult.status).json({ success: false, error: authResult.error });
+    const ticketId = String(req.body?.ticket_id || '');
+    const body = String(req.body?.body || '').trim();
+    if (!supportDesk.isUuid(ticketId) || body.length < 1) {
+        return res.status(400).json({ success: false, error: 'Note interne incomplète.' });
+    }
+    const { data, error } = await supabaseAdmin.from('helpdesk_messages').insert({
+        ticket_id: ticketId,
+        author_id: authResult.userId,
+        kind: 'internal',
+        body
+    }).select('id, body, created_at').single();
+    if (error) return res.status(500).json({ success: false, error: 'Note non enregistrée.' });
+    return res.json({ success: true, note: data });
+});
+
+app.post('/v1/admin/support/status', async (req, res) => {
+    const authResult = await authorizeSupportDesk(req);
+    if (!authResult.authorized) return res.status(authResult.status).json({ success: false, error: authResult.error });
+    const ticketId = String(req.body?.ticket_id || '');
+    const status = String(req.body?.status || '');
+    if (!supportDesk.isUuid(ticketId) || !['open', 'in_progress', 'waiting', 'resolved'].includes(status)) {
+        return res.status(400).json({ success: false, error: 'Statut invalide.' });
+    }
+    const patch = { status, updated_at: new Date().toISOString() };
+    if (status === 'resolved') patch.resolved_at = new Date().toISOString();
+    if (status !== 'resolved') patch.resolved_at = null;
+    const { data, error } = await supabaseAdmin.from('helpdesk_tickets').update(patch).eq('id', ticketId).select('id, status').single();
+    if (error) return res.status(500).json({ success: false, error: 'Statut non mis à jour.' });
+    return res.json({ success: true, ticket: data, status_label: supportDesk.statusLabel(data.status) });
+});
+
+app.get('/v1/admin/support/threads/:id/context', async (req, res) => {
+    const authResult = await authorizeSupportDesk(req);
+    if (!authResult.authorized) return res.status(authResult.status).json({ success: false, error: authResult.error });
+    try {
+        const supportId = await resolveSupportUserId();
+        const gate = await supportParticipant(req.params.id, supportId);
+        if (!gate.ok) return res.status(403).json({ success: false, error: 'Cette conversation n’est pas une file Aide LYANN.' });
+        const memberId = (await supabaseAdmin.from('conversation_participants').select('user_id').eq('conversation_id', req.params.id).neq('user_id', supportId).limit(1)).data?.[0]?.user_id;
+        if (!memberId) return res.json({ success: true, member: null, requests: [], quotes: [], missions: [], payments: [], disputes: [] });
+        const safe = async (query) => {
+            try {
+                const { data, error } = await query;
+                if (error) return [];
+                return data || [];
+            } catch (_) { return []; }
+        };
+        const [profile, requests, quotes, missions, payments, disputes] = await Promise.all([
+            supabaseAdmin.from('profiles').select('id, first_name, last_name, city').eq('id', memberId).maybeSingle(),
+            safe(supabaseAdmin.from('requests').select('id, title, status, created_at').eq('requester_id', memberId).order('created_at', { ascending: false }).limit(12)),
+            safe(supabaseAdmin.from('quotes').select('id, status, total_amount, request_id, requester_id, provider_id, created_at').or(`requester_id.eq.${memberId},provider_id.eq.${memberId}`).order('created_at', { ascending: false }).limit(12)),
+            safe(supabaseAdmin.from('missions').select('id, title, status, total_amount, requester_id, helper_id, request_id, created_at').or(`requester_id.eq.${memberId},helper_id.eq.${memberId}`).order('created_at', { ascending: false }).limit(12)),
+            safe(supabaseAdmin.from('payments').select(PAYMENT_AMOUNT_COLUMNS + ', milestone_id, requester_id, provider_id, created_at').or(`requester_id.eq.${memberId},provider_id.eq.${memberId}`).order('created_at', { ascending: false }).limit(12)),
+            safe(supabaseAdmin.from('disputes').select('id, status, mission_id, milestone_id, created_at').order('created_at', { ascending: false }).limit(20))
+        ]);
+        const missionIds = new Set((missions || []).map((row) => row.id));
+        await recordMaisonAudit(authResult.userId, 'SUPPORT_CONTEXT', req.params.id, { member_id: memberId });
+        return res.json({
+            success: true,
+            member: profile.data || null,
+            requests,
+            quotes,
+            missions,
+            payments,
+            disputes: (disputes || []).filter((row) => row.mission_id && missionIds.has(row.mission_id)),
+            tools: { disputes: 'sec-disputes', cancellations: 'sec-cancellations' }
+        });
+    } catch (e) {
+        return res.status(500).json({ success: false, error: 'Contexte indisponible.' });
+    }
+});
+
+app.get('/v1/admin/support/attachment', async (req, res) => {
+    const authResult = await authorizeSupportDesk(req);
+    if (!authResult.authorized) return res.status(authResult.status).json({ success: false, error: authResult.error });
+    const objectPath = String(req.query.path || '');
+    const conversationId = objectPath.split('/')[0];
+    if (!supportDesk.isUuid(conversationId) || objectPath.includes('..')) {
+        return res.status(400).json({ success: false, error: 'Pièce jointe invalide.' });
+    }
+    const supportId = await resolveSupportUserId();
+    const gate = await supportParticipant(conversationId, supportId);
+    if (!gate.ok) return res.status(403).json({ success: false, error: 'Accès refusé.' });
+    const signed = await supabaseAdmin.storage.from('chat-attachments').createSignedUrl(objectPath, 120);
+    if (signed.error || !signed.data?.signedUrl) return res.status(404).json({ success: false, error: 'Fichier introuvable.' });
+    await recordMaisonAudit(authResult.userId, 'SUPPORT_ATTACHMENT', conversationId, {});
+    return res.json({ success: true, url: signed.data.signedUrl });
 });
 
 // 5.2 ADMIN LIVE ACTIVITY STREAM (GET /v1/admin/activity)

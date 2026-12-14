@@ -1,5 +1,10 @@
 'use strict';
 
+const supportDesk = require('./support-desk');
+const supportDeskTypes = new Set(supportDesk.DOSSIER_TYPES);
+const supportDeskPick = supportDesk.chooseTicket;
+const supportDeskReopen = supportDesk.reopenStatus;
+
 const TICKET_STATUSES = Object.freeze(['open', 'in_progress', 'waiting', 'resolved', 'closed']);
 const TICKET_PRIORITIES = Object.freeze(['low', 'medium', 'high', 'critical']);
 const MEMBER_REPLY_STATUSES = Object.freeze(['open', 'in_progress', 'waiting', 'resolved']);
@@ -8,7 +13,7 @@ const TRANSITIONS = Object.freeze({
     open: ['in_progress', 'waiting', 'resolved', 'closed'],
     in_progress: ['waiting', 'resolved', 'closed', 'open'],
     waiting: ['in_progress', 'resolved', 'closed', 'open'],
-    resolved: ['open', 'closed'],
+    resolved: ['waiting', 'open', 'closed'],
     closed: ['open']
 });
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -754,6 +759,61 @@ function registerMemberHelpdesk(app, { supabaseAdmin, requireBearerUser }) {
             return sendEngine(res, await engine.getMemberTicket(auth.userId, req.params.id));
         } catch (error) {
             return res.status(500).json({ success: false, error: error.message || 'Dossier indisponible.' });
+        }
+    });
+
+    app.post('/v1/me/support/touch', async (req, res) => {
+        const auth = await authorizeMember(req);
+        if (!auth.authorized) return res.status(auth.status).json({ success: false, error: auth.error });
+        const conversationId = String(req.body?.conversation_id || '');
+        if (!isUuid(conversationId)) return res.status(400).json({ success: false, error: 'Conversation invalide.' });
+        try {
+            const support = await supabaseAdmin.rpc('lyann_support_user_id');
+            const supportId = support.data;
+            if (!supportId) return res.status(503).json({ success: false, error: 'Support indisponible.' });
+            const { data: mine } = await supabaseAdmin.from('conversation_participants').select('user_id').eq('conversation_id', conversationId).eq('user_id', auth.userId).maybeSingle();
+            const { data: theirs } = await supabaseAdmin.from('conversation_participants').select('user_id').eq('conversation_id', conversationId).eq('user_id', supportId).maybeSingle();
+            if (!mine || !theirs) return res.status(403).json({ success: false, error: 'Cette conversation n’est pas votre fil Support.' });
+            const entityType = String(req.body?.entity_type || '');
+            const entityId = String(req.body?.entity_id || '');
+            const dossier = supportDeskTypes.has(entityType) && isUuid(entityId) ? { type: entityType, id: entityId } : null;
+            const { data: tickets } = await supabaseAdmin.from('helpdesk_tickets').select('*').eq('conversation_id', conversationId).eq('member_id', auth.userId);
+            let events = {};
+            if (tickets && tickets.length) {
+                const { data: rows } = await supabaseAdmin.from('helpdesk_events').select('ticket_id, action, payload').in('ticket_id', tickets.map((ticket) => ticket.id)).eq('action', 'dossier');
+                (rows || []).forEach((event) => {
+                    if (!events[event.ticket_id]) events[event.ticket_id] = [];
+                    events[event.ticket_id].push(event);
+                });
+            }
+            let ticket = supportDeskPick(tickets || [], events, dossier);
+            if (!ticket) {
+                const created = await engine.createTicket(auth.userId, {
+                    subject: dossier ? `Dossier ${dossier.type}` : 'Demande Support LYANN',
+                    member_id: auth.userId,
+                    conversation_id: conversationId,
+                    priority: 'medium'
+                });
+                if (!created.ok) return res.status(created.status || 400).json({ success: false, error: created.error });
+                ticket = created.ticket;
+                if (dossier) {
+                    await supabaseAdmin.from('helpdesk_events').insert({
+                        ticket_id: ticket.id,
+                        actor_id: auth.userId,
+                        action: 'dossier',
+                        payload: { entity_type: dossier.type, entity_id: dossier.id }
+                    });
+                }
+            }
+            const next = supportDeskReopen(ticket, true);
+            if (next) {
+                const updated = await engine.setStatus(auth.userId, ticket.id, next);
+                if (updated.ok) ticket = updated.ticket;
+            }
+            return res.json({ success: true, ticket_id: ticket.id, status: ticket.status });
+        } catch (error) {
+            if (missingTable(error)) return res.status(503).json({ success: false, error: 'Assistance indisponible pour le moment.' });
+            return res.status(500).json({ success: false, error: 'Demande non reliée.' });
         }
     });
 
