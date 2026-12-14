@@ -178,7 +178,8 @@ test('boutons financiers restants : devis, annulation, historique, décisions', 
 
     console.log('STEP propose-regression');
     await openThread(provider, A.user.id, blank.requestId);
-    await provider.page.locator('button:visible').filter({ hasText: /^Faire une proposition$/ }).first().click();
+    await openDossier(provider.page, blank.requestId);
+    await provider.page.locator(`#chatTrackingOverlay [data-dossier-request="${blank.requestId}"] button[data-deal-action="propose"]`).click();
     await provider.page.locator('button:visible').filter({ hasText: /Tarif Direct/ }).first().waitFor({ timeout: 8000 });
 
     console.log('STEP revise');

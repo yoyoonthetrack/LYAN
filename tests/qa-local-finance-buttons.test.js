@@ -172,12 +172,9 @@ test('boutons financiers : dossier, paiement local, litige, back-office FINANCE'
 
     console.log('STEP requester');
     await openThread(requester, B.user.id, request.data.id);
-    await openDossier(requester.page);
-    const viewQuote = requester.page.locator('button:visible').filter({ hasText: 'Voir la proposition' }).first();
-    if (!(await viewQuote.count())) {
-        const text = await requester.page.locator('#chatTrackingOverlay, #chatActiveDossier, #chatModal').allInnerTexts();
-        assert.fail(text.join('\n').replace(/\s+/g, ' ').slice(0, 700));
-    }
+    // Le panneau du dossier recouvre l’action de la conversation.
+    const viewQuote = requester.page.locator(`button.chat-todo-action[data-dossier-request="${request.data.id}"]`)
+        .filter({ hasText: 'Voir la proposition' });
     await viewQuote.click();
     const reviewBox = await requester.page.evaluate(() => {
         const el = document.querySelector('#quoteReviewOverlay [data-deal-action="accept"]');
