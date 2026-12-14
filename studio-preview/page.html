@@ -1,0 +1,49 @@
+<!doctype html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; font-src data:; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'none'; form-action 'none'">
+<title>LYANN Studio · Comparatif</title>
+<style>/*ASSETS*/
+/*THEME*/
+*{box-sizing:border-box}body{margin:0;font-size:14px}button,input,select{color:inherit;font:inherit}button,select,summary{cursor:pointer}button{background:none;border:0}i{font:18px Icons}
+body{display:grid;grid-template-columns:236px minmax(0,1fr);min-height:100vh}aside{padding:24px 15px;max-height:100vh;position:sticky;top:0;overflow:auto}
+.brand,header,.row,.filters,.tabs,nav button,.value,.key{display:flex;align-items:center;gap:10px}.brand{font-size:19px;letter-spacing:-.6px;margin-bottom:25px}.brand img{border-radius:13px;width:48px}.brand b{font-weight:700}
+nav button{width:100%;text-align:left;padding:10px 12px;font-size:13px;margin:3px 0}nav button:hover{box-shadow:inset 0 0 0 1px currentColor}
+summary,.eyebrow{font-size:10.5px;text-transform:uppercase;letter-spacing:1.55px;font-weight:600}summary{padding:14px 7px 6px;opacity:.85}
+header,.row{justify-content:space-between;flex-wrap:wrap}header{padding:16px 3.5%;min-height:74px}
+.tabs{gap:3px;padding:4px;background:var(--paper);border-radius:13px}.tabs button{border-radius:10px;padding:8px 14px;font-weight:600;font-size:13px}
+.tabs button[aria-pressed=true]{background:var(--brand);color:white}
+.eyebrow{color:var(--brand)}main{min-width:0}.wrap{max-width:1560px;padding:30px 3.5%;margin:auto}
+h1,h2,p{margin:0}h1{font-size:clamp(28px,3vw,40px);font-weight:600;letter-spacing:-1.5px}h2{font-size:18px;font-weight:600;letter-spacing:-.4px}p,small,.key{color:var(--sub);font-size:13px}p{margin-top:6px}
+.filters{flex-wrap:wrap}input,select,.ghost{background:var(--panel);border:1px solid var(--line);border-radius:11px;padding:10px 13px;max-width:100%}
+.grid,.dual{display:grid;gap:var(--gap);margin:24px 0;grid-template-columns:repeat(4,minmax(0,1fr))}.dual{grid-template-columns:minmax(0,1.7fr) minmax(285px,1fr)}
+.admin-card,.kpi-card{padding:clamp(16px,1.65vw,26px);min-width:0}.kpi-card{cursor:pointer;text-align:left;color:inherit}
+.kpi-card:hover{border-color:var(--brand)}.kpi-card b{font-size:clamp(23px,2.2vw,37px);font-weight:600;letter-spacing:-1px}
+.value{margin-top:12px;flex-wrap:wrap;justify-content:space-between}.value small{font-size:12px}.kpi-card i{color:var(--brand);padding:8px;background:var(--tint);border-radius:10px}
+[data-studio=jade] .kpi-card.current{background:var(--brand);color:white}.current{outline:2px solid var(--brand);outline-offset:-1px}
+[data-studio=jade] .current small{color:#dceee9}
+[data-studio=lagon] .wrap{padding-top:18px}[data-studio=lagon] .grid{margin:16px 0}[data-studio=lagon] .kpi-card{padding:15px}
+[data-studio=lagon] .dual{grid-template-columns:minmax(285px,1fr) minmax(0,1.7fr)}[data-studio=lagon] .rank{order:-1}
+[data-studio=sable] :is(h1,h2,.brand b){font-family:Georgia,serif;font-weight:normal}
+[data-studio=sable] .intro{padding:26px;background:linear-gradient(115deg,#f7e1c6,#fff9ef);border-radius:18px}
+.key{margin-top:15px;flex-wrap:wrap}.key span:before{display:inline-block;content:'';width:10px;height:10px;border-radius:50%;background:var(--brand);margin-right:6px}.key span+span:before{background:var(--accent)}
+#plot{width:100%;height:215px;display:block;margin-top:12px}.dates{display:flex;justify-content:space-between;font-size:12px;color:var(--sub)}
+#regionList button{display:block;width:100%;margin:15px 0 0;padding:1px;text-align:left;font-size:13px}
+.track{background:var(--paper);height:7px;border-radius:8px;display:block;margin-top:5px}.track span{background:var(--brand);display:block;height:100%;border-radius:inherit}
+#regionList button[aria-pressed=true] .track span{background:var(--accent)}
+.scroll{overflow:auto;margin-top:18px}table{width:100%;border-collapse:collapse;text-align:left;white-space:nowrap}td,th{padding:13px;border-bottom:1px solid var(--line);font-size:13px}tr:last-child td{border:0}td button{color:var(--brand);text-decoration:underline}
+.tag{display:inline-block;background:var(--tint);color:var(--brand);padding:5px 11px;border-radius:20px;font-size:12px;font-weight:600}
+dialog{background:var(--panel);color:var(--ink);border:0;border-radius:20px;padding:28px;width:min(430px,92vw)}dialog::backdrop{background:#122e2c60}dialog p{line-height:1.7;margin:18px 0}#menu{display:none}
+@media(max-width:1120px){body{grid-template-columns:206px minmax(0,1fr)}.grid{grid-template-columns:repeat(2,1fr)}[data-studio] .dual{grid-template-columns:1fr}[data-studio] .rank{order:0}}
+@media(max-width:800px){body{display:block}aside{position:relative;max-height:none;padding:10px 16px}.brand{margin:0}.brand img{width:36px}#menu{display:block;margin-left:auto}nav{display:none}nav.open{display:block}header{padding:10px 4%}.wrap{padding:20px 4%}.grid,.dual{gap:10px;margin:16px 0}.tabs button{padding:7px 10px}.kpi-card{padding:12px}.kpi-card i{display:none}.kpi-card .row{font-size:12px}.filters{gap:5px}.filters select{font-size:13px;padding:9px}#plot{height:150px}.grid{grid-template-columns:repeat(2,minmax(0,1fr))}.key{font-size:11px}}
+</style></head>
+<body data-studio="jade"><aside class="admin-sidebar"><div class="brand"><img alt="" src="LOGO"><b>LYANN</b> Studio<button id="menu" aria-expanded="false">Menu</button></div><nav>NAVIGATION</nav></aside>
+<main><header class="admin-header"><span class="eyebrow">Démo locale · Données fictives</span><div class="tabs"><button data-theme="jade">01 Jade</button><button data-theme="lagon">02 Lagon</button><button data-theme="sable">03 Sable</button></div></header>
+<div class="wrap"><div class="row intro"><div><h1>Vue d’ensemble</h1><p id="caption"></p></div><div class="filters"><select class="admin-select" id="region" aria-label="Territoire"><option value="-1">Tous les territoires</option></select><select class="admin-select" id="period" aria-label="Période"><option value="7">7 jours</option><option value="30" selected>30 jours</option><option value="90">90 jours</option></select></div></div>
+<div class="grid" id="cards"></div>
+<div class="dual"><section class="admin-card"><div class="row"><h2 id="chartTitle"></h2><span class="tag" id="trend"></span></div>
+<div class="key"><span>Période sélectionnée</span><span>Période précédente</span></div>
+<svg id="plot" viewBox="0 0 600 200" preserveAspectRatio="none" role="img" aria-label="Évolution des deux périodes"></svg><div class="dates" id="dates"></div></section>
+<section class="admin-card rank"><h2>Par territoire</h2><p id="rankTitle"></p><div id="regionList"></div></section></div>
+<section class="admin-card"><div class="row"><h2>Missions récentes</h2><input type="search" id="search" placeholder="Rechercher une mission" aria-label="Rechercher une mission"></div><div class="scroll"><table class="admin-table"><thead><tr><th>Mission</th><th>Territoire</th><th>Statut</th><th>Montant</th><th>Dossier</th></tr></thead><tbody></tbody></table></div></section>
+</div></main>
+<dialog><h2></h2><p></p><form method="dialog"><button class="ghost">Fermer</button></form></dialog>
+<script>/*CLIENT*/</script></body></html>

@@ -1,0 +1,28 @@
+/* Styles opt-in. Aucun changement des règles de visibilité ni des permissions. */
+[data-studio] {
+ --ink:#163e34; --sub:#586f67; --paper:#f3f6f3; --panel:white; --line:#dfe8e1;
+ --brand:#175844; --tint:#e0efe6; --accent:#efbe67; --round:20px; --gap:20px;
+ --rail:#fff; --rail-text:#36594e; --highlight:#164e40; --selected:white;
+ --face:"Avenir Next",Outfit,sans-serif;
+ font-family:var(--face);color:var(--ink);background:var(--paper)
+}
+[data-studio="lagon"] {
+ --paper:#f1f6f7;--ink:#123d46;--sub:#506c74;--brand:#006d71;--tint:#d6f3ef;--line:#dce9ea;
+ --rail:#103b42;--rail-text:#dbf0ef;--highlight:#b1eee0;--selected:#103b42;
+ --round:14px;--gap:16px;--face:Outfit,sans-serif;--accent:#eca46e
+}
+[data-studio="sable"] {
+ --paper:#faf6ee;--ink:#423832;--sub:#736253;--line:#e8ddcc;--brand:#9a442b;--tint:#f9e2cf;
+ --rail:#fffaf2;--rail-text:#58473c;--highlight:#f4ddc6;--selected:#76351e;--round:9px;
+ --accent:#c69a42;--gap:24px
+}
+[data-studio] .admin-sidebar{background:var(--rail);color:var(--rail-text);border-right:1px solid var(--line)}
+[data-studio] .admin-nav-item{color:inherit;border-radius:10px;font-weight:500}
+[data-studio] .admin-nav-item.active{background:var(--highlight);color:var(--selected)}
+[data-studio] .admin-header{background:var(--panel);border-bottom:1px solid var(--line)}
+[data-studio] :is(.admin-card,.kpi-card){background:var(--panel);border:1px solid var(--line);border-radius:var(--round);box-shadow:0 4px 16px #1d412d04}
+[data-studio] :is(.admin-select,.admin-search-bar,.admin-btn){font-family:inherit;border-radius:10px}
+[data-studio] .admin-table{color:var(--ink);font-variant-numeric:tabular-nums}
+[data-studio] .admin-table th{color:var(--sub);background:var(--paper);font-weight:600}
+[data-studio] .admin-table td{border-color:var(--line)}
+[data-studio] :focus-visible{outline:3px solid var(--accent);outline-offset:2px}
