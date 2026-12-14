@@ -42,6 +42,7 @@ test('boutons financiers : dossier, paiement local, litige, back-office FINANCE'
     t.after(async () => {
         try { await harness?.close(); } finally { await j.stop(); }
     });
+    await require('../scripts/qa/polish-stack').prepareUiMembers(j);
     const { A, B, C, stack, stub, call, post, webhook, intentEvent, connect } = j;
     connect(B.user.id, true);
 
@@ -156,7 +157,7 @@ test('boutons financiers : dossier, paiement local, litige, back-office FINANCE'
     const provider = await member(j.emails.provider);
     const requester = await member(j.emails.requester);
     await openThread(provider, A.user.id, request.data.id);
-    await provider.page.locator('button:visible').filter({ hasText: /^Proposer un devis$/ }).first().click();
+    await provider.page.locator('button:visible').filter({ hasText: /^Faire une proposition$/ }).first().click();
     await provider.page.locator('button:visible').filter({ hasText: /Tarif Direct/ }).first().click();
     await provider.page.locator('#dpDescription').fill('Taille de haie QA');
     await provider.page.locator('#dpAmount').fill('40');
@@ -172,7 +173,7 @@ test('boutons financiers : dossier, paiement local, litige, back-office FINANCE'
     console.log('STEP requester');
     await openThread(requester, B.user.id, request.data.id);
     await openDossier(requester.page);
-    const viewQuote = requester.page.locator('button:visible').filter({ hasText: 'Voir le devis' }).first();
+    const viewQuote = requester.page.locator('button:visible').filter({ hasText: 'Voir la proposition' }).first();
     if (!(await viewQuote.count())) {
         const text = await requester.page.locator('#chatTrackingOverlay, #chatActiveDossier, #chatModal').allInnerTexts();
         assert.fail(text.join('\n').replace(/\s+/g, ' ').slice(0, 700));

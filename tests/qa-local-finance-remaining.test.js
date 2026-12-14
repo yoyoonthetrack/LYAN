@@ -23,6 +23,7 @@ test('boutons financiers restants : devis, annulation, historique, décisions', 
     t.after(async () => {
         try { await harness?.close(); } finally { await j.stop(); }
     });
+    await require('../scripts/qa/polish-stack').prepareUiMembers(j);
     const { A, B, C, stack, stub, call, post, webhook, intentEvent, connect } = j;
     connect(B.user.id, true);
 
@@ -177,14 +178,14 @@ test('boutons financiers restants : devis, annulation, historique, décisions', 
 
     console.log('STEP propose-regression');
     await openThread(provider, A.user.id, blank.requestId);
-    await provider.page.locator('button:visible').filter({ hasText: /^Proposer un devis$/ }).first().click();
+    await provider.page.locator('button:visible').filter({ hasText: /^Faire une proposition$/ }).first().click();
     await provider.page.locator('button:visible').filter({ hasText: /Tarif Direct/ }).first().waitFor({ timeout: 8000 });
 
     console.log('STEP revise');
     await openThread(provider, A.user.id, reviseDeal.requestId);
     await openDossier(provider.page, reviseDeal.requestId);
     const revised = provider.page.waitForResponse((r) => r.url().includes('revise_sent_quote'), { timeout: 15000 });
-    await clickButton(provider.page, 'Modifier le devis');
+    await clickButton(provider.page, 'Modifier ma proposition');
     await provider.page.locator('#quoteRevisionOverlay [data-field="amount"]').fill('55');
     await provider.page.locator('#quoteRevisionOverlay button[type="submit"]').click();
     assert.equal((await revised).ok(), true);
@@ -195,7 +196,7 @@ test('boutons financiers restants : devis, annulation, historique, décisions', 
     await openThread(provider, A.user.id, withdrawDeal.requestId);
     await openDossier(provider.page, withdrawDeal.requestId);
     const withdrawn = provider.page.waitForResponse((r) => r.url().includes('withdraw_sent_quote'), { timeout: 15000 });
-    await clickButton(provider.page, '^Retirer le devis$');
+    await clickButton(provider.page, '^Retirer ma proposition$');
     await confirmLyann(provider.page);
     assert.equal((await withdrawn).ok(), true);
     assert.equal(stack.db.value(`SELECT status FROM public.quotes WHERE id = '${withdrawDeal.quoteId}'`), 'WITHDRAWN');

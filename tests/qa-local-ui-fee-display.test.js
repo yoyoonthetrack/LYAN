@@ -27,6 +27,7 @@ for (const engine of ['chromium', 'webkit']) {
         t.after(async () => {
             try { await harness?.close(); } finally { await j.stop(); }
         });
+        await require('../scripts/qa/polish-stack').prepareUiMembers(j);
         const { A, B, stack, deal, connect, emails, PASSWORD } = j;
         connect(B.user.id, true);
 

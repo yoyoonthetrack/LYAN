@@ -132,12 +132,7 @@ async function seed(j, origin) {
         helpers.push(row);
     });
 
-    for (const member of [A, B, C]) {
-        for (const [fn, args] of [['lyann_declare_adult', {}], ['lyann_accept_current_cgu', {}], ['lyann_declare_legal_status', { p_status: 'individual' }]]) {
-            const r = await member.client.rpc(fn, args);
-            if (r.error) throw new Error(`${fn} : ${r.error.message}`);
-        }
-    }
+    await declareUiMembers({ A, B, C });
 
     const authors = [A, C];
     for (const [k, [title, description, category, location, priceMode, budget, budgetMax, dateMode, code]] of ANNONCES.entries()) {
@@ -300,4 +295,23 @@ async function main(argv) {
     process.on('SIGTERM', stop);
 }
 
-main(process.argv.slice(2)).catch((e) => { console.error('ERREUR : ' + (e.stack || e.message)); process.exit(2); });
+// Réservé aux membres synthétiques du banc local jetable.
+async function prepareUiMembers(j) {
+    applyLocalMigrations(j.stack);
+    await declareUiMembers(j);
+}
+async function declareUiMembers(j) {
+    for (const member of [j.A, j.B, j.C]) {
+        for (const [fn, args] of [['lyann_declare_adult', {}], ['lyann_accept_current_cgu', {}], ['lyann_declare_legal_status', { p_status: 'individual' }]]) {
+            let result;
+            for (let attempt = 0; attempt < 25; attempt++) {
+                result = await member.client.rpc(fn, args);
+                if (result.error?.code !== 'PGRST202') break;
+                await new Promise(resolve => setTimeout(resolve, 100));
+            }
+            if (result.error) throw new Error(fn + ' : ' + result.error.message);
+        }
+    }
+}
+module.exports = { prepareUiMembers };
+if (require.main === module) main(process.argv.slice(2)).catch((e) => { console.error('ERREUR : ' + (e.stack || e.message)); process.exit(2); });
