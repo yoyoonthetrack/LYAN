@@ -172,9 +172,10 @@ test('boutons financiers : dossier, paiement local, litige, back-office FINANCE'
 
     console.log('STEP requester');
     await openThread(requester, B.user.id, request.data.id);
-    // Le panneau du dossier recouvre l’action de la conversation.
-    const viewQuote = requester.page.locator(`button.chat-todo-action[data-dossier-request="${request.data.id}"]`)
-        .filter({ hasText: 'Voir la proposition' });
+    await openDossier(requester.page);
+    const viewQuote = requester.page.locator(
+        `#chatTrackingOverlay .chat-dossier-sheet[data-dossier-request="${request.data.id}"] button[data-deal-action="view"]`
+    );
     await viewQuote.click();
     const reviewBox = await requester.page.evaluate(() => {
         const el = document.querySelector('#quoteReviewOverlay [data-deal-action="accept"]');
@@ -191,7 +192,7 @@ test('boutons financiers : dossier, paiement local, litige, back-office FINANCE'
         });
     });
     console.log('REVIEW ' + reviewBox);
-    await requester.page.locator('#quoteReviewOverlay [data-deal-action="accept"]').click({ force: true });
+    await requester.page.locator('#quoteReviewOverlay [data-deal-action="accept"]').click();
     await requester.page.locator('#lyannDialogOverlay').getByRole('button', { name: 'Confirmer', exact: true }).click();
     await requester.page.waitForFunction((id) => {
         const node = document.querySelector('#chatActiveDossier');

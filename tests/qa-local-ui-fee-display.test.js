@@ -53,12 +53,19 @@ for (const engine of ['chromium', 'webkit']) {
             await page.goto(`${harness.origin}/discover.html`, { waitUntil: 'domcontentloaded' });
             await page.waitForFunction(() => !!window.LYANN_MESSAGING?.openConversation);
             await page.addScriptTag({ url: `${harness.origin}/payout-account.js` });
-            await page.evaluate(id => {
-                void window.LYANN_MESSAGING.openConversation({ contactId: id, name: 'QA' });
+            await page.evaluate(async id => {
+                await Promise.race([
+                    window.LYANN_MESSAGING.openConversation({ contactId: id, name: 'QA' }),
+                    new Promise(resolve => setTimeout(resolve, 5000))
+                ]);
             }, contactId);
-            await page.locator('#chatMissionsTogetherBtn[data-count="2"]').click();
+            const picker = page.locator('#chatMissionsTogetherBtn[data-count="2"]');
+            if (!await picker.isVisible()) {
+                await page.evaluate(() => window.reloadPairDossiers?.());
+            }
+            await picker.click();
             await page.locator(`button[data-picker-request="${deal.requestId}"]`).click();
-            const sheet = page.locator(`#chatTrackingOverlay [data-dossier-request="${deal.requestId}"]`);
+            const sheet = page.locator(`#chatTrackingOverlay .chat-dossier-sheet[data-dossier-request="${deal.requestId}"]`);
             await sheet.waitFor({ state: 'visible' });
             await page.locator('#btnExitTracking').click();
             const card = page.locator(`#chatActiveDossier[data-quote-id="${deal.quoteId}"][data-request-id="${deal.requestId}"]`);
