@@ -25,7 +25,7 @@ const STRIPE_STUB_JS = `window.Stripe = function () {
         },
         confirmCardPayment(secret) {
             const id = String(secret).split('_secret_')[0];
-            return Promise.resolve({ paymentIntent: { id, status: 'succeeded' } });
+            return window.qaConfirmLocalIntent(id).then(() => ({ paymentIntent: { id, status: 'succeeded' } }));
         },
         retrievePaymentIntent(secret) {
             const id = String(secret).split('_secret_')[0];
@@ -215,10 +215,30 @@ test('boutons financiers : dossier, paiement local, litige, back-office FINANCE'
     const intentBody = await intentResponse.json();
     assert.equal(stub.state.intents.size, intentsBefore + 1);
     const milestoneId = stack.db.value(`SELECT id FROM public.milestones WHERE quote_id = '${quoteId}'`);
-    stub.pay(intentBody.payment_intent_id);
-    assert.equal((await webhook(intentEvent('payment_intent.succeeded', intentBody.payment_intent_id))).status, 200);
-    await requester.page.locator('#btnConfirmCheckoutPay').click();
-    await requester.page.waitForTimeout(800);
+    // La doublure n’encaisse qu’après le clic sur la carte prête, jamais à la création de l’intention.
+    let confirmations = 0;
+    await requester.page.exposeFunction('qaConfirmLocalIntent', async (id) => {
+        assert.equal(id, intentBody.payment_intent_id);
+        assert.equal(++confirmations, 1);
+        stub.pay(id);
+        const response = await webhook(intentEvent('payment_intent.succeeded', id));
+        assert.equal(response.status, 200);
+    });
+    const confirmPay = requester.page.locator('#btnConfirmCheckoutPay');
+    try {
+        await requester.page.locator('#lyannCardPaymentElement[data-complete="true"]').waitFor({ state: 'visible' });
+        assert.equal(confirmations, 0);
+        await confirmPay.click();
+        await requester.page.waitForFunction(() => window.LYANN_STRIPE?.lastResult != null, null, { timeout: 15000 });
+        assert.equal(confirmations, 1);
+    } catch (error) {
+        console.log('Checkout local', await requester.page.evaluate(() => ({
+            open: [...document.querySelectorAll('.chat-overlay-pane')].filter(el => el.getClientRects().length).map(el => el.id),
+            cardReady: document.querySelector('#lyannCardPaymentElement')?.dataset.complete,
+            checkout: document.querySelector('#chatCheckoutOverlay')?.className
+        })));
+        throw error;
+    }
     assert.equal(stack.db.value(`SELECT status FROM public.milestones WHERE id = '${milestoneId}'`), 'FUNDED');
     assert.equal(stack.db.value(`SELECT payment_status FROM public.payments WHERE milestone_id = '${milestoneId}'`), 'SUCCEEDED');
     assert.equal(stub.state.intents.size, intentsBefore + 1);
