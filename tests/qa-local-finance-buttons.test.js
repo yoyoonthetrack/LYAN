@@ -194,16 +194,17 @@ test('boutons financiers : dossier, paiement local, litige, back-office FINANCE'
     console.log('REVIEW ' + reviewBox);
     await requester.page.locator('#quoteReviewOverlay [data-deal-action="accept"]').click();
     await requester.page.locator('#lyannDialogOverlay').getByRole('button', { name: 'Confirmer', exact: true }).click();
-    await requester.page.waitForFunction((id) => {
-        const node = document.querySelector('#chatActiveDossier');
-        return node && /Payer /.test(node.innerText);
-    }, quoteId, { timeout: 15000 }).catch(() => {});
-    await openDossier(requester.page);
+    const payButton = requester.page.locator(
+        `#chatTrackingOverlay .chat-dossier-sheet[data-dossier-request="${request.data.id}"] button[data-deal-action="pay"]`
+    );
+    // L’acceptation ouvre le dossier. Attendre sa mise à jour avant le double clic.
+    await payButton.waitFor({ state: 'visible', timeout: 15000 });
     assert.equal(stack.db.value(`SELECT count(*) FROM public.quotes WHERE id = '${quoteId}' AND status = 'ACCEPTED'`), '1');
-    await clickButton(requester.page, '^Payer ');
-    await clickButton(requester.page, '^Payer ').catch(() => {});
     console.log('STEP pay');
-    const intentResponse = await requester.page.waitForResponse((r) => r.url().includes('/v1/payments/create-milestone-intent'), { timeout: 10000 });
+    const [intentResponse] = await Promise.all([
+        requester.page.waitForResponse((r) => r.url().includes('/v1/payments/create-milestone-intent'), { timeout: 10000 }),
+        payButton.dblclick()
+    ]);
     assert.equal(intentResponse.ok(), true);
     const intentBody = await intentResponse.json();
     assert.equal(stub.state.intents.size, intentsBefore + 1);
@@ -220,7 +221,7 @@ test('boutons financiers : dossier, paiement local, litige, back-office FINANCE'
     await openDossier(provider.page);
     const net = await provider.page.locator('#chatActiveDossier').innerText();
     assert.match(net, /Net prévu|commission/i);
-    assert.equal(await dossier(provider.page).locator('button').filter({ hasText: /^Payer / }).count(), 0);
+    assert.equal(await dossier(provider.page).locator('button[data-deal-action="pay"]').count(), 0);
     console.log('STEP start');
     const started = provider.page.waitForResponse((r) => r.url().includes('/v1/milestones/start-work'), { timeout: 10000 });
     await clickButton(provider.page, 'J’ai commencé');

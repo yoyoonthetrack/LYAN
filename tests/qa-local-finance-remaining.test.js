@@ -124,6 +124,10 @@ test('boutons financiers restants : devis, annulation, historique, décisions', 
         const { page } = session;
         await page.goto(`${harness.origin}/discover.html`, { waitUntil: 'domcontentloaded' });
         await page.waitForFunction(() => !!(window.LYANN_MESSAGING && window.LYANN_MESSAGING.openConversation), null, { timeout: 15000 });
+        // Le harnais sert le HTML source sans les scripts injectés par shared-html-build.
+        if (!await page.evaluate(() => !!window.LYANN_PAYOUT_ACCOUNT?.fetchReadiness)) {
+            await page.addScriptTag({ url: `${harness.origin}/payout-account.js` });
+        }
         let opened = false;
         for (let attempt = 0; attempt < 4 && !opened; attempt += 1) {
             await page.evaluate(async ({ id, requestId }) => {
@@ -246,7 +250,13 @@ test('boutons financiers restants : devis, annulation, historique, décisions', 
     await openDossier(requester.page, acceptDeal.requestId);
     // Après accord, seul le demandeur peut confirmer. Aucun débit de la doublure ici.
     const refund = requester.page.locator(`#chatTrackingOverlay [data-dossier-request="${acceptDeal.requestId}"] button[data-deal-action="refund"]`);
-    await refund.waitFor({ state: 'visible' });
+    try {
+        await refund.waitFor({ state: 'visible' });
+    } catch (error) {
+        const sheet = requester.page.locator('#chatTrackingOverlay .chat-dossier-sheet');
+        console.log('État après accord', await sheet.allInnerTexts(), j.state(acceptDeal.milestoneId));
+        throw error;
+    }
     assert.match(await refund.innerText(), /^Confirmer l[’']annulation \(90,00\s*€\)$/);
     assert.equal(stub.state.refunds.size, refundsBefore);
 
