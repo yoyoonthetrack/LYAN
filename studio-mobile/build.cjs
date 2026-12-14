@@ -1,0 +1,17 @@
+const fs=require('node:fs'),assert=require('node:assert/strict')
+const path=require('node:path')
+const read=f=>fs.readFileSync(path.join(__dirname,f),'utf8')
+const data=f=>fs.readFileSync(path.join(__dirname,'..',f)).toString('base64')
+const fonts='@font-face{font-family:Icons;src:url(data:font/woff2;base64,'+data('vendor/phosphor/Phosphor-Bold.woff2')+')}@font-face{font-family:Outfit;font-weight:300 900;src:url(data:font/woff2;base64,'+data('vendor/fonts/outfit-latin.woff2')+')}'
+const icons=['house','users','briefcase','chat-circle-text','squares-four','chart-line-up','bell','envelope','map-pin','caret-right'].map(name=>{
+ const line=read('../vendor/phosphor/phosphor.css').split('\n').find(s=>s.startsWith('.ph-bold.ph-'+name+':before'))
+ assert(line,name)
+ return line.replace('.ph-bold','')
+}).join('\n')
+const page=read('page.html').replace('/*STYLE*/',()=>[fonts,icons,read('../admin-studio.css'),read('mobile.css')].join('\n'))
+ .replace('LOGO','data:image/png;base64,'+data('logo-app-256.png')).replace('/*APP*/',()=>read('app.js'))
+assert(!/https?:|fetch\(|XMLHttpRequest|localStorage|sessionStorage|<script src/i.test(page))
+new Function(page.split('<script>')[1].split('</script>')[0])
+fs.mkdirSync(path.join(__dirname,'www'),{recursive:true})
+fs.writeFileSync(path.join(__dirname,'www/index.html'),page)
+if(process.argv.includes('--preview'))fs.writeFileSync('/tmp/LYANN-Studio-Mobile.html',page)

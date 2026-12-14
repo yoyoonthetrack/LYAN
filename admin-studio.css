@@ -1,0 +1,129 @@
+/* Styles opt-in. Aucun changement des règles de visibilité ni des permissions. */
+[data-studio] {
+ --ink:#163e34; --sub:#586f67; --paper:#f3f6f3; --panel:white; --line:#dfe8e1;
+ --brand:#175844; --tint:#e0efe6; --accent:#efbe67; --round:20px; --gap:20px;
+ --rail:#fff; --rail-text:#36594e; --highlight:#164e40; --selected:white;
+ --face:"Avenir Next",Outfit,sans-serif;
+ font-family:var(--face);color:var(--ink);background:var(--paper)
+}
+[data-studio="lagon"] {
+ --paper:#f1f6f7;--ink:#123d46;--sub:#506c74;--brand:#006d71;--tint:#d6f3ef;--line:#dce9ea;
+ --rail:#103b42;--rail-text:#dbf0ef;--highlight:#b1eee0;--selected:#103b42;
+ --round:14px;--gap:16px;--face:Outfit,sans-serif;--accent:#eca46e
+}
+[data-studio="sable"] {
+ --paper:#faf6ee;--ink:#423832;--sub:#736253;--line:#e8ddcc;--brand:#9a442b;--tint:#f9e2cf;
+ --rail:#fffaf2;--rail-text:#58473c;--highlight:#f4ddc6;--selected:#76351e;--round:9px;
+ --accent:#c69a42;--gap:24px
+}
+[data-studio] .admin-sidebar{background:var(--rail);color:var(--rail-text);border-right:1px solid var(--line)}
+[data-studio] .admin-nav-item{color:inherit;border-radius:10px;font-weight:500}
+[data-studio] .admin-nav-item.active{background:var(--highlight);color:var(--selected)}
+[data-studio] .admin-header{background:var(--panel);border-bottom:1px solid var(--line)}
+[data-studio] :is(.admin-card,.kpi-card){background:var(--panel);border:1px solid var(--line);border-radius:var(--round);box-shadow:0 4px 16px #1d412d04}
+[data-studio] :is(.admin-select,.admin-search-bar,.admin-btn){font-family:inherit;border-radius:10px}
+[data-studio] .admin-table{color:var(--ink);font-variant-numeric:tabular-nums}
+[data-studio] .admin-table th{color:var(--sub);background:var(--paper);font-weight:600}
+[data-studio] .admin-table td{border-color:var(--line)}
+[data-studio] :focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+
+/* Back-office réel uniquement. La coque conserve son contrôle de visibilité. */
+#adminShellView[data-studio] {
+    --ly-sage: var(--brand);
+    --ly-forest: #103f33;
+    --ly-sand: var(--paper);
+    --ly-sand-deep: #edf3ef;
+    --ly-ink: var(--ink);
+    --ly-muted: var(--sub);
+    --ly-line: var(--line);
+    --ly-line-strong: #cfddd5;
+    --ly-radius: var(--round);
+    --ly-shadow-sm: 0 3px 14px #123c2e06;
+    --ly-shadow: 0 9px 28px #123c2e0b;
+    --ly-focus: 0 0 0 3px #22745336;
+    --admin-font: var(--face);
+    --admin-bg: var(--paper);
+    --admin-card-bg: var(--panel);
+    --admin-header-bg: var(--panel);
+    --admin-sidebar-bg: var(--rail);
+    --admin-card-hover: #f0f6f2;
+    --admin-primary: var(--brand);
+    --admin-primary-dark: var(--ly-forest);
+    --admin-primary-light: var(--tint);
+    --admin-text-main: var(--ink);
+    --admin-text-muted: var(--sub);
+    --admin-border: var(--line);
+    --admin-shadow: var(--ly-shadow);
+    --admin-radius-lg: var(--round);
+    --admin-radius-md: 13px;
+    --admin-radius-sm: 9px;
+    font-family: var(--face);
+    -webkit-font-smoothing: antialiased;
+}
+#adminShellView[data-studio] .admin-main { background: var(--paper); min-width: 0 }
+#adminShellView[data-studio] .admin-brand { border-bottom: 1px solid var(--line) }
+#adminShellView[data-studio] .admin-nav-section-title {
+    color: var(--sub); font: 650 .71rem/1.5 var(--face); letter-spacing:.105em;
+    text-transform: uppercase;
+}
+#adminShellView[data-studio] .admin-nav-item { font-size:.89rem; border-radius:12px }
+#adminShellView[data-studio] .admin-nav-item:not(.active):hover { background:var(--tint); color:var(--ink) }
+#adminShellView[data-studio] .admin-nav-item.active {
+    background:var(--highlight); color:var(--selected); font-weight:600; box-shadow:none;
+}
+#adminShellView[data-studio] .admin-nav-item.active .admin-nav-item-left i { color:inherit }
+#adminShellView[data-studio] .admin-crumb { color:var(--sub); letter-spacing:.1em; font-size:.7rem }
+#adminShellView[data-studio] .admin-header-context h2 { font-weight:650; letter-spacing:-.03em }
+#adminShellView[data-studio] .admin-search-bar { background:var(--paper); border:1px solid var(--line); box-shadow:none }
+#adminShellView[data-studio] .admin-page-title {
+    color:var(--ink); font: 650 clamp(1.5rem,2.3vw,2rem)/1.17 var(--face);
+    letter-spacing:-.04em; overflow-wrap:anywhere;
+}
+#adminShellView[data-studio] .admin-page-sub { color:var(--sub); font-size:.9rem; line-height:1.55 }
+#adminShellView[data-studio] :is(.admin-context-tab,.chip-btn,.admin-btn,.admin-input,.admin-select,.admin-search-bar input) {
+    font-family:var(--face); border-radius:11px;
+}
+#adminShellView[data-studio] .admin-btn {font-weight:600}
+#adminShellView[data-studio] .admin-context-tab.active {background:var(--tint); color:var(--ink); border-color:var(--tint)}
+#adminShellView[data-studio] .admin-insight-filters {border-radius:16px; border-color:var(--line)}
+#adminShellView[data-studio] .admin-section :is(.admin-card,.admin-table-wrapper,.metric-tile) {
+    border-radius: var(--round); min-width:0;
+}
+#adminShellView[data-studio] .admin-card > h3 {letter-spacing:-.02em; font-weight:650}
+#adminShellView[data-studio] .admin-table th {
+    font:600 .77rem/1.45 var(--face); text-transform:none; letter-spacing:.01em;
+}
+#adminShellView[data-studio] .admin-table td { font-size:.87rem; line-height:1.5 }
+#adminShellView[data-studio] .admin-table tbody tr:hover:not([class]) {background:#f1f7f3}
+#adminShellView[data-studio] :is(.kpi-value,.kpi-val,.tile-value) {
+    font:650 clamp(1.3rem,2vw,1.9rem)/1.2 var(--face);
+    font-variant-numeric:tabular-nums; letter-spacing:-.035em; overflow-wrap:anywhere;
+}
+#adminShellView[data-studio] .kpi-label {font-size:.84rem;font-weight:600;letter-spacing:0;text-transform:none}
+#adminShellView[data-studio] .kpi-sub {font-size:.78rem;line-height:1.5}
+#adminShellView[data-studio] .kpi-data {min-width:0}
+#adminShellView[data-studio] #kpiContainer .kpi-card:first-child {
+    background:var(--brand);border-color:var(--brand);color:white;
+}
+#adminShellView[data-studio] #kpiContainer .kpi-card:first-child :is(.kpi-label,.kpi-value,.kpi-sub) {color:white}
+#adminShellView[data-studio] #kpiContainer .kpi-card:first-child .kpi-icon {background:#ffffff20;color:white}
+#adminShellView[data-studio] :is(.attention-item,.maison-profile-btn,.editorial-proposal,.mod-detail,.admin-empty-state) {border-radius:14px}
+#adminShellView[data-studio] :is(button,a,summary,select,input,textarea):focus-visible {
+    outline: 2px solid var(--brand); outline-offset: 3px; box-shadow:0 0 0 2px white;
+}
+@media (min-width: 1200px) {
+    #adminShellView[data-studio] .admin-content {max-width:1500px; padding:28px 32px 52px}
+    #adminShellView[data-studio] :is(.admin-grid-2,.admin-grid-3,.admin-grid-4,.attention-board) {gap:18px}
+}
+@media (max-width: 760px) {
+    #adminShellView[data-studio] {--round:15px}
+    #adminShellView[data-studio] .admin-card {padding:15px}
+    #adminShellView[data-studio] .admin-page-header {flex-wrap:wrap;gap:12px}
+    #adminShellView[data-studio] :is(.admin-select,.admin-input) {font-size:1rem;max-width:100%}
+    #adminShellView[data-studio] .admin-table td {padding:12px}
+}
+/* Ces deux entrées ont un fond transparent forcé par la feuille historique. */
+#adminShellView[data-studio] .admin-nav-item.active:is([data-section="sec-agents"],[data-section="sec-mika"]) {
+    color:var(--brand);
+    box-shadow:inset 3px 0 0 var(--brand),inset 0 0 0 100px var(--tint);
+}
