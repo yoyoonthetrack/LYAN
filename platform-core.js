@@ -279,6 +279,10 @@ async function handleNativeBackButton(appPlugin) {
         window.location.replace('discover.html');
         return;
     }
+    if ((page === 'legal.html' || page === 'confidentialite.html') && typeof window.lyannStepBackFromLegal === 'function') {
+        window.lyannStepBackFromLegal();
+        return;
+    }
     if (window.history.length > 1) window.history.back();
     else window.location.replace('discover.html');
 }

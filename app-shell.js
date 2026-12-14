@@ -1,5 +1,15 @@
 /** LYANN application shell — extracted from legacy script.js without behavior changes. */
 
+function ensureNavVeil() {
+    if (document.getElementById('lyannNavVeil') || !document.querySelector('.mobile-bottom-nav')) return;
+    const veil = document.createElement('div');
+    veil.id = 'lyannNavVeil';
+    veil.className = 'lyann-nav-veil';
+    veil.setAttribute('aria-hidden', 'true');
+    document.body.appendChild(veil);
+}
+document.addEventListener('DOMContentLoaded', ensureNavVeil);
+
 // === PENDING ACTIONS FINDER FOR MOBILE DASHBOARD ===
 function getPendingActions() {
     // Synthetic localStorage chat alerts were retired. A future notification
@@ -290,15 +300,26 @@ async function injectMobileInterface() {
             ${memberTab('button', 'tab-profile', '', 'ph-user', 'Profil', false, ' type="button"')}
         `;
         document.body.appendChild(bottomNav);
+        ensureNavVeil();
         if (window.__LYANN_RUNTIME_DIAG__) window.__LYANN_RUNTIME_DIAG__.bottomNavCreated = true;
         logLyannTrace("bottomNav_created");
         console.log("⚡ [BOOT 10] bottom nav listeners attached");
 
         bottomNav.querySelectorAll('.nav-tab').forEach(tab => {
-            tab.addEventListener('click', () => {
+            tab.addEventListener('click', (event) => {
                 try { if (typeof triggerHaptic === 'function') triggerHaptic('light'); } catch(e) {}
-                // Optimistic tab highlight only — Messages opens a modal (no page leave).
-                // Hard navigations use #lyann-page-veil from the router, not body opacity.
+                // Legal pages have the tab bar but not the profile surface or the router.
+                // Profil and Messages must leave the document instead of staying on the CGU.
+                if (tab.id === 'tab-profile' && !document.getElementById('publicMemberProfileModal')) {
+                    event.preventDefault();
+                    window.location.assign('results.html?mode=annonces&action=profile');
+                    return;
+                }
+                if (tab.id === 'tab-messages' && !window.LYANN_ROUTER) {
+                    event.preventDefault();
+                    window.location.assign('results.html?mode=annonces&action=messages');
+                    return;
+                }
                 try {
                     if (tab.id === 'tab-messages') return;
                     bottomNav.querySelectorAll('.nav-tab').forEach((item) => {
@@ -400,6 +421,7 @@ window.ensureDeterministicAppHeader = function(overrideViewType) {
         else if (path.includes('about.html')) viewType = 'ABOUT';
         else if (path.includes('how-it-works.html')) viewType = 'HOW_IT_WORKS';
         else if (path.includes('payment-portal.html')) viewType = 'PAYMENT';
+        else if (path.includes('legal.html') || path.includes('confidentialite.html')) viewType = 'LEGAL';
         else viewType = 'ACCUEIL';
     }
 
@@ -459,6 +481,7 @@ window.ensureDeterministicAppHeader = function(overrideViewType) {
         else if (viewType === 'HOW_IT_WORKS') pageTitle = "Comment ça marche";
         else if (viewType === 'PROFIL') pageTitle = "Mon Compte";
         else if (viewType === 'MESSAGES') pageTitle = "Messagerie";
+        else if (viewType === 'LEGAL') pageTitle = path.includes('confidentialite') ? 'Confidentialité' : 'Conditions';
 
         container.innerHTML = `
             <div class="native-header-row" style="display: flex; align-items: center; justify-content: space-between; width: 100%; padding: 0 12px; height: 44px; box-sizing: border-box;">
@@ -475,6 +498,10 @@ window.ensureDeterministicAppHeader = function(overrideViewType) {
         document.getElementById('btnNativeBack')?.addEventListener('click', (e) => {
             e.preventDefault();
             triggerHaptic('light');
+            if (viewType === 'LEGAL' && typeof window.lyannStepBackFromLegal === 'function') {
+                window.lyannStepBackFromLegal();
+                return;
+            }
             if (window.history.length > 1) {
                 window.history.back();
             } else {

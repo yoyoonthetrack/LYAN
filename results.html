@@ -29,7 +29,7 @@
     <link rel="stylesheet" href="needs-map.css?v=20261115-v42c">
     <link rel="stylesheet" href="explorer-annonces-ux.css?v=20261115-v42b">
     <link rel="stylesheet" href="lyann-layout.css?v=20261112a">
-    <link rel="stylesheet" href="results-v3.css?v=20261114g">
+    <link rel="stylesheet" href="results-v3.css?v=20261213c">
     <link rel="stylesheet" href="universe-header.css?v=20261027v28">
 <link rel="stylesheet" href="business.css">
 
@@ -59,6 +59,12 @@
                     + (docs ? ' docs=' + docs : '');
             };
             window.__lyannBoot('html');
+            if (/(?:^|[?&])action=(?:messages|openchat)(?:&|$)/.test(location.search)) {
+                document.documentElement.classList.add('lyann-destination-messages');
+            }
+            if (/(?:^|[?&])action=profile(?:&|$)/.test(location.search)) {
+                document.documentElement.classList.add('lyann-destination-profile');
+            }
             try {
                 var cap = window.Capacitor;
                 var native = !!(cap && ((typeof cap.isNativePlatform === 'function' && cap.isNativePlatform()) || (typeof cap.getPlatform === 'function' && (cap.getPlatform() === 'ios' || cap.getPlatform() === 'android'))));
@@ -176,10 +182,12 @@
         <header class="lyann-universe-header results-v3-header" data-universe="lyanneurs">
             <img class="results-v3-photo is-lyanneurs" src="assets/universe-v3/header-lyanneurs.jpg?v=3" alt="" width="1024" height="438" decoding="async" fetchpriority="high">
             <img class="results-v3-photo is-annonces" src="assets/universe-v3/header-annonces.jpg?v=3" alt="" width="1024" height="438" decoding="async">
+            <img class="results-v3-hero is-lyanneurs is-wide" src="assets/universe-v3/hero-lyanneurs-wide.jpg?v=1" alt="" width="550" height="126" decoding="async">
+            <img class="results-v3-hero is-lyanneurs is-tall" src="assets/universe-v3/hero-lyanneurs-tall.jpg?v=1" alt="" width="640" height="320" decoding="async">
+            <img class="results-v3-hero is-annonces is-wide" src="assets/universe-v3/hero-annonces-wide.jpg?v=1" alt="" width="492" height="140" decoding="async">
+            <img class="results-v3-hero is-annonces is-tall" src="assets/universe-v3/hero-annonces-tall.jpg?v=1" alt="" width="678" height="310" decoding="async">
             <h1 id="explorerTitle" class="sr-only">Lyanneurs</h1>
             <p id="explorerSubtitle" class="sr-only">Des talents et des pros près de chez vous</p>
-        </header>
-        <section id="explorerPanel" aria-labelledby="explorerTitle">
             <div class="explorer-search-row">
                 <form id="explorerSearchForm" class="explorer-search" role="search">
                     <label class="sr-only" for="explorerSearchInput">Rechercher</label>
@@ -188,6 +196,8 @@
                     <button type="submit" class="explorer-search-submit" aria-label="Rechercher"><i class="ph ph-arrow-right" aria-hidden="true"></i></button>
                 </form>
             </div>
+        </header>
+        <section id="explorerPanel" aria-labelledby="explorerTitle">
             <div class="explorer-quickbar">
                 <label class="explorer-territory-pick" for="explorerTerritoryQuick">
                     <i class="ph ph-map-pin" aria-hidden="true"></i>
@@ -225,12 +235,12 @@
                 </div>
             </div>
             <div id="explorerActiveFilters" class="explorer-active-filters explorer-annonces-list-only" aria-label="Filtres actifs"></div>
-            <div id="explorerViewToggle" class="explorer-view-toggle" role="group" aria-label="Affichage des annonces" hidden>
-                <button type="button" data-view="list" class="is-active" aria-pressed="true"><svg viewBox="0 0 24 24" aria-hidden="true" class="explorer-toggle-icon"><path d="M8 6h12M8 12h12M8 18h12"/><circle cx="4" cy="6" r="1"/><circle cx="4" cy="12" r="1"/><circle cx="4" cy="18" r="1"/></svg><span>Liste</span></button>
-                <button type="button" data-view="map" aria-pressed="false"><i class="ph ph-map-trifold" aria-hidden="true"></i><span>Carte</span></button>
-            </div>
-            <div class="explorer-annonces-meta explorer-annonces-list-only">
-                <p id="explorerSummary" role="status" aria-live="polite" class="sr-only"></p>
+            <div class="explorer-results-line">
+                <p id="explorerSummary" role="status" aria-live="polite" class="explorer-result-count"></p>
+                <div id="explorerViewToggle" class="explorer-view-toggle" role="group" aria-label="Affichage des annonces" hidden>
+                    <button type="button" data-view="list" class="is-active" aria-pressed="true"><svg viewBox="0 0 24 24" aria-hidden="true" class="explorer-toggle-icon"><path d="M8 6h12M8 12h12M8 18h12"/><circle cx="4" cy="6" r="1"/><circle cx="4" cy="12" r="1"/><circle cx="4" cy="18" r="1"/></svg><span>Liste</span></button>
+                    <button type="button" data-view="map" aria-pressed="false"><i class="ph ph-map-trifold" aria-hidden="true"></i><span>Carte</span></button>
+                </div>
             </div>
             <div class="explorer-results-heading explorer-annonces-list-only">
                 <button class="explorer-publish btn lyann-cta-primary" type="button" hidden><i class="ph ph-plus" aria-hidden="true"></i> Poster un besoin</button>

@@ -10,17 +10,18 @@ const router = fs.readFileSync('app-router.js', 'utf8');
 const chat = fs.readFileSync('chat-logic.js', 'utf8');
 const messaging = fs.readFileSync('messaging-ui.js', 'utf8');
 
-test('la navigation est une capsule flottante vert sauge', () => {
+test('la navigation est une capsule flottante en verre blanc', () => {
     const css = fs.readFileSync('style.css', 'utf8');
     const capsule = css.slice(css.indexOf('capsule flottante'));
     assert.match(capsule, /border-radius: 999px !important/);
-    assert.match(capsule, /rgba\(198, 220, 199, 0\.82\)/);
-    assert.match(capsule, /-webkit-backdrop-filter: blur\(16px\)/);
-    assert.match(capsule, /backdrop-filter: blur\(16px\)/);
+    assert.match(capsule, /rgba\(255, 255, 255, 0\.58\)/);
+    assert.match(capsule, /-webkit-backdrop-filter: blur\(24px\)/);
+    assert.match(capsule, /backdrop-filter: blur\(24px\)/);
     assert.match(capsule, /color: #124D35 !important/);
     assert.match(capsule, /background: #F2D475 !important/);
     assert.match(capsule, /rgba\(255, 255, 255, 0\.72\)/);
     assert.match(capsule, /env\(safe-area-inset-bottom, 0px\)/);
+    assert.match(capsule, /lyann-nav-veil/);
     assert.doesNotMatch(capsule.slice(0, capsule.indexOf('lyann-inbox-switch')), /background: #124D35 !important/);
 });
 

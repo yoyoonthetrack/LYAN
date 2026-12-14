@@ -19,6 +19,61 @@
 
   let lastHardNavAt = 0;
   let lastHardNavTarget = '';
+  let pendingNavTimer = 0;
+
+  // One primary destination at a time. A newer tab replaces the pending
+  // navigation; it does not wait behind it, and it does not let it complete.
+  function claimDestination(name) {
+    window.__lyannNavEpoch = (window.__lyannNavEpoch || 0) + 1;
+    window.__lyannDestination = name || '';
+    if (pendingNavTimer) {
+      clearTimeout(pendingNavTimer);
+      pendingNavTimer = 0;
+    }
+    const veil = document.getElementById('lyann-page-veil');
+    if (veil) veil.classList.remove('is-on', 'is-enter');
+    document.documentElement.classList.remove('lyann-page-leave');
+    const coversPage = name === 'messages' || name === 'profile';
+    document.documentElement.classList.toggle('lyann-destination-messages', name === 'messages');
+    document.documentElement.classList.toggle('lyann-destination-profile', name === 'profile');
+    parkHostPage(coversPage);
+    // Support opens its own thread and must not abort that open.
+    if (name !== 'messages' && name !== 'support') window.__lyannOpenToken = (window.__lyannOpenToken || 0) + 1;
+    if (name !== 'messages' && name !== 'support') forgetMessagesQuery();
+    return window.__lyannNavEpoch;
+  }
+
+  function releaseRejectedDestination(name, epoch) {
+    if ((window.__lyannNavEpoch || 0) !== epoch) return;
+    if (name !== 'messages' && name !== 'profile' && name !== 'support') return;
+    document.documentElement.classList.remove('lyann-destination-messages', 'lyann-destination-profile');
+    parkHostPage(false);
+  }
+
+  function parkHostPage(parked) {
+    ['discover', 'explorer'].forEach((id) => {
+      const node = document.getElementById(id);
+      if (!node) return;
+      if (parked) {
+        node.setAttribute('inert', '');
+        node.setAttribute('aria-hidden', 'true');
+      } else {
+        node.removeAttribute('inert');
+        node.removeAttribute('aria-hidden');
+      }
+    });
+  }
+
+  function forgetMessagesQuery() {
+    try {
+      const params = new URLSearchParams(window.location.search);
+      const action = params.get('action');
+      if (action !== 'messages' && action !== 'openchat') return;
+      ['action', 'contact', 'name', 'chat', 'member'].forEach((key) => params.delete(key));
+      const next = window.location.pathname + (params.toString() ? `?${params}` : '') + (window.location.hash || '');
+      history.replaceState(null, '', next);
+    } catch (_) { /* keep the current address */ }
+  }
 
   function normalizeNavTarget(target) {
     try {
@@ -93,13 +148,18 @@
     if (dest === lastHardNavTarget && now - lastHardNavAt < 450) return false;
     lastHardNavAt = now;
     lastHardNavTarget = dest;
+    const epoch = window.__lyannNavEpoch || 0;
     try { sessionStorage.setItem('lyann_resume_hold', '1'); } catch (_) {}
     releasePageScrollLock();
     releaseMapMode();
     document.querySelectorAll('video').forEach((video) => {
       try { video.pause(); } catch (_) {}
     });
-    const goNow = () => { window.location.assign(target); };
+    const goNow = () => {
+      pendingNavTimer = 0;
+      if ((window.__lyannNavEpoch || 0) !== epoch) return;
+      window.location.assign(target);
+    };
     const native = window.Capacitor?.isNativePlatform?.() === true
       || document.documentElement?.classList?.contains('is-native-app');
     try {
@@ -107,7 +167,8 @@
       const veil = ensurePageVeil();
       veil.classList.add('is-on');
     } catch (_) {}
-    window.setTimeout(goNow, native ? 0 : 140);
+    if (pendingNavTimer) clearTimeout(pendingNavTimer);
+    pendingNavTimer = window.setTimeout(goNow, native ? 0 : 140);
     return true;
   }
 
@@ -132,6 +193,8 @@
         window.LYANN_MESSAGING.close();
       }
     } catch (_) { /* ignore */ }
+    document.documentElement.classList.remove('lyann-destination-messages');
+    parkHostPage(document.documentElement.classList.contains('lyann-destination-profile'));
     document.body?.classList?.remove(
       'lyann-messaging-open',
       'in-chat-active',
@@ -159,9 +222,12 @@
     for (const id of ['publicMemberProfileModal', 'userAccountModal', 'quickProfileModal', 'profileDashboardModal', 'lyannDetailModal']) {
       const modal = document.getElementById(id);
       if (!modal) continue;
-      modal.classList.remove('active', 'lyann-surface-active');
+      modal.classList.remove('active', 'lyann-surface-active', 'is-profile-page');
       modal.setAttribute('aria-hidden', 'true');
     }
+    document.body.classList.remove('lyann-profile-page');
+    document.documentElement.classList.remove('lyann-destination-profile');
+    if (!document.documentElement.classList.contains('lyann-destination-messages')) parkHostPage(false);
     releasePageScrollLock();
   }
 
@@ -358,6 +424,9 @@
     // A profile open awaits the session before showing the sheet. A tab chosen
     // during that wait must win, otherwise the sheet covers the destination.
     if (name !== 'profile') window.__lyannProfileEpoch = (window.__lyannProfileEpoch || 0) + 1;
+    if (['home', 'discover', 'bienvenue', 'lyanneurs', 'annonces', 'explorer', 'bokantaj', 'messages', 'profile', 'support', 'account', 'activity', 'favorites', 'finances', 'settings', 'publish', 'help', 'about', 'pricing', 'legal', 'payment'].includes(name)) {
+      claimDestination(name);
+    }
     // Leaving Messages for another screen must close it now. A later page load
     // must not treat that departure as a request to reopen the last thread.
     if (name === 'messages' || name === 'support') {
@@ -369,15 +438,23 @@
       dismissMessagingChrome();
       if (name !== 'profile') closeTabSheets();
     }
+    const epoch = window.__lyannNavEpoch || 0;
     try {
       const action = name === 'messages' && payload.requestId ? 'requestHelp' : name;
       if (interactionPolicy[action] && interactionPolicy[action] !== 'public') {
         const allowed = requireAuthForInteraction(action, payload);
-        if (allowed !== true && !await allowed) return false;
+        if (allowed !== true && !await allowed) {
+          releaseRejectedDestination(name, epoch);
+          return false;
+        }
       }
-      return await handler(payload);
+      if ((window.__lyannNavEpoch || 0) !== epoch) return false;
+      const result = await handler(payload);
+      if (result === false) releaseRejectedDestination(name, epoch);
+      return result;
     } catch (error) {
       console.error('[ROUTER] route failed', name, error);
+      releaseRejectedDestination(name, epoch);
       return false;
     }
   }

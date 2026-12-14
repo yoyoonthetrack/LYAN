@@ -1,5 +1,68 @@
 console.log("⚡ [BOOT 01] script.js loaded");
 if (typeof window.__lyannBoot === 'function') window.__lyannBoot('scripts');
+function lyannLegalPageName(path) {
+    const name = String(path || '').split('/').pop().split('?')[0].split('#')[0].toLowerCase();
+    return name === 'legal.html' || name === 'confidentialite.html';
+}
+window.lyannRememberLegalOrigin = function () {
+    if (lyannLegalPageName(window.location.pathname)) return;
+    try {
+        sessionStorage.setItem('lyann_legal_origin', window.location.pathname + window.location.search + window.location.hash);
+    } catch (_) {}
+};
+window.lyannLegalOrigin = function () {
+    try {
+        const stored = sessionStorage.getItem('lyann_legal_origin') || '';
+        if (stored && !lyannLegalPageName(stored)) return stored;
+    } catch (_) {}
+    return 'results.html?mode=annonces';
+};
+window.lyannExitLegalPages = function () {
+    const target = window.lyannLegalOrigin();
+    try { sessionStorage.removeItem('lyann_legal_origin'); } catch (_) {}
+    window.location.assign(target);
+};
+window.lyannStepBackFromLegal = function () {
+    const page = (window.location.pathname.split('/').pop() || '').toLowerCase();
+    if (page === 'legal.html' && window.location.hash) {
+        history.replaceState(null, '', window.location.pathname + window.location.search);
+        window.dispatchEvent(new HashChangeEvent('hashchange'));
+        return;
+    }
+    if (page === 'confidentialite.html') {
+        window.location.assign('legal.html');
+        return;
+    }
+    window.lyannExitLegalPages();
+};
+document.addEventListener('click', (event) => {
+    const node = event.target && event.target.closest ? event.target.closest('a[href], [onclick]') : null;
+    if (!node || node.hasAttribute('data-legal-back')) return;
+    const raw = `${node.getAttribute('href') || ''} ${node.getAttribute('onclick') || ''}`;
+    if (!/legal\.html|confidentialite\.html/.test(raw)) return;
+    window.lyannRememberLegalOrigin();
+}, true);
+document.addEventListener('click', (event) => {
+    const back = event.target.closest('[data-legal-back]');
+    if (!back) return;
+    event.preventDefault();
+    event.stopPropagation();
+    if (back.hasAttribute('data-legal-exit')) {
+        window.lyannExitLegalPages();
+        return;
+    }
+    const page = (window.location.pathname.split('/').pop() || '').toLowerCase();
+    if (page === 'confidentialite.html') {
+        window.location.assign('legal.html');
+        return;
+    }
+    if (page === 'legal.html' && window.location.hash) {
+        history.replaceState(null, '', window.location.pathname + window.location.search);
+        window.dispatchEvent(new HashChangeEvent('hashchange'));
+        return;
+    }
+    window.lyannExitLegalPages();
+}, true);
 function isLegacyHomePath(path) {
     const value = String(path || '');
     return value === '/' || value === '' || /(?:^|\/)index(?:\.html)?$/.test(value);
@@ -21,7 +84,7 @@ function isLegacyHomePath(path) {
         if (event.defaultPrevented || event.button !== 0) return;
         if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
         const link = event.target && event.target.closest ? event.target.closest('a[href]') : null;
-        if (!link || link.hasAttribute('download')) return;
+        if (!link || link.hasAttribute('download') || link.hasAttribute('data-legal-back')) return;
         const target = link.getAttribute('target');
         if (target && target !== '_self') return;
         let url;
@@ -322,6 +385,44 @@ function syncDrawerNavigation(overlay) {
     });
 }
 
+window.LYANN_ASSIST_PHONE = '+33756866976';
+window.LYANN_ASSIST_PHONE_DISPLAY = '07 56 86 69 76';
+
+window.lyannAssistMarkup = function () {
+    const tel = window.LYANN_ASSIST_PHONE;
+    const shown = window.LYANN_ASSIST_PHONE_DISPLAY;
+    return '<aside class="lyann-assist">'
+        + '<div class="lyann-assist-copy"><span class="lyann-assist-mark" aria-hidden="true"><i class="ph ph-headset"></i></span>'
+        + '<div><strong>Besoin d\'aide ?</strong><p>Notre équipe est à votre écoute.</p>'
+        + '<p class="lyann-assist-number">' + shown + '</p></div></div>'
+        + '<a class="lyann-assist-call" href="tel:' + tel + '"><i class="ph ph-phone" aria-hidden="true"></i> Appeler LYANN</a>'
+        + '<a class="lyann-assist-write" href="mailto:contact@lyann.app">Nous écrire</a>'
+        + '<button type="button" class="lyann-assist-copy-btn" data-lyann-assist-copy>Copier le numéro</button>'
+        + '</aside>';
+};
+
+window.mountLyannAssist = function () {
+    document.querySelectorAll('[data-lyann-assist]').forEach((host) => {
+        if (host.dataset.mounted === '1') return;
+        host.dataset.mounted = '1';
+        host.innerHTML = window.lyannAssistMarkup();
+    });
+};
+if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', () => window.mountLyannAssist());
+else window.mountLyannAssist();
+
+document.addEventListener('click', (event) => {
+    const copy = event.target.closest('[data-lyann-assist-copy]');
+    if (!copy) return;
+    const number = window.LYANN_ASSIST_PHONE_DISPLAY || '';
+    const done = () => { copy.textContent = 'Numéro copié'; };
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(number).then(done).catch(done);
+    } else {
+        done();
+    }
+});
+
 function ensureMobileHamburgerDrawer() {
     let overlay = document.getElementById('mobileHamburgerDrawerOverlay');
     if (!overlay) {
@@ -387,8 +488,8 @@ function ensureMobileHamburgerDrawer() {
                         </a>
                     </nav>
 
-                    <div class="drawer-menu-group">
-                        <a href="#" class="drawer-direct-link" data-lyann-route="publish">
+                    <div class="drawer-menu-group drawer-publish-group">
+                        <a href="#" class="drawer-direct-link drawer-publish-link" data-lyann-route="publish">
                             <span class="drawer-accordion-label">
                                 <i class="ph ph-plus-circle"></i>
                                 <span>Publier un besoin</span>
@@ -397,6 +498,7 @@ function ensureMobileHamburgerDrawer() {
                         </a>
                     </div>
 
+                    <p class="drawer-section-label">Mon espace</p>
                     <div class="drawer-menu-group logged-in-only">
                         <a href="#" class="drawer-direct-link" data-lyann-route="account" aria-label="Ouvrir Mon compte">
                             <span class="drawer-accordion-label">
@@ -406,7 +508,6 @@ function ensureMobileHamburgerDrawer() {
                             <i class="ph ph-caret-right drawer-chevron"></i>
                         </a>
                     </div>
-
                     <div class="drawer-menu-group logged-in-only">
                         <a href="#" class="drawer-direct-link" data-lyann-route="activity" aria-label="Ouvrir Mon activité">
                             <span class="drawer-accordion-label">
@@ -416,47 +517,62 @@ function ensureMobileHamburgerDrawer() {
                             <i class="ph ph-caret-right drawer-chevron"></i>
                         </a>
                     </div>
-
+                    <div class="drawer-menu-group logged-in-only">
+                        <a href="#" class="drawer-direct-link" data-lyann-route="finances" aria-label="Ouvrir Mes finances">
+                            <span class="drawer-accordion-label">
+                                <i class="ph ph-wallet"></i>
+                                <span>Mes finances</span>
+                            </span>
+                            <i class="ph ph-caret-right drawer-chevron"></i>
+                        </a>
+                    </div>
                     <div class="drawer-menu-group logged-in-only">
                         <a href="#" class="drawer-direct-link" data-lyann-route="favorites">
                             <span class="drawer-accordion-label">
-                                <i class="ph ph-bookmark-simple" style="color: var(--primary);"></i>
-                                <span>Favoris</span>
+                                <i class="ph ph-bookmark-simple"></i>
+                                <span>Mes favoris</span>
                             </span>
                             <i class="ph ph-caret-right drawer-chevron"></i>
                         </a>
                     </div>
-
                     <div class="drawer-menu-group logged-in-only">
-                        <a href="#" class="drawer-direct-link" data-lyann-route="finances" aria-label="Ouvrir Finances">
+                        <a href="#" class="drawer-direct-link" data-lyann-route="settings">
                             <span class="drawer-accordion-label">
-                                <i class="ph ph-credit-card"></i>
-                                <span>Finances</span>
+                                <i class="ph ph-gear"></i>
+                                <span>Mes paramètres</span>
                             </span>
                             <i class="ph ph-caret-right drawer-chevron"></i>
                         </a>
                     </div>
 
-                    <div class="drawer-menu-group">
-                        <a href="legal.html" class="drawer-direct-link" data-lyann-route="legal">
-                            <span class="drawer-accordion-label">
-                                <i class="ph ph-scales"></i>
-                                <span>CGU - Mentions légales</span>
-                            </span>
-                            <i class="ph ph-caret-right drawer-chevron"></i>
-                        </a>
-                    </div>
-
+                    <p class="drawer-section-label">Informations et assistance</p>
                     <div class="drawer-menu-group">
                         <a href="#" class="drawer-direct-link" data-lyann-route="help">
                             <span class="drawer-accordion-label">
                                 <i class="ph ph-book-open"></i>
-                                <span>Comment ça marche</span>
+                                <span>Comment ça marche ?</span>
                             </span>
                             <i class="ph ph-caret-right drawer-chevron"></i>
                         </a>
                     </div>
-
+                    <div class="drawer-menu-group">
+                        <a href="#" class="drawer-direct-link" data-lyann-route="support">
+                            <span class="drawer-accordion-label">
+                                <i class="ph ph-headset"></i>
+                                <span>Besoin d'aide ?</span>
+                            </span>
+                            <i class="ph ph-caret-right drawer-chevron"></i>
+                        </a>
+                    </div>
+                    <div class="drawer-menu-group">
+                        <a href="legal.html" class="drawer-direct-link" data-lyann-route="legal">
+                            <span class="drawer-accordion-label">
+                                <i class="ph ph-scales"></i>
+                                <span>Conditions et confidentialité</span>
+                            </span>
+                            <i class="ph ph-caret-right drawer-chevron"></i>
+                        </a>
+                    </div>
                     <div class="drawer-menu-group">
                         <a href="pricing.html" class="drawer-direct-link" data-lyann-route="pricing">
                             <span class="drawer-accordion-label">
@@ -466,32 +582,11 @@ function ensureMobileHamburgerDrawer() {
                             <i class="ph ph-caret-right drawer-chevron"></i>
                         </a>
                     </div>
-
-                    <div class="drawer-menu-group">
-                        <a href="#" class="drawer-direct-link" data-lyann-route="support">
-                            <span class="drawer-accordion-label">
-                                <i class="ph ph-headset"></i>
-                                <span>Support LYANN</span>
-                            </span>
-                            <i class="ph ph-caret-right drawer-chevron"></i>
-                        </a>
-                    </div>
-
                     <div class="drawer-menu-group">
                         <a href="#" class="drawer-direct-link" data-lyann-route="about">
                             <span class="drawer-accordion-label">
                                 <i class="ph ph-info"></i>
                                 <span>À propos de LYANN</span>
-                            </span>
-                            <i class="ph ph-caret-right drawer-chevron"></i>
-                        </a>
-                    </div>
-
-                    <div class="drawer-menu-group logged-in-only">
-                        <a href="#" class="drawer-direct-link" data-lyann-route="settings">
-                            <span class="drawer-accordion-label">
-                                <i class="ph ph-gear"></i>
-                                <span>Réglages</span>
                             </span>
                             <i class="ph ph-caret-right drawer-chevron"></i>
                         </a>
@@ -1168,6 +1263,8 @@ safeDomReady(() => {
     let currentVisitingMember = null;
     let memberRecommendations = {};
 
+    let profileKeepScroll = null;
+
     function resetProfileModalScroll(targetMemberId, ep) {
         const modal = document.getElementById('publicMemberProfileModal');
         const card = document.querySelector('#publicMemberProfileModal .modal-card') || 
@@ -1175,6 +1272,10 @@ safeDomReady(() => {
         const modalBody = document.querySelector('#publicMemberProfileModal .profile-modal-body');
 
         const containers = [modalBody, card, modal, document.documentElement, document.body].filter(Boolean);
+        if (typeof profileKeepScroll === 'number') {
+            containers.forEach((el) => { if (el) el.scrollTop = profileKeepScroll; });
+            return;
+        }
 
         let scrollOwner = '#publicMemberProfileModal .profile-modal-body';
         let scrollTopBeforeReset = 0;
@@ -1205,12 +1306,14 @@ safeDomReady(() => {
     window.resetProfileModalScroll = resetProfileModalScroll;
 
     async function openPublicMemberProfile(memberId, entryPoint, epoch) {
+        profileKeepScroll = typeof window.__lyannProfileKeepScroll === 'number' ? window.__lyannProfileKeepScroll : null;
+        window.__lyannProfileKeepScroll = null;
         // 3.2C-2 : la fiche détaillée d'un membre demande un compte. Un visiteur voit l'invitation, la fiche n'est ni chargée ni rendue.
         if (window.LYANN_ROUTER?.requireAuthForInteraction) {
             const allowed = await window.LYANN_ROUTER.requireAuthForInteraction('publicProfile', { memberId: String(memberId || '') });
-            if (allowed !== true) return;
+            if (allowed !== true) { profileKeepScroll = null; return; }
         }
-        if (epoch != null && epoch !== window.__lyannProfileEpoch) return;
+        if (epoch != null && epoch !== window.__lyannProfileEpoch) { profileKeepScroll = null; return; }
         const client = window.LYANN_API_CLIENT || window.apiClient;
         console.log('[PROFILE_ID_TRACE] openPublicMemberProfile memberId =', memberId);
 
@@ -1224,6 +1327,21 @@ safeDomReady(() => {
             : null;
         let profileLoadingOverlay = null;
 
+        const profileAsPage = entryPoint === 'openPublicProfileModal';
+        document.body.classList.toggle('lyann-profile-page', profileAsPage);
+        document.documentElement.classList.toggle('lyann-destination-profile', profileAsPage);
+        ['discover', 'explorer'].forEach((id) => {
+            const node = document.getElementById(id);
+            if (!node || document.documentElement.classList.contains('lyann-destination-messages')) return;
+            if (profileAsPage) {
+                node.setAttribute('inert', '');
+                node.setAttribute('aria-hidden', 'true');
+            } else {
+                node.removeAttribute('inert');
+                node.removeAttribute('aria-hidden');
+            }
+        });
+        if (publicMemberProfileModal) publicMemberProfileModal.classList.toggle('is-profile-page', profileAsPage);
         if (publicMemberProfileModal) {
             if (searchResultsModal) searchResultsModal.classList.remove('active');
             publicMemberProfileModal.classList.add('active');
@@ -1309,8 +1427,11 @@ safeDomReady(() => {
                 requestAnimationFrame(() => {
                     requestAnimationFrame(() => {
                         resetProfileModalScroll(memberId, entryPoint || 'openPublicMemberProfile');
+                        profileKeepScroll = null;
                     });
                 });
+            } else {
+                profileKeepScroll = null;
             }
         } else {
             openQuickProfileModal(memberId);
@@ -7727,8 +7848,16 @@ safeDomReady(() => {
                 return '<article class="lyann-finance-line"><strong>' + title + '</strong> · <span class="lyann-finance-amount">' + eurosFromCents(line.cents) + '</span><p class="lyann-finance-muted">' + financeLineDetail(line) + '</p><p class="lyann-finance-muted">' + line.label + '</p></article>';
             }).join('')
             : '<p class="lyann-finance-muted">' + (lines.length ? (filter === 'gains' ? 'Pas encore de gain.' : 'Pas encore de dépense.') : 'Pas encore de mouvement. Une mission payée ou réalisée apparaîtra ici, sans mélange des gains et des dépenses.') + '</p>';
+        const gainCents = lines.filter((line) => line.kind === 'gain' && line.cents != null).reduce((sum, line) => sum + line.cents, 0);
+        const expenseCents = lines.filter((line) => line.kind === 'expense' && line.cents != null && line.label !== 'Remboursé').reduce((sum, line) => sum + line.cents, 0);
+        document.querySelectorAll('[data-finance-kpis]').forEach((kpi) => {
+            kpi.innerHTML = '<article><h3>Mes gains</h3><strong>' + eurosFromCents(gainCents) + '</strong><p>'
+                + (gainCents ? 'À recevoir : ' + eurosFromCents(gainWaiting) : 'Aucune mission rémunérée') + '</p></article>'
+                + '<article><h3>Mes dépenses</h3><strong>' + eurosFromCents(expenseCents) + '</strong><p>'
+                + (refunded ? 'Remboursé : ' + eurosFromCents(refunded) : 'Missions que vous avez financées') + '</p></article>';
+        });
         host.innerHTML = '<div class="lyann-finance-filters">' + filters + '</div>'
-            + '<p class="lyann-finance-totals">À recevoir : <strong>' + eurosFromCents(gainWaiting) + '</strong>. Dépenses sécurisées : <strong>' + eurosFromCents(spent) + '</strong>. Remboursé : <strong>' + eurosFromCents(refunded) + '</strong>. Ces montants ne se compensent pas.</p>'
+            + '<p class="lyann-finance-totals">À recevoir : <strong>' + eurosFromCents(gainWaiting) + '</strong>. Dépenses sécurisées : <strong>' + eurosFromCents(spent) + '</strong>. Remboursé : <strong>' + eurosFromCents(refunded) + '</strong>.</p>'
             + rows;
         host.dataset.filter = filter;
         host.querySelectorAll('[data-finance-filter]').forEach((button) => {
@@ -7946,22 +8075,22 @@ safeDomReady(() => {
             }, 50);
         } else if (subViewName === 'finances') {
             titleText = 'Finances';
-            subtitleText = 'Gains et dépenses de vos missions, sur le même compte.';
+            subtitleText = 'Configurez votre compte de versement, puis suivez vos gains et vos dépenses.';
             subViewContent = `
-                <div class="account-desktop-sections">
-                    <section class="account-desktop-section">
-                        <div class="account-v3-balance-card" style="background: linear-gradient(135deg, #17231C 0%, #2D4A38 100%); color: white; border-radius: 20px; padding: 24px; margin-bottom: 8px;">
-                            <div style="display:flex; align-items:center; gap:12px; margin-bottom:10px;">
-                                <i class="ph ph-shield-check" style="font-size:1.6rem;" aria-hidden="true"></i>
-                                <strong style="font-size:1.15rem; color:white;">Paiements sécurisés</strong>
-                            </div>
-                            <p style="margin:0; font-size:0.9rem; line-height:1.5; color:rgba(255,255,255,0.88);">Même compte pour demander et réaliser. Les gains et les dépenses restent séparés : rien n’est présenté comme un solde disponible.</p>
+                <div class="account-desktop-sections lyann-finance-page">
+                    <section class="lyann-payout-hero" id="payoutAccountRow">
+                        <div class="lyann-payout-hero-copy">
+                            <strong class="row-title" id="payoutAccountTitle">Recevez vos gains</strong>
+                            <p id="payoutAccountState">Vérification…</p>
                         </div>
+                        <button type="button" class="btn btn-primary" id="payoutAccountAction" hidden>Configurer mon compte de versement</button>
+                        <span id="payoutAccountReady" hidden><i class="ph-fill ph-check-circle" aria-hidden="true"></i></span>
+                    </section>
+                    <div class="lyann-finance-kpis" data-finance-kpis></div>
+                    <section class="account-desktop-section">
+                        <h4 class="account-section-heading">Historique des missions et transactions</h4>
                         <div class="lyann-finance-stack" aria-busy="true">
                             <div class="lyann-unified-finance" data-unified-finance></div>
-                            <div class="lyann-fee-documents" data-fee-documents></div>
-                            <div class="lyann-dac7-panel" data-dac7-panel></div>
-                            <div class="lyann-cancellation-simulation" data-cancellation-simulation></div>
                         </div>
                         <div class="account-group-box" style="margin-top:12px;">
                             <button type="button" class="account-touch-row" style="width:100%;text-align:left;background:transparent;border:0;cursor:pointer;" onclick="window.openAccountModalSubView('activity').then(() => window.switchActivityTab('missions', window.CURRENT_USER_ID || window.LYANN_AUTH_STATE?.getSnapshot?.()?.userId));">
@@ -7974,19 +8103,13 @@ safeDomReady(() => {
                             </button>
                         </div>
                     </section>
-                    <section class="account-desktop-section">
-                        <h4 class="account-section-heading">MOYENS DE PAIEMENT & ABONNEMENT</h4>
+                    <section class="account-desktop-section lyann-finance-later">
+                        <h4 class="account-section-heading">Versements et documents</h4>
+                        <div class="lyann-fee-documents" data-fee-documents></div>
+                        <div class="lyann-dac7-panel" data-dac7-panel></div>
+                        <div class="lyann-cancellation-simulation" data-cancellation-simulation></div>
+                        <p class="lyann-finance-note">Les gains et les dépenses restent séparés. Ils ne forment pas un solde disponible.</p>
                         <div class="account-group-box">
-                            <div class="account-touch-row" id="payoutAccountRow">
-                                <div class="row-icon"><i class="ph ph-bank"></i></div>
-                                <div class="row-content">
-                                    <strong class="row-title" id="payoutAccountTitle">Recevoir mes gains</strong>
-                                    <span class="row-subtitle" id="payoutAccountState">Vérification…</span>
-                                </div>
-                                <button type="button" class="btn btn-outline" id="payoutAccountAction" hidden style="min-height:44px;flex:none;">Configurer mes gains</button>
-                                <span id="payoutAccountReady" hidden><i class="ph-fill ph-check-circle" style="color:#4A7C59;font-size:1.35rem;" aria-hidden="true"></i></span>
-                            </div>
-                            <div class="account-divider"></div>
                             <div class="account-touch-row" onclick="window.location.href='pricing.html'">
                                 <div class="row-icon"><i class="ph ph-sparkle"></i></div>
                                 <div class="row-content">
@@ -7997,6 +8120,7 @@ safeDomReady(() => {
                             </div>
                         </div>
                     </section>
+                    <div data-lyann-assist></div>
                 </div>
             `;
         } else if (subViewName === 'help') {
@@ -8016,6 +8140,7 @@ safeDomReady(() => {
                                 <i class="ph ph-caret-right row-chevron"></i>
                             </div>
                             <div class="account-divider"></div>
+                            <div data-lyann-assist></div>
                             <div class="account-touch-row" data-lyann-route="support" style="cursor:pointer;">
                                 <div class="row-icon"><i class="ph ph-headset"></i></div>
                                 <div class="row-content">
@@ -8388,6 +8513,7 @@ safeDomReady(() => {
             if (window.LYANN_PAYOUT_ACCOUNT) window.LYANN_PAYOUT_ACCOUNT.mount();
             if (typeof window.mountUnifiedFinance === 'function') window.mountUnifiedFinance();
         }
+        if (typeof window.mountLyannAssist === 'function') window.mountLyannAssist();
         if (subViewName === 'settings' && typeof window.renderBlockedAccounts === 'function') window.renderBlockedAccounts();
         if (typeof mountNotificationPreferenceControls === 'function') mountNotificationPreferenceControls();
         if (typeof bindNotificationPreferenceControls === 'function') bindNotificationPreferenceControls();
@@ -9279,10 +9405,59 @@ safeDomReady(() => {
         window.__favToggleDelegatorBound__ = true;
 
         let lastFavoriteTapTime = 0;
+        let favGesture = null;
+        const FAV_MOVE_PX = 10;
+
+        document.addEventListener('pointerdown', (event) => {
+            const btn = event.target.closest('.lyann-favorite-btn, .btn-fav-toggle');
+            if (!btn) {
+                favGesture = null;
+                return;
+            }
+            favGesture = {
+                x: event.clientX,
+                y: event.clientY,
+                scrollY: window.scrollY,
+                moved: false
+            };
+        }, { capture: true, passive: true });
+
+        document.addEventListener('pointermove', (event) => {
+            if (!favGesture || favGesture.moved) return;
+            const dx = Math.abs(event.clientX - favGesture.x);
+            const dy = Math.abs(event.clientY - favGesture.y);
+            if (dx > FAV_MOVE_PX || dy > FAV_MOVE_PX || Math.abs(window.scrollY - favGesture.scrollY) > 2) {
+                favGesture.moved = true;
+            }
+        }, { capture: true, passive: true });
+
+        document.addEventListener('pointercancel', () => {
+            if (favGesture) favGesture.moved = true;
+        }, { capture: true });
+
+        document.addEventListener('pointerup', () => {
+            const snapshot = favGesture;
+            setTimeout(() => {
+                if (favGesture === snapshot) favGesture = null;
+            }, 450);
+        }, { capture: true });
+
+        window.addEventListener('scroll', () => {
+            if (favGesture) favGesture.moved = true;
+        }, { capture: true, passive: true });
 
         async function handleFavoriteBtnTap(e) {
             const favBtn = e.target.closest('.lyann-favorite-btn, .btn-fav-toggle');
             if (!favBtn) return;
+
+            const keyboardClick = e.type === 'click' && e.detail === 0;
+            if (!keyboardClick && favGesture && favGesture.moved) {
+                e.preventDefault();
+                e.stopPropagation();
+                lastFavoriteTapTime = Date.now();
+                favGesture = null;
+                return;
+            }
 
             // De-duplicate fast touchend -> click events within 350ms
             const now = Date.now();
@@ -9553,11 +9728,12 @@ safeDomReady(() => {
 
             const profileData = await loadAndApplyUserProfile(userId, session);
             if (generation !== headerAuthGeneration) return;
-            if (typeof window.lyannEnsureCguAcceptance === 'function') {
+            const voluntaryLegalRead = /(?:^|\/)(legal|confidentialite)\.html$/i.test(window.location.pathname || '');
+            if (!voluntaryLegalRead && typeof window.lyannEnsureCguAcceptance === 'function') {
                 const accepted = await window.lyannEnsureCguAcceptance(profileData);
                 if (!accepted || generation !== headerAuthGeneration) return;
             }
-            if (typeof window.lyannEnsureAdultDeclaration === 'function') {
+            if (!voluntaryLegalRead && typeof window.lyannEnsureAdultDeclaration === 'function') {
                 const adult = await window.lyannEnsureAdultDeclaration(profileData);
                 if (!adult || generation !== headerAuthGeneration) return;
             }
@@ -12259,40 +12435,22 @@ async function showWizardPostPublishStep(createdRequest, insertedCount = 0) {
         : 'Votre besoin est maintenant visible dans Annonces.';
     const statusLabel = awaitingValidation ? 'Vérification' : (createdRequest.status || 'OPEN');
 
+    const publishedCopy = !awaitingValidation;
+    const headline = publishedCopy ? 'Votre annonce est publiée !' : publishTitle;
+    const lead = publishedCopy
+        ? 'Les Lyanneurs peuvent maintenant découvrir votre besoin et vous proposer leurs talents.'
+        : publishSubtitle;
     stepPost.innerHTML = `
-        <div style="text-align: center; padding: 10px 0;">
-            <div style="width: 60px; height: 60px; background: rgba(74, 124, 89, 0.14); border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; margin-bottom: 14px;">
-                <i class="ph-fill ph-check-circle" style="font-size: 36px; color: var(--primary);"></i>
-            </div>
-            <h3 style="font-size: 1.35rem; font-weight: 800; color: var(--primary-dark); margin: 0 0 6px 0;">${publishTitle}</h3>
-            <p style="font-size: 0.88rem; color: var(--text-muted); margin: 0 0 20px 0;">${publishSubtitle}</p>
-            
-            <div style="background: #FFFFFF; border: 1.5px solid #E2E8F0; border-radius: 16px; padding: 18px; text-align: left; margin-bottom: 20px; box-shadow: 0 4px 12px rgba(0,0,0,0.03);">
-                <h5 style="margin: 0 0 8px; font-size: 1.05rem; font-weight: 800; color: #1E2822; line-height: 1.35;">${escapeSearchHtml(titleStr)}</h5>
-                <p style="margin: 0 0 10px; font-weight: 700; font-size: 0.95rem; color: var(--primary); line-height: 1.35;">${budgetStr}</p>
-                <div style="font-size: 0.84rem; color: #64748B; display: flex; gap: 14px; align-items: center; flex-wrap: wrap;">
-                    <span><i class="ph ph-map-pin"></i> ${escapeSearchHtml(locStr)}</span>
-                    <span class="status-pill" style="font-weight: 700; color: var(--primary);">● ${statusLabel}</span>
-                </div>
-            </div>
-
-            <div style="background: ${countNum > 0 ? '#EBF3EE' : '#FAF7F2'}; border: 1px solid ${countNum > 0 ? 'rgba(74, 124, 89, 0.3)' : '#E5DFD5'}; border-radius: 14px; padding: 14px; margin-bottom: 24px; font-size: 0.92rem; color: ${countNum > 0 ? '#2D5A39' : '#5C6E62'}; font-weight: 600;">
-                <i class="${countNum > 0 ? 'ph-bold ph-paper-plane-tilt' : 'ph-bold ph-info'}" style="margin-right: 6px;"></i>
-                ${notificationMsg}
-            </div>
+        <div class="lyann-publish-success" role="status">
+            <div class="lyann-publish-success-mark" aria-hidden="true"><i class="ph ph-check"></i></div>
+            <h3>${headline}</h3>
+            <p>${lead}</p>
+            <p class="lyann-publish-success-creole">Sé lyann a lòt</p>
+            <div class="lyann-publish-success-track" aria-hidden="true"><span></span></div>
+            <p class="lyann-publish-success-return">Retour aux annonces…</p>
         </div>
     `;
-
-    modalFooter.innerHTML = `
-        <div style="display: flex; flex-direction: column; gap: 10px; width: 100%;">
-            <button type="button" class="btn btn-primary" id="btnPostPublishViewMyLyann" style="width: 100%; justify-content: center; font-weight: 800; font-size: 1rem; padding: 12px;">
-                Voir mon annonce <i class="ph ph-arrow-right"></i>
-            </button>
-            <button type="button" class="btn btn-outline" id="btnPostPublishGoBokantaj" style="width: 100%; justify-content: center; font-weight: 600; font-size: 0.9rem; padding: 10px;">
-                Retour aux annonces
-            </button>
-        </div>
-    `;
+    modalFooter.innerHTML = '';
 
     const createdRequestId = createdRequest ? (createdRequest.id || createdRequest.request_id) : null;
     if (createdRequestId) {
@@ -12300,33 +12458,22 @@ async function showWizardPostPublishStep(createdRequest, insertedCount = 0) {
         window._lastCreatedRequestObject = createdRequest;
     }
 
-    const btnViewMyLyann = document.getElementById('btnPostPublishViewMyLyann');
-    if (btnViewMyLyann) {
-        btnViewMyLyann.onclick = (e) => {
-            if (e) e.preventDefault();
-            wizardModal.classList.remove('active');
-            document.body.style.overflow = '';
-            const targetReqId = createdRequestId || window._lastCreatedRequestId;
-            const targetReqObj = createdRequest || window._lastCreatedRequestObject;
-            console.log('[POST-PUBLISH] Opening exact created Lyann:', targetReqId, targetReqObj);
-            if (targetReqId && typeof window.openLyannDetailModal === 'function') {
-                window.openLyannDetailModal(targetReqId, targetReqObj);
-            } else if (targetReqId) {
-                window.location.assign(`results.html?mode=annonces&openLyann=${targetReqId}`);
-            }
-        };
-    }
-
-    const btnGoBokantaj = document.getElementById('btnPostPublishGoBokantaj');
-    if (btnGoBokantaj) {
-        btnGoBokantaj.onclick = (e) => {
-            if (e) e.preventDefault();
-            wizardModal.classList.remove('active');
-            document.body.style.overflow = '';
-            
-            window.location.assign('results.html?mode=annonces');
-        };
-    }
+    window.setTimeout(() => {
+        wizardModal.classList.remove('active');
+        document.body.style.overflow = '';
+        const here = window.location.pathname || '';
+        const onAnnonces = /results(?:\.html)?$/i.test(here) && new URLSearchParams(window.location.search).get('mode') === 'annonces';
+        if (onAnnonces && typeof window.lyannRefreshExplorerResults === 'function') {
+            window.lyannRefreshExplorerResults();
+            return;
+        }
+        const router = window.LYANN_ROUTER;
+        if (router && typeof router.go === 'function') {
+            router.go('annonces');
+            return;
+        }
+        window.location.assign('results.html?mode=annonces');
+    }, 1800);
 }
 
 // --- FICHE DÉTAILLÉE DU LYANN (MODAL FICHE LYANN) ---
@@ -13229,9 +13376,13 @@ window.lyannHandleAddPortfolioSubmit = async function(event) {
         fileInput.value = '';
         notify('Photo envoyée. Elle sera visible dès la fin de la vérification.', '⏳');
         // Le profil est mis en cache : sans invalidation, la nouvelle réalisation n'apparaît pas.
+        window.LYANN_DATA_CACHE?.invalidate?.('profile-bundle');
         window.LYANN_PROFILE_REPOSITORY?.invalidate?.(userId);
-        window.LYANN_PROFILE_REPOSITORY?.invalidate?.();
-        if (typeof window.openPublicMemberProfile === 'function') {
+        if (document.body.classList.contains('lyann-profile-page') && typeof window.openPublicProfileModal === 'function') {
+            const modal = document.getElementById('publicMemberProfileModal');
+            window.__lyannProfileKeepScroll = modal ? modal.scrollTop : 0;
+            window.openPublicProfileModal();
+        } else if (typeof window.openPublicMemberProfile === 'function') {
             window.openPublicMemberProfile(userId);
         }
     } catch(e) {
@@ -13324,9 +13475,13 @@ window.lyannDeletePortfolioItem = async function(itemId) {
         if (window.showLyanToast) window.showLyanToast("Réalisation supprimée", "🗑️");
         const sessionRes = await window.apiClient.getSession();
         const userId = sessionRes?.data?.session?.user?.id;
+        window.LYANN_DATA_CACHE?.invalidate?.('profile-bundle');
         window.LYANN_PROFILE_REPOSITORY?.invalidate?.(userId);
-        window.LYANN_PROFILE_REPOSITORY?.invalidate?.();
-        if (userId && typeof window.openPublicMemberProfile === 'function') {
+        if (userId && document.body.classList.contains('lyann-profile-page') && typeof window.openPublicProfileModal === 'function') {
+            const modal = document.getElementById('publicMemberProfileModal');
+            window.__lyannProfileKeepScroll = modal ? modal.scrollTop : 0;
+            window.openPublicProfileModal();
+        } else if (userId && typeof window.openPublicMemberProfile === 'function') {
             window.openPublicMemberProfile(userId);
         }
     } catch(e) {}

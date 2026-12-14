@@ -619,14 +619,43 @@
                 }
             });
 
+            const progressTrack = progressBarFill && progressBarFill.parentElement;
+            const wizardTitle = modal && modal.querySelector('.modal-complete-profile-header h3');
+            const skillsHeading = document.querySelector('#cpStep3 > h4');
+            if (wizardTitle && !wizardTitle.dataset.fullTitle) wizardTitle.dataset.fullTitle = wizardTitle.textContent;
+            if (skillsHeading && !skillsHeading.dataset.fullTitle) skillsHeading.dataset.fullTitle = skillsHeading.textContent;
+            const skillsOnly = skillsDirect && currentStep === 2;
+            if (modal) modal.classList.toggle('is-skills-only', skillsOnly);
+            if (skillsOnly) {
+                if (wizardTitle) wizardTitle.textContent = 'Mes compétences et services';
+                if (stepIndicator) stepIndicator.textContent = 'Ajoutez ou retirez vos compétences';
+                if (progressTrack) progressTrack.style.display = 'none';
+                if (skillsHeading) skillsHeading.textContent = 'Mes compétences et services';
+                if (prevBtn) {
+                    prevBtn.style.display = 'none';
+                    prevBtn.style.visibility = 'hidden';
+                }
+                if (nextBtn) {
+                    nextBtn.style.flex = '1';
+                    nextBtn.innerHTML = '<i class="ph ph-floppy-disk"></i> Enregistrer mes compétences';
+                    nextBtn.classList.remove('btn-accent');
+                    nextBtn.classList.add('btn-primary');
+                }
+                return;
+            }
+            if (wizardTitle) wizardTitle.textContent = wizardTitle.dataset.fullTitle || wizardTitle.textContent;
+            if (skillsHeading && skillsHeading.dataset.fullTitle) skillsHeading.textContent = skillsHeading.dataset.fullTitle;
+            if (progressTrack) progressTrack.style.display = '';
             if (stepIndicator) stepIndicator.textContent = stepTitles[currentStep];
             if (progressBarFill) progressBarFill.style.width = ((currentStep + 1) * 25) + '%';
 
             if (prevBtn) {
+                prevBtn.style.display = '';
                 prevBtn.style.visibility = currentStep === 0 ? 'hidden' : 'visible';
             }
 
             if (nextBtn) {
+                nextBtn.style.flex = '';
                 if (currentStep === 3) {
                     nextBtn.innerHTML = '<i class="ph-fill ph-check-circle"></i> Enregistrer & Terminer';
                     nextBtn.classList.remove('btn-primary');
@@ -657,11 +686,13 @@
             return storedIdentityAndPlace && !!city && (!!LYANN_TERRITORY_DATASET[territory] || (!!preservedRetiredTerritory && territory === preservedRetiredTerritory));
         }
 
-        // Open wizard function. 'skills' : étape 3 directement si l'identité et la commune sont déjà renseignées.
+        let skillsDirect = false;
+        // Open wizard function. 'skills' : compétences directement, les informations déjà enregistrées restent en place.
         window.openCompleteProfileModal = async function(step) {
             storedIdentityAndPlace = false;
+            skillsDirect = step === 'skills';
             await loadExistingProfile();
-            const asked = step === 'skills' ? (identityAndPlaceComplete() ? 2 : 0) : Number(step);
+            const asked = skillsDirect ? 2 : Number(step);
             currentStep = Number.isInteger(asked) && asked >= 0 && asked <= 3 ? asked : 0;
             updateWizardUI();
             if (modal) {
@@ -676,7 +707,7 @@
         if (closeBtn) {
             closeBtn.addEventListener('click', () => {
                 if (modal) {
-                    modal.classList.remove('active');
+                    modal.classList.remove('active', 'is-skills-only');
                     modal.style.display = 'none';
                     document.body.style.overflow = '';
                 }
@@ -685,6 +716,14 @@
 
         if (prevBtn) {
             prevBtn.addEventListener('click', () => {
+                if (skillsDirect && currentStep <= 2) {
+                    if (modal) {
+                        modal.classList.remove('active', 'is-skills-only');
+                        modal.style.display = 'none';
+                        document.body.style.overflow = '';
+                    }
+                    return;
+                }
                 if (currentStep > 0) {
                     currentStep--;
                     updateWizardUI();
@@ -712,6 +751,10 @@
                     }
                 }
 
+                if (skillsDirect && currentStep === 2) {
+                    saveSkillsOnly();
+                    return;
+                }
                 if (currentStep < 3) {
                     currentStep++;
                     updateWizardUI();
@@ -719,6 +762,90 @@
                     saveCompletedProfile();
                 }
             });
+        }
+
+        async function refreshVisibleProfile() {
+            window.LYANN_DATA_CACHE?.invalidate?.('profile-bundle');
+            window.LYANN_EXPLORER_REPOSITORY?.invalidate?.();
+            const onProfile = document.body.classList.contains('lyann-profile-page');
+            if (onProfile && typeof window.openPublicProfileModal === 'function') {
+                const modal = document.getElementById('publicMemberProfileModal');
+                const card = modal && (modal.querySelector('.modal-card') || modal.querySelector('.profile-modal-body'));
+                window.__lyannProfileKeepScroll = card && card.scrollTop ? card.scrollTop : (modal ? modal.scrollTop : 0);
+                try { await window.openPublicProfileModal(); } catch (_) {}
+                return;
+            }
+            if (window.LYANN_EXPLORER && typeof window.LYANN_EXPLORER.refresh === 'function') window.LYANN_EXPLORER.refresh();
+            else if (typeof window.lyannRefreshExplorerResults === 'function') window.lyannRefreshExplorerResults();
+        }
+
+        function closeSkillsEditor() {
+            if (!modal) return;
+            modal.classList.remove('active', 'is-skills-only');
+            modal.style.display = 'none';
+            document.body.style.overflow = '';
+            const onProfile = document.body.classList.contains('lyann-profile-page');
+            const onLyanneurs = document.getElementById('explorer')?.dataset.mode === 'lyanneurs';
+            if (!onProfile && !onLyanneurs && window.LYANN_ROUTER && typeof window.LYANN_ROUTER.go === 'function') {
+                window.LYANN_ROUTER.go('lyanneurs');
+            }
+        }
+
+        // Enregistrement autonome : compétences seulement, sans la validation du profil complet.
+        async function saveSkillsOnly() {
+            if (!nextBtn) return;
+            const originalBtnHtml = nextBtn.innerHTML;
+            nextBtn.disabled = true;
+            nextBtn.innerHTML = '<i class="ph ph-spinner-gap spin-animation"></i> Enregistrement…';
+            try {
+                let userId = null;
+                if (window.apiClient && typeof window.apiClient.getSession === 'function') {
+                    try {
+                        const res = await window.apiClient.getSession();
+                        userId = res?.data?.session?.user?.id || null;
+                    } catch (_) {}
+                }
+                if (!userId) {
+                    alert('Session non trouvée. Veuillez vous reconnecter.');
+                    return;
+                }
+                const v2 = window.LYANN_PROFILE_SKILLS_V2 && window.LYANN_PROFILE_SKILLS_V2.controlsSave;
+                if (v2) {
+                    const { error } = await window.apiClient.supabase.from('services').select('id').eq('owner_id', userId);
+                    if (error) {
+                        const errText = 'Les compétences n’ont pas pu être confirmées. Réessayez.';
+                        if (window.lyannAlert) window.lyannAlert(errText);
+                        else alert(errText);
+                        return;
+                    }
+                } else if (window.apiClient && typeof window.apiClient.syncUserSkills === 'function') {
+                    const customSkill = document.getElementById('cpCustomSkill')?.value.trim();
+                    if (customSkill) selectedSkills.add(customSkill);
+                    const { error: skillsError } = await window.apiClient.syncUserSkills(userId, Array.from(selectedSkills));
+                    if (skillsError) {
+                        const errText = 'Les compétences n’ont pas pu être enregistrées. Réessayez.';
+                        if (window.lyannAlert) window.lyannAlert(errText);
+                        else alert(errText);
+                        return;
+                    }
+                } else {
+                    alert('L’enregistrement des compétences est indisponible.');
+                    return;
+                }
+                const city = (citySelect?.value || cityInput?.value || '').trim();
+                const message = city
+                    ? 'Compétences enregistrées'
+                    : 'Compétences enregistrées. Indiquez votre commune dans votre profil pour apparaître dans l’annuaire.';
+                if (window.NotificationService) window.NotificationService.showToast('success', message);
+                else if (window.lyannAlert) window.lyannAlert(message);
+                closeSkillsEditor();
+                await refreshVisibleProfile();
+            } catch (err) {
+                alert('Erreur imprévue lors de la sauvegarde : ' + (err.message || String(err)));
+            } finally {
+                nextBtn.disabled = false;
+                nextBtn.innerHTML = originalBtnHtml;
+            }
         }
 
         // STRICT ASYNC REAL SUPABASE DB SAVE HANDLER
@@ -900,6 +1027,7 @@
                 } else if (window.lyannAlert) {
                     window.lyannAlert(profileMessage);
                 }
+                await refreshVisibleProfile();
 
                 // Re-fetch profile from Supabase to verify DB state & update all UI components
                 if (window.apiClient && typeof window.apiClient.getProfile === 'function') {

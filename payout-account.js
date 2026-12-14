@@ -70,18 +70,18 @@
     }
 
     const COPY = {
-        loading: { title: 'Recevoir mes gains', subtitle: 'Vérification…', action: '', ready: false, intent: 'onboarding' },
-        none: { title: 'Recevoir mes gains', subtitle: 'À configurer', action: 'Configurer mes gains', ready: false, intent: 'onboarding' },
-        incomplete: { title: 'Recevoir mes gains', subtitle: 'Configuration à terminer', action: 'Continuer', ready: false, intent: 'onboarding' },
-        pending: { title: 'Recevoir mes gains', subtitle: 'Vérification en cours', action: '', ready: false, intent: '' },
+        loading: { title: 'Recevez vos gains', subtitle: 'Vérification…', action: '', ready: false, intent: 'onboarding' },
+        none: { title: 'Recevez vos gains', subtitle: 'Configurez votre compte de versement pour recevoir l’argent de vos missions.', action: 'Configurer mon compte de versement', ready: false, intent: 'onboarding' },
+        incomplete: { title: 'Recevez vos gains', subtitle: 'Configurez votre compte de versement pour recevoir l’argent de vos missions.', action: 'Terminer la configuration', ready: false, intent: 'onboarding' },
+        pending: { title: 'Compte de versement en vérification', subtitle: 'Nous vérifions votre compte. Vous pourrez recevoir vos gains dès qu’il sera prêt.', action: '', ready: false, intent: '' },
         active: {
-            title: 'Recevoir mes gains',
-            subtitle: 'Vos gains peuvent être versés.',
-            action: 'Modifier',
+            title: 'Compte de versement actif',
+            subtitle: 'Vous pouvez recevoir vos gains.',
+            action: 'Gérer mon compte de versement',
             ready: true,
             intent: 'update'
         },
-        error: { title: 'Recevoir mes gains', subtitle: 'Impossible de vérifier pour le moment. Vérifiez votre connexion, puis réessayez.', action: 'Réessayer', ready: false, intent: 'onboarding' }
+        error: { title: 'Recevez vos gains', subtitle: 'Impossible de vérifier pour le moment. Vérifiez votre connexion, puis réessayez.', action: 'Réessayer', ready: false, intent: 'onboarding' }
     };
 
     function payoutLinkPath(intent) {
@@ -797,6 +797,8 @@
         const subtitle = document.getElementById('payoutAccountState');
         const action = document.getElementById('payoutAccountAction');
         const ready = document.getElementById('payoutAccountReady');
+        const row = document.getElementById('payoutAccountRow');
+        if (row) row.dataset.payoutState = view.state || '';
         if (title) title.textContent = view.title;
         if (subtitle) subtitle.textContent = view.subtitle;
         if (action) {

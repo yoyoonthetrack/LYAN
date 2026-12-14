@@ -131,13 +131,14 @@
 }
 
 /* Carte annonce pleine largeur.
- * Ligne 1 : petite photo + identité à gauche, catégorie en pastille compacte à droite (largeur plafonnée, ellipsis), favori.
- * Dessous : titre, description et infos pratiques sur toute la largeur, sans colonne de photo qui décale le contenu.
- * Le bloc auteur reste cliquable (bouton recouvrant, 44 px minimum) ; les actions restent « Lyanner » et « Voir l'annonce ». */
+ * Ligne 1 : photo et identité, favori à droite. La catégorie passe sur sa propre ligne, en pastille.
+ * Dessous : titre, lieu, tarif. Les boutons d'une même rangée s'alignent en bas.
+ * Le bloc auteur reste cliquable ; les actions restent « Lyanner » et « Voir l'annonce ». */
 .explorer-page[data-mode="annonces"] .explorer-card.explorer-annonce-compact {
     display: flex;
     flex-direction: column;
     gap: 10px;
+    height: 100%;
     min-width: 0;
     padding: 14px;
     border-radius: 22px;
@@ -148,10 +149,27 @@
 }
 
 .explorer-page[data-mode="annonces"] .explorer-annonce-top {
-    display: flex;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-areas: "author fav" "labels labels";
     align-items: center;
-    gap: 8px;
+    column-gap: 8px;
+    row-gap: 6px;
     min-width: 0;
+}
+
+.explorer-page[data-mode="annonces"] .explorer-annonce-compact .explorer-annonce-author {
+    grid-area: author;
+}
+
+.explorer-page[data-mode="annonces"] .explorer-annonce-compact .explorer-annonce-labels {
+    grid-area: labels;
+    max-width: 100%;
+}
+
+.explorer-page[data-mode="annonces"] .explorer-annonce-compact .explorer-annonce-top > .btn-fav-toggle,
+.explorer-page[data-mode="annonces"] .explorer-annonce-compact .explorer-annonce-top > .lyann-favorite-btn {
+    grid-area: fav;
 }
 
 .explorer-page[data-mode="annonces"] .explorer-annonce-compact .explorer-annonce-author {
@@ -264,11 +282,12 @@
     font-size: 0.74rem;
 }
 
-/* Catégorie : pastille compacte à droite, jamais plus de 40 % de la ligne ; trop longue, elle se termine par « … » et n'élargit jamais la carte. */
+/* Catégorie : sa propre ligne, sous l'identité. La pastille suit le texte et ne dépasse pas la carte. */
 .explorer-page[data-mode="annonces"] .explorer-annonce-compact .explorer-annonce-labels {
     flex: 0 1 auto;
     min-width: 0;
-    max-width: 40%;
+    width: fit-content;
+    max-width: 100%;
     flex-wrap: nowrap;
     gap: 6px;
 }
@@ -305,6 +324,7 @@
     display: flex;
     flex-direction: column;
     gap: 6px;
+    flex: 1 1 auto;
 }
 
 .explorer-page[data-mode="annonces"] .explorer-annonce-compact .explorer-annonce-title {
@@ -328,7 +348,7 @@
     text-overflow: ellipsis;
 }
 
-/* Infos pratiques : lieu à gauche et prix à droite sur la première ligne, date ou flexibilité seule sur la seconde, alignées à gauche. */
+/* Lieu et disponibilité sur la même ligne quand la largeur le permet. Le tarif est seul en dessous. */
 .explorer-page[data-mode="annonces"] .explorer-annonce-compact .explorer-annonce-facts {
     display: grid;
     grid-template-columns: minmax(0, 1fr) auto;
@@ -337,7 +357,8 @@
     padding: 0;
     border: 0;
     background: transparent;
-    font-size: 0.8rem;
+    font-size: 0.84rem;
+    font-weight: 600;
 }
 
 .explorer-page[data-mode="annonces"] .explorer-annonce-compact .explorer-annonce-fact {
@@ -348,24 +369,30 @@
     max-width: 100%;
 }
 
-.explorer-page[data-mode="annonces"] .explorer-annonce-compact .explorer-fact-location { grid-column: 1; }
-.explorer-page[data-mode="annonces"] .explorer-annonce-compact .explorer-fact-price { grid-column: 2; justify-self: end; }
-.explorer-page[data-mode="annonces"] .explorer-annonce-compact .explorer-fact-date { grid-column: 1 / -1; }
+.explorer-page[data-mode="annonces"] .explorer-annonce-compact .explorer-fact-location { grid-column: 1; grid-row: 1; }
+.explorer-page[data-mode="annonces"] .explorer-annonce-compact .explorer-fact-date { grid-column: 2; grid-row: 1; justify-self: end; }
+.explorer-page[data-mode="annonces"] .explorer-annonce-compact .explorer-fact-price { grid-column: 1 / -1; grid-row: 2; justify-self: start; }
 
 .explorer-page[data-mode="annonces"] .explorer-annonce-compact .explorer-fact-icon { flex: 0 0 auto; width: 1rem; margin-top: 0; }
 
 .explorer-page[data-mode="annonces"] .explorer-annonce-compact .explorer-fact-text {
-    overflow: hidden;
+    overflow: visible;
+    white-space: normal;
+    text-overflow: clip;
+    font-weight: 600;
+}
+.explorer-page[data-mode="annonces"] .explorer-annonce-compact .explorer-fact-date .explorer-fact-text {
     white-space: nowrap;
-    text-overflow: ellipsis;
 }
 
 .explorer-page[data-mode="annonces"] .explorer-annonce-compact .explorer-annonce-actions {
     flex-direction: row;
     flex-wrap: nowrap;
+    align-items: stretch;
     gap: 8px;
     width: 100%;
     min-width: 0;
+    margin-top: auto;
     padding: 0;
 }
 

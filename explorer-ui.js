@@ -60,6 +60,9 @@
             if (serverQueryMatches.has(key)) return serverQueryMatches.get(key);
             if (!key || key.length < 3 || !window.LyanAI?.searchTaxonomyNodes || !V2()?.resolveFreeText) return null;
             serverQueryMatches.set(key, null);
+            const requestedMode = mode;
+            const epoch = window.__lyannNavEpoch || 0;
+            const generation = resultsGeneration;
             V2().resolveFreeText(key, async (q) => {
                 const found = await window.LyanAI.searchTaxonomyNodes(q);
                 if (!found) throw new Error('taxonomy search unavailable');
@@ -68,6 +71,7 @@
                 const match = V2().matchFromFreeText(v2Index, plan, key);
                 if (!match) return;
                 serverQueryMatches.set(key, match);
+                if (!resultsPaintAllowed(epoch, requestedMode, generation)) return;
                 if (String(filters.query || '').trim().toLowerCase() === key) render();
             }).catch(() => serverQueryMatches.delete(key));
             return null;
@@ -101,6 +105,10 @@
         let catalogReady = false;
         const remembered = { annonces: null, lyanneurs: null };
         const modeTokens = { annonces: 0, lyanneurs: 0 };
+        // Bumped on every search and every mode switch. A response may update
+        // its own cache, but it may paint only when this generation is still current.
+        let resultsGeneration = 0;
+        let paintedEpoch = 0;
         let listScrollY = 0;
         let lastSearchArea = filters.area;
         /** @type {string[]|null} null = toutes les familles visuelles */
@@ -164,6 +172,11 @@
             const family = r._v2Family || (v2Index ? V2()?.familyOf?.(r, v2Ctx()) : '');
             return V2()?.familyMeta?.(family)?.short || '';
         }
+        function cardPriceText(record) {
+            const label = format()?.priceLabel(record) || '';
+            if (label === 'Les Lyanneurs me proposent leurs prix') return 'Prix sur proposition';
+            return label;
+        }
         function requestCard(r, showType = false) {
             const own = Boolean(currentUserId()) && r.requester_id === currentUserId();
             const verifying = own && r.public_moderation_status === 'pending';
@@ -198,7 +211,7 @@
                     ${description ? `<p class="explorer-annonce-excerpt">${escape(description)}</p>` : ''}
                     <ul class="explorer-annonce-facts">
                         ${annonceFact('ph-map-pin', 'Lieu', placeText(r), distanceKnown ? 'Distance approximative entre communes' : '', 'explorer-fact-location')}
-                        ${annonceFact('ph-currency-eur', 'Prix', format()?.priceLabel(r), '', 'explorer-fact-price')}
+                        ${annonceFact('ph-currency-eur', 'Prix', cardPriceText(r), '', 'explorer-fact-price')}
                         ${annonceFact('ph-calendar-blank', 'Date', format()?.dateLabel(r), '', 'explorer-fact-date')}
                     </ul>
                 </div>
@@ -981,11 +994,14 @@
             setSurface(false);
             container.dataset.state = results.length ? 'SUCCESS' : 'EMPTY';
             const paintKey = mode + ':' + results.map((record) => record && record.id).join(',');
-            if (options.quiet && results.length && container.dataset.paintKey === paintKey && container.querySelector('.explorer-card')) {
+            if (options.quiet && container.dataset.resultsMode === mode && results.length && container.dataset.paintKey === paintKey && container.querySelector('.explorer-card')) {
                 container.setAttribute('aria-busy', 'false');
+                paintedEpoch = window.__lyannNavEpoch || 0;
                 return;
             }
             container.dataset.paintKey = paintKey;
+            container.dataset.resultsMode = mode;
+            paintedEpoch = window.__lyannNavEpoch || 0;
             if (!results.length) {
                 const zoneRemove = filters.commune ? 'commune' : (filters.territory ? 'territory' : (filters.area ? 'area' : ''));
                 container.innerHTML = `<div class="explorer-state"><h2>${mode === 'annonces' ? "Pas encore d'annonce correspondant à votre recherche." : 'Aucun Lyanneur trouvé pour cette recherche.'}</h2><p>Essayez un autre service ou élargissez votre zone.</p><button class="btn btn-outline" data-action="reset">Modifier les filtres</button>${zoneRemove ? `<button class="btn btn-outline" data-remove="${zoneRemove}">Élargir la zone</button>` : ''}${mode === 'annonces' ? '<button class="btn btn-primary explorer-publish"><i class="ph ph-plus" aria-hidden="true"></i> Poster un besoin</button>' : ''}</div>`;
@@ -1003,9 +1019,57 @@
             const value = window.LYANN_DATA_CACHE?.get('explorer', rowCacheId(nextMode));
             return Array.isArray(value) ? value : null;
         }
+        function visibleResultsMode(box) {
+            if (!box) return '';
+            const html = String(box.innerHTML || '');
+            const fromMarkup = html.includes('explorer-annonce-compact') ? 'annonces'
+                : html.includes('explorer-profile-card') ? 'lyanneurs' : '';
+            return box.dataset.resultsMode || fromMarkup;
+        }
+        // Cards of the other destination are removed in the same turn as the
+        // chrome. A skeleton may follow; the foreign markup must not wait for it.
+        function dropForeignResults(requestedMode) {
+            const box = $('explorerResults');
+            const shown = visibleResultsMode(box);
+            if (!box || !shown || shown === requestedMode) return false;
+            window.LYANN_SKELETON?.clear(box);
+            box.innerHTML = '';
+            box.dataset.paintKey = '';
+            box.dataset.resultsMode = '';
+            box.dataset.state = 'LOADING';
+            box.setAttribute('aria-busy', 'true');
+            return true;
+        }
+        function resultsPaintAllowed(epoch, requestedMode, generation) {
+            if (mode !== requestedMode) return false;
+            if (generation !== resultsGeneration) return false;
+            const now = window.__lyannNavEpoch || 0;
+            if (now !== epoch) {
+                const dest = window.__lyannDestination;
+                if (dest && dest !== requestedMode) return false;
+            }
+            return true;
+        }
+        function showRemembered(nextMode) {
+            const shown = catalogReady ? (cachedRows(nextMode) || remembered[nextMode]) : null;
+            if (!shown) return false;
+            records = shown;
+            $('explorerResults').setAttribute('aria-busy', 'false');
+            render({ quiet: false });
+            return true;
+        }
         function switchExplorerMode(nextMode) {
-            if (nextMode !== 'annonces' && nextMode !== 'lyanneurs' || nextMode === mode) return;
-            syncUrl();
+            if (nextMode !== 'annonces' && nextMode !== 'lyanneurs') return;
+            const epochNow = window.__lyannNavEpoch || 0;
+            if (nextMode === mode) {
+                const box = $('explorerResults');
+                if (box && box.dataset.resultsMode === mode && paintedEpoch === epochNow) return;
+                if (showRemembered(mode)) return;
+                if (box && visibleResultsMode(box) && visibleResultsMode(box) !== mode) dropForeignResults(mode);
+                return;
+            }
+            // The request already in flight keeps its cache, but it is no longer allowed to paint.
+            resultsGeneration += 1;
             const carried = { territory: filters.territory, commune: filters.commune, area: filters.area };
             if (mode === 'annonces') {
                 destroyNeedsMap();
@@ -1020,15 +1084,12 @@
             closeRefine({ restoreFocus: false });
             if (typeof window.closeLyannHamburgerDrawer === 'function') window.closeLyannHamburgerDrawer();
             const fresh = cachedRows(mode);
-            const shown = fresh || remembered[mode];
-            if (shown && catalogReady) {
-                revision += 1;
-                records = shown;
-                $('explorerResults').setAttribute('aria-busy', 'false');
-                render({ quiet: true });
+            if (showRemembered(mode)) {
                 if (!fresh) search(false, true);
                 return;
             }
+            dropForeignResults(mode);
+            syncControls();
             search();
         }
         function warmOtherMode() {
@@ -1048,15 +1109,22 @@
                 return;
             }
             const requestedMode = mode;
+            const epoch = window.__lyannNavEpoch || 0;
+            const generation = ++resultsGeneration;
             const token = ++revision;
             const modeToken = ++modeTokens[requestedMode];
             const loadRows = requestedMode === 'annonces' ? () => repo.loadRequests({force}) : () => repo.load({force});
             const areaChanged = filters.area !== lastSearchArea;
             if (!quiet) lastSearchArea = filters.area;
+            const resultsBox = $('explorerResults');
+            const dropped = dropForeignResults(requestedMode);
+            if (dropped) quiet = false;
+            const sameModeCards = !dropped && resultsBox
+                && resultsBox.dataset.resultsMode === requestedMode
+                && resultsBox.querySelector('.explorer-card');
+            if (!quiet && sameModeCards) quiet = true;
             syncControls();
             $('explorerResults').setAttribute('aria-busy', 'true');
-            const resultsBox = $('explorerResults');
-            if (!quiet && resultsBox && resultsBox.querySelector('.explorer-card')) quiet = true;
             if (!quiet && mapAvailable()) {
                 setSurface(true);
                 ensureNeedsMap().setLoading();
@@ -1075,7 +1143,7 @@
                 remembered[requestedMode] = data;
                 catalogReady = true;
                 leaves = taxonomy; v2Index = index;
-                if (mode !== requestedMode) return;
+                if (!resultsPaintAllowed(epoch, requestedMode, generation)) return;
                 records = data;
                 if (mode === 'annonces') $('explorerUrgency').innerHTML = '<option value="">Tous les délais</option>' + [...new Set(data.map(r => format()?.dateMode(r)).filter(Boolean))].map(u => `<option value="${escape(u)}">${escape(dateModeLabel(u))}</option>`).join('');
                 render({ quiet, reframe: !quiet && areaChanged });
@@ -1083,19 +1151,20 @@
             } catch (error) {
                 if (modeToken !== modeTokens[requestedMode]) return;
                 if (quiet && Array.isArray(remembered[requestedMode])) {
-                    if (mode === requestedMode) {
+                    if (resultsPaintAllowed(epoch, requestedMode, generation)) {
                         records = remembered[requestedMode];
                         render({ quiet: true });
                     }
                     console.warn('[Explorer] Background refresh failed', error);
                     return;
                 }
-                if (mode !== requestedMode) return;
+                if (!resultsPaintAllowed(epoch, requestedMode, generation)) return;
                 // A failed load is reported by the list surface, with its retry button.
                 destroyNeedsMap();
                 setSurface(false);
                 window.LYANN_SKELETON?.clear($('explorerResults'));
                 $('explorerResults').dataset.state = 'ERROR';
+                $('explorerResults').dataset.resultsMode = mode;
                 $('explorerResults').innerHTML = '<div class="explorer-state" role="alert"><h2>Impossible de charger les résultats.</h2><p>La recherche est momentanément indisponible. Réessayez dans un instant.</p><button class="btn btn-primary" data-action="retry">Réessayer</button></div>';
                 $('explorerSummary').textContent = 'Recherche indisponible';
                 console.warn('[Explorer] Discovery failed', error);
@@ -1103,6 +1172,7 @@
                 if (token === revision) $('explorerResults').setAttribute('aria-busy', 'false');
             }
         }
+        window.lyannRefreshExplorerResults = function () { return search(true, true); };
         function reset() {
             filters = {query:'',category:'',service:'',area:'',territory:'',commune:'',urgency:'',budget:'',family:'',groups:'',job:'',specialty:''};
             closeRefine({ restoreFocus: false });
@@ -1339,7 +1409,12 @@
             $('explorerFilters')?.close();
             search();
         });
-        window.addEventListener('lyann_request_created', () => { mode = 'annonces'; search(true); });
+        window.addEventListener('lyann_request_created', () => {
+            if (mode !== 'annonces') resultsGeneration += 1;
+            mode = 'annonces';
+            dropForeignResults('annonces');
+            search(true);
+        });
         document.addEventListener('click', event => {
             const link = event.target.closest && event.target.closest('#tab-annonces, #tab-lyanneurs, [data-explorer-nav="annonces"], [data-explorer-nav="lyanneurs"]');
             if (!link || !document.getElementById('explorer')) return;
@@ -1394,6 +1469,8 @@
         (async () => {
             if (!params.has('territory') && !params.has('commune') && filters.area) Object.assign(filters, inferGeography(filters.area));
             syncControls();
+            const bootMode = mode;
+            const bootEpoch = window.__lyannNavEpoch || 0;
             const firstSearch = search();
             await window.LYANN_AUTH_STATE?.ready?.();
             let identity = currentUserId() || null;
@@ -1405,7 +1482,10 @@
             }, {immediate:false});
             await refreshSavedArea(identity);
             await firstSearch;
-            if (catalogReady) render({ quiet: true });
+            if (catalogReady && mode === bootMode && (window.__lyannNavEpoch || 0) === bootEpoch) {
+                const box = $('explorerResults');
+                if (!box || !box.dataset.resultsMode || box.dataset.resultsMode === mode) render({ quiet: true });
+            }
             if (params.get('openLyann')) {
                 const request = records.find(r => r.id === params.get('openLyann'));
                 if (mode === 'annonces' && request) window.openLyannDetailModal(request.id, request);

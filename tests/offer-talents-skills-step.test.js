@@ -10,11 +10,12 @@ const discover = read('discover-page.js');
 const script = read('script.js');
 const onboarding = read('onboarding.js');
 
-test('skills entry opens step 3 only when identity and commune are already stored', () => {
-    assert.match(completion, /const asked = step === 'skills' \? \(identityAndPlaceComplete\(\) \? 2 : 0\) : Number\(step\);/);
+test('skills entry opens the skills step directly and keeps the stored profile', () => {
+    assert.match(completion, /skillsDirect = step === 'skills'/);
+    assert.match(completion, /const asked = skillsDirect \? 2 : Number\(step\);/);
+    assert.match(completion, /skillsDirect && currentStep === 2/);
     assert.match(completion, /storedIdentityAndPlace = !!String\(fn\)\.trim\(\) && !!String\(territory\)\.trim\(\) && !!String\(rawCity\)\.trim\(\);/);
-    assert.match(completion, /storedIdentityAndPlace = false;\s*await loadExistingProfile\(\);/);
-    assert.match(completion, /return storedIdentityAndPlace && !!city && \(!!LYANN_TERRITORY_DATASET\[territory\]/);
+    assert.match(completion, /await loadExistingProfile\(\);/);
 });
 
 test('« Proposer mes talents » and the skills shortcuts use the skills entry', () => {

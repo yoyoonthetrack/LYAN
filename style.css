@@ -3564,9 +3564,19 @@ body.legal-page {
 }
 
 .legal-policy-page .legal-hero .legal-back {
-    position: static;
-    padding: 0 0 12px;
-    margin-bottom: 4px;
+    position: relative;
+    top: auto;
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    min-height: 44px;
+    margin: 0 0 14px;
+    padding: 0 14px;
+    border: 1.5px solid #124D35;
+    border-radius: 12px;
+    background: #fff;
+    color: #124D35;
+    z-index: 3;
 }
 
 .legal-docs {
@@ -3576,17 +3586,103 @@ body.legal-page {
 .legal-back {
     display: inline-flex;
     align-items: center;
-    gap: 6px;
-    margin-bottom: 16px;
-    color: var(--primary-dark);
+    gap: 8px;
+    min-height: 44px;
+    margin: 0 0 16px;
+    padding: 0 14px;
+    border: 1.5px solid #124D35;
+    border-radius: 12px;
+    background: #fff;
+    color: #124D35;
     font-weight: 800;
     text-decoration: none;
-    position: sticky;
-    top: 88px;
-    z-index: 2;
-    background: var(--bg);
-    padding: 8px 0;
+    position: relative;
+    top: auto;
+    z-index: 3;
+    width: fit-content;
 }
+.legal-back i { font-size: 1.15rem; }
+.lyann-assist {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    margin: 16px 0;
+    padding: 14px;
+    border: 1px solid #E4DDD2;
+    border-radius: 16px;
+    background: #fff;
+}
+.lyann-assist-copy { display: flex; gap: 10px; align-items: flex-start; }
+.lyann-assist-mark {
+    display: grid;
+    place-items: center;
+    width: 36px;
+    height: 36px;
+    border-radius: 50%;
+    background: #E7F0E8;
+    color: #124D35;
+    flex: none;
+}
+.lyann-assist strong { display: block; color: #124D35; font-size: 1rem; }
+.lyann-assist p { margin: 2px 0 0; color: #3F5C49; font-size: 0.9rem; }
+.lyann-assist-number, .lyann-assist-copy-btn { display: none; }
+.lyann-assist-call, .lyann-assist-write, .lyann-assist-copy-btn {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    min-height: 46px;
+    border-radius: 12px;
+    font: 800 0.95rem Outfit, sans-serif;
+    text-decoration: none;
+}
+.lyann-assist-call { background: #124D35; color: #fff; }
+.lyann-assist-write, .lyann-assist-copy-btn { background: #fff; color: #124D35; border: 1.5px solid #124D35; }
+@media (min-width: 1024px) {
+    .lyann-assist-number { display: block; font-weight: 800; color: #124D35; }
+    .lyann-assist-copy-btn { display: flex; }
+}
+.lyann-payout-hero {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    margin: 0 0 12px;
+    padding: 16px;
+    border-radius: 18px;
+    background: #fff;
+    border: 1px solid #E4DDD2;
+}
+.lyann-payout-hero .row-title { display: block; color: #124D35; font-size: 1.15rem; }
+.lyann-payout-hero #payoutAccountState { margin: 6px 0 0; color: #3F5C49; line-height: 1.4; }
+.lyann-payout-hero #payoutAccountAction,
+.lyann-payout-hero .btn-primary {
+    width: 100%;
+    min-height: 48px;
+    border-radius: 14px;
+    justify-content: center;
+    background: #124D35;
+    background-image: none;
+    color: #fff;
+}
+.lyann-payout-hero[data-payout-state="active"] #payoutAccountAction,
+.lyann-payout-hero[data-payout-state="active"] .btn-primary {
+    width: auto;
+    min-height: 44px;
+    padding: 0;
+    background: transparent;
+    color: #124D35;
+    justify-content: flex-start;
+}
+.lyann-payout-hero[data-payout-state="active"] .btn-primary::after { content: " ›"; }
+.lyann-payout-hero[data-payout-state="active"] { background: #E7F3EA; border-color: #C9E0D0; }
+.lyann-assist, .lyann-assist p, .lyann-assist strong { text-align: left; }
+.lyann-payout-hero[data-payout-state="pending"] { background: #F8F4E8; }
+.lyann-finance-kpis { display: grid; gap: 8px; margin-bottom: 14px; }
+.lyann-finance-kpis article { padding: 14px 16px; border-radius: 16px; background: #fff; border: 1px solid #E4DDD2; }
+.lyann-finance-kpis h3 { margin: 0; color: #6D7B72; font: 700 0.82rem Outfit, sans-serif; }
+.lyann-finance-kpis strong { display: block; margin-top: 4px; color: #124D35; font-size: 1.45rem; }
+.lyann-finance-kpis p, .lyann-finance-note { margin: 4px 0 0; color: #6D7B72; font-size: 0.86rem; }
+.lyann-finance-later { margin-top: 8px; }
 
 .legal-signoff {
     text-align: center;
@@ -13554,6 +13650,25 @@ body.is-native-app .navbar.scrolled,
     padding-bottom: 8px;
     border-bottom: 1px solid rgba(74, 124, 89, 0.16);
 }
+body.is-native-app .drawer-primary-nav,
+body.has-member-nav .drawer-primary-nav { display: none !important; }
+.drawer-section-label {
+    margin: 14px 16px 4px;
+    font: 800 0.72rem/1 Outfit, sans-serif;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    color: #6D7B72;
+}
+.drawer-publish-link {
+    margin: 4px 12px 8px;
+    padding: 12px 14px;
+    border-radius: 14px;
+    background: #F2D475;
+    color: #124D35;
+    font-weight: 800;
+}
+.drawer-publish-link .drawer-chevron,
+.drawer-publish-link i { color: #124D35; }
 
 /* Pied de page du menu drawer */
 .drawer-footer {
@@ -23433,7 +23548,7 @@ html body.is-native-app.has-member-nav:has(#onboardingModal.modal-overlay.active
 html body.is-native-app.has-member-nav:has(#modalCompleteProfile.modal-overlay.active) .mobile-bottom-nav,
 html body.is-native-app.has-member-nav:has(#userAccountModal.modal-overlay.active) .mobile-bottom-nav,
 html body.is-native-app.has-member-nav:has(#lyannDetailModal.modal-overlay.active) .mobile-bottom-nav,
-html body.is-native-app.has-member-nav:has(#publicMemberProfileModal.modal-overlay.active) .mobile-bottom-nav,
+html body.is-native-app.has-member-nav:has(#publicMemberProfileModal.modal-overlay.active:not(.is-profile-page)) .mobile-bottom-nav,
 html body.is-native-app.has-member-nav:has(#quickProfileModal.modal-overlay.active) .mobile-bottom-nav {
     visibility: hidden !important;
 }
@@ -23540,7 +23655,7 @@ html body:not(.is-native-app) #mobileHamburgerDrawer .drawer-footer {
 
 /* Toute fenêtre ou feuille qui couvre l'écran passe devant la barre d'onglets : aucun bouton du bas n'est coupé.
    Messagerie (liste) et boîtes de dialogue gardent leur propre règle. */
-html body.is-native-app.has-member-nav:has(.modal-overlay.active:not(#chatModal):not(#lyannDialogOverlay):not(#lyannPasswordRecoveryOverlay)) .mobile-bottom-nav,
+html body.is-native-app.has-member-nav:has(.modal-overlay.active:not(#chatModal):not(#lyannDialogOverlay):not(#lyannPasswordRecoveryOverlay):not(.is-profile-page)) .mobile-bottom-nav,
 html body.is-native-app.has-member-nav:has(#notificationsModal.active) .mobile-bottom-nav,
 html body.is-native-app.has-member-nav:has(.lyann-notif-backdrop.active) .mobile-bottom-nav,
 html body.is-native-app.has-member-nav:has(.sheet-backdrop.active) .mobile-bottom-nav,
@@ -23878,8 +23993,7 @@ html body .mobile-bottom-nav .nav-tab.btn-central-action {
 }
 
 /* Premium polish V3 — capsule flottante, messagerie, dossier, profil.
-   Le fond vert profond pleine largeur est remplacé par une capsule.
-   Le fond opaque ci-dessous est le secours quand le flou n'est pas pris en charge. */
+   Verre blanc laiteux, grain très fin. Le fond plus opaque est le secours sans flou. */
 html body .mobile-bottom-nav {
     left: 14px !important;
     right: 14px !important;
@@ -23889,16 +24003,43 @@ html body .mobile-bottom-nav {
     padding: 4px !important;
     border-radius: 999px !important;
     align-items: center !important;
-    background: rgba(198, 220, 199, 0.94) !important;
-    -webkit-backdrop-filter: blur(16px) saturate(1.12);
-    backdrop-filter: blur(16px) saturate(1.12);
+    background-color: rgba(255, 255, 255, 0.78) !important;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='140' height='140'%3E%3Cfilter id='g'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 0 0 0 .035 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23g)'/%3E%3C/svg%3E") !important;
+    background-size: 140px 140px !important;
+    -webkit-backdrop-filter: blur(24px) saturate(1.15);
+    backdrop-filter: blur(24px) saturate(1.15);
     border: 1px solid rgba(255, 255, 255, 0.72) !important;
-    box-shadow: 0 8px 22px rgba(18, 77, 53, 0.12) !important;
+    box-shadow: 0 10px 28px rgba(18, 77, 53, 0.12) !important;
 }
 @supports ((-webkit-backdrop-filter: blur(1px)) or (backdrop-filter: blur(1px))) {
     html body .mobile-bottom-nav {
-        background: rgba(198, 220, 199, 0.82) !important;
+        background-color: rgba(255, 255, 255, 0.58) !important;
     }
+}
+.lyann-nav-veil {
+    display: none;
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    height: calc(128px + env(safe-area-inset-bottom, 0px));
+    z-index: 9998;
+    pointer-events: none;
+    background: linear-gradient(to bottom, rgba(247, 244, 234, 0) 0%, rgba(247, 244, 234, 0.2) 46%, rgba(247, 244, 234, 0.46) 100%);
+    -webkit-backdrop-filter: blur(18px);
+    backdrop-filter: blur(18px);
+    -webkit-mask-image: linear-gradient(to bottom, transparent 0%, rgba(0, 0, 0, 0.4) 36%, #000 100%);
+    mask-image: linear-gradient(to bottom, transparent 0%, rgba(0, 0, 0, 0.4) 36%, #000 100%);
+}
+@media (max-width: 991px) {
+    body.has-member-nav .lyann-nav-veil { display: block; }
+}
+body.is-native-app.has-member-nav .lyann-nav-veil { display: block; z-index: 2147483030; }
+html body.is-native-app.has-member-nav:has(.modal-overlay.active:not(#chatModal):not(#lyannDialogOverlay):not(#lyannPasswordRecoveryOverlay):not(.is-profile-page)) .lyann-nav-veil,
+html body.is-native-app.has-member-nav.chat-conversation-open .lyann-nav-veil,
+html body.is-native-app.has-member-nav.drawer-open .lyann-nav-veil,
+html body.is-native-app.has-member-nav:has(#notificationsModal.active) .lyann-nav-veil {
+    visibility: hidden;
 }
 html body .mobile-bottom-nav .nav-tab:not(.btn-central-action):not(.nav-tab-central-item) {
     width: auto !important;
@@ -24117,4 +24258,347 @@ body.is-native-app.has-member-nav main#explorer .explorer-fab {
 @media (prefers-reduced-motion: reduce) {
     html body .mobile-bottom-nav .nav-tab,
     main#explorer .explorer-fab { transition: none !important; }
+}
+
+/* Premium polish V4 */
+.lyann-stepper {
+    display: flex;
+    gap: 0;
+    margin: 8px 0 16px;
+    padding: 0;
+    list-style: none;
+}
+.lyann-stepper li {
+    position: relative;
+    flex: 1 1 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 4px;
+    min-width: 0;
+    text-align: center;
+}
+.lyann-stepper li.has-link::after {
+    content: '';
+    position: absolute;
+    top: 15px;
+    left: calc(50% + 16px);
+    width: calc(100% - 32px);
+    height: 3px;
+    border-radius: 2px;
+    background: #E4DDD2;
+}
+.lyann-stepper li.is-done.has-link::after { background: #124D35; }
+.lyann-stepper-mark {
+    position: relative;
+    z-index: 1;
+    display: grid;
+    place-items: center;
+    width: 32px;
+    height: 32px;
+    border-radius: 50%;
+    background: #E7E4DC;
+    color: #6D7B72;
+}
+.lyann-stepper li.is-done .lyann-stepper-mark { background: #124D35; color: #fff; }
+.lyann-stepper li.is-current .lyann-stepper-mark { background: #F2D475; color: #124D35; box-shadow: 0 0 0 4px rgba(242, 212, 117, 0.45); }
+.lyann-stepper li:has(.lyann-stepper-mark)::before { content: none; display: none; }
+.lyann-stepper-label { font: 800 0.78rem Outfit, sans-serif; color: #124D35; }
+.lyann-stepper-hint { font-size: 0.72rem; color: #6D7B72; }
+.lyann-stepper li.is-current .lyann-stepper-hint { color: #8A6A12; font-weight: 700; }
+.lyann-dossier-card {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    margin: 0 0 10px;
+    padding: 14px;
+    border: 1px solid #E4DDD2;
+    border-radius: 16px;
+    background: #fff;
+}
+.lyann-dossier-card strong { color: #124D35; font-size: 1rem; }
+.lyann-dossier-card { align-items: stretch; width: 100%; }
+.lyann-dossier-card-actions {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+    width: 100%;
+    margin-top: 8px;
+}
+.lyann-dossier-card-actions .btn {
+    width: 100%;
+    min-width: 0;
+    min-height: 44px;
+    margin: 0;
+    padding: 0 10px;
+    justify-content: center;
+    white-space: nowrap;
+    font-size: 0.92rem;
+    font-weight: 800;
+    border-radius: 12px;
+    box-shadow: none;
+    transform: none;
+}
+.lyann-dossier-card-actions .btn-outline {
+    background: #fff;
+    color: #124D35;
+    border: 1.5px solid #124D35;
+}
+.lyann-dossier-card-actions .btn-primary {
+    background: #124D35 !important;
+    background-image: none !important;
+    color: #fff !important;
+    border: 0 !important;
+}
+#chatActiveDossier .chat-dossier-head { display: flex; align-items: flex-start; gap: 8px; }
+#chatActiveDossier .chat-timeline-title { flex: 1; min-width: 0; }
+#chatActiveDossier .chat-dossier-toggle {
+    flex: 0 0 auto;
+    width: 36px;
+    height: 36px;
+    border: 0;
+    border-radius: 50%;
+    background: #E7F0E8;
+    color: #124D35;
+    cursor: pointer;
+}
+#chatActiveDossier.is-details-open .chat-dossier-toggle i { transform: rotate(180deg); }
+#chatActiveDossier:not(.is-details-open) .chat-timeline-body { display: none; }
+.lyann-publish-success { text-align: center; padding: 28px 12px 8px; }
+.lyann-publish-success-mark {
+    display: inline-grid;
+    place-items: center;
+    width: 72px;
+    height: 72px;
+    margin-bottom: 14px;
+    border-radius: 50%;
+    background: #E5F0E6;
+    color: #124D35;
+    font-size: 2rem;
+}
+.lyann-publish-success h3 { margin: 0 0 8px; color: #124D35; font-size: 1.35rem; }
+.lyann-publish-success p { margin: 0 auto 12px; max-width: 36ch; color: #3F5C49; }
+.lyann-publish-success-creole { font-weight: 800; color: #124D35; }
+.lyann-publish-success-track {
+    width: min(220px, 70%);
+    height: 4px;
+    margin: 8px auto 10px;
+    border-radius: 4px;
+    background: #E4DDD2;
+    overflow: hidden;
+}
+.lyann-publish-success-track span {
+    display: block;
+    height: 100%;
+    width: 0;
+    background: #124D35;
+    animation: lyannPublishReturn 1.7s linear forwards;
+}
+.lyann-publish-success-return { font-size: 0.84rem; color: #6D7B72; }
+@keyframes lyannPublishReturn { to { width: 100%; } }
+@media (prefers-reduced-motion: reduce) {
+    .lyann-publish-success-track span { animation: none; width: 100%; }
+}
+body.lyann-profile-page #publicMemberProfileModal.is-profile-page.modal-overlay,
+body.lyann-profile-page #publicMemberProfileModal.is-profile-page.modal-overlay.active {
+    position: fixed !important;
+    top: var(--lyann-header-total-height) !important;
+    right: 0 !important;
+    bottom: 0 !important;
+    left: 0 !important;
+    z-index: 40 !important;
+    height: auto !important;
+    background: #F7F4EA !important;
+    align-items: stretch !important;
+    justify-content: flex-start !important;
+    padding: 8px 0 calc(96px + env(safe-area-inset-bottom, 0px)) !important;
+    overflow-y: auto;
+}
+body.lyann-profile-page #publicMemberProfileModal.is-profile-page .lyann-profile-hero::before { display: none; }
+body.lyann-profile-page #publicMemberProfileModal.is-profile-page .lyann-profile-cta-group {
+    flex-direction: column;
+    align-items: stretch;
+    width: 100%;
+    gap: 8px;
+}
+body.lyann-profile-page #publicMemberProfileModal.is-profile-page .lyann-profile-cta-group .btn {
+    flex: none;
+    width: 100%;
+    min-width: 0;
+    min-height: 48px;
+    border-radius: 14px !important;
+    font-size: 0.98rem;
+    font-weight: 800;
+    white-space: nowrap;
+    justify-content: center;
+}
+body.lyann-profile-page #publicMemberProfileModal.is-profile-page .lyann-profile-cta-group .btn-primary {
+    background: #124D35 !important;
+    background-image: none !important;
+    color: #fff !important;
+    border: 0 !important;
+}
+body.lyann-profile-page #publicMemberProfileModal.is-profile-page .lyann-profile-cta-group .btn-outline,
+body.lyann-profile-page #publicMemberProfileModal.is-profile-page .lyann-profile-cta-group .btn-share-profile {
+    width: 100% !important;
+    height: auto !important;
+    min-height: 48px !important;
+    padding: 0 16px !important;
+    border-radius: 14px !important;
+    flex-shrink: 1 !important;
+    background: #fff !important;
+    color: #124D35 !important;
+    border: 1.5px solid #124D35 !important;
+    box-shadow: none !important;
+}
+@media (min-width: 720px) {
+    body.lyann-profile-page #publicMemberProfileModal.is-profile-page .lyann-profile-cta-group { flex-direction: row; }
+    body.lyann-profile-page #publicMemberProfileModal.is-profile-page .lyann-profile-cta-group .btn,
+    body.lyann-profile-page #publicMemberProfileModal.is-profile-page .lyann-profile-cta-group .btn-share-profile {
+        width: auto !important;
+        flex: 1 1 0 !important;
+    }
+    body.lyann-profile-page #publicMemberProfileModal.is-profile-page .lyann-profile-cta-group .btn-primary { flex: 1.2 1 0 !important; }
+}
+body.lyann-profile-page #publicMemberProfileModal.is-profile-page .lyann-profile-topbar,
+body.lyann-profile-page #closePublicProfileModalBtn { display: none !important; }
+body.lyann-profile-page #publicMemberProfileModal.is-profile-page .modal-card,
+body.lyann-profile-page #publicMemberProfileModal.is-profile-page .modal-card-dashboard {
+    width: min(880px, 100%) !important;
+    max-width: 880px !important;
+    height: auto !important;
+    max-height: none !important;
+    margin: 0 auto !important;
+    border-radius: 0 !important;
+    box-shadow: none !important;
+    background: #F7F4EA !important;
+}
+@media (max-width: 900px) {
+    #modalCompleteProfile.modal-overlay.active {
+        padding: 0 !important;
+        align-items: stretch !important;
+    }
+    #modalCompleteProfile .modal-card-complete-profile {
+        width: 100% !important;
+        max-width: none !important;
+        height: 100dvh !important;
+        max-height: 100dvh !important;
+        margin: 0 !important;
+        border-radius: 0 !important;
+        padding-top: env(safe-area-inset-top, 0px);
+    }
+}
+@media (min-width: 1024px) {
+    #chatModal .chat-contacts-sidebar {
+        width: 420px !important;
+        min-width: 380px !important;
+        max-width: 460px !important;
+    }
+    #chatModal .chat-contact-item { display: flex; align-items: stretch; gap: 8px; }
+    #chatModal .chat-contact-open { flex: 1 1 auto; min-width: 0; }
+    #chatModal .chat-contact-name,
+    #chatModal .chat-contact-preview { overflow: hidden; text-overflow: ellipsis; }
+    #chatModal .lyann-inbox-dossiers { flex: 0 0 auto; align-self: center; }
+    #chatModal #chatActionChoicesOverlay.chat-overlay-pane,
+    #chatModal #chatDirectPriceForm.chat-overlay-pane,
+    #chatModal #chatMilestoneDevisForm.chat-overlay-pane,
+    #chatModal #chatCheckoutOverlay.chat-overlay-pane {
+        position: fixed;
+        inset: 0;
+        z-index: 1200;
+        background: rgba(18, 77, 53, 0.28);
+    }
+}
+#chatModal.is-dossiers .lyann-inbox-compose { display: none !important; }
+#modalCompleteProfile.is-skills-only #cpPrevBtn { display: none !important; }
+#modalCompleteProfile.is-skills-only #cpNextBtn { flex: 1 1 auto !important; width: 100%; }
+.lyann-payout-hero .btn-primary,
+.lyann-payout-hero #payoutAccountAction {
+    background: #124D35 !important;
+    background-image: none !important;
+    color: #fff !important;
+}
+.lyann-payout-hero[data-payout-state="active"] .btn-primary,
+.lyann-payout-hero[data-payout-state="active"] #payoutAccountAction {
+    background: transparent !important;
+    background-image: none !important;
+    color: #124D35 !important;
+    width: auto;
+    box-shadow: none !important;
+}
+
+/* A primary destination replaces the page. The previous feed stays in the document
+   for its cache, but it is not painted and it cannot scroll back into view. */
+html.lyann-destination-messages #discover,
+html.lyann-destination-messages #explorer,
+html.lyann-destination-profile #discover,
+html.lyann-destination-profile #explorer,
+body.lyann-profile-page #discover,
+body.lyann-profile-page #explorer {
+    display: none !important;
+}
+html.lyann-destination-messages .speed-dial-wrapper,
+html.lyann-destination-messages #backToTopBtn,
+html.lyann-destination-profile .speed-dial-wrapper,
+html.lyann-destination-profile #backToTopBtn {
+    display: none !important;
+}
+
+/* The inbox sits between the global header and the capsule. It must not cover
+   either of them, and it must not start under the status bar. A conversation
+   keeps its own full-screen chrome. */
+html.lyann-destination-messages,
+html.lyann-destination-messages body {
+    background: #F1F8F3;
+}
+html.lyann-destination-messages body.chat-list-open:not(.chat-conversation-open) .navbar,
+html.lyann-destination-messages body.is-native-app.chat-list-open:not(.chat-conversation-open) .navbar[data-native-header-active] {
+    display: flex !important;
+    visibility: visible !important;
+    opacity: 1 !important;
+    pointer-events: auto !important;
+    position: fixed !important;
+    top: 0 !important;
+    left: 0 !important;
+    right: 0 !important;
+    z-index: 2147483020 !important;
+    padding-top: env(safe-area-inset-top, 0px) !important;
+}
+html.lyann-destination-messages body.chat-list-open:not(.chat-conversation-open) .lyann-nav-veil {
+    display: block !important;
+    visibility: visible !important;
+    z-index: 2147483030 !important;
+}
+html.lyann-destination-messages body.chat-list-open:not(.chat-conversation-open) .mobile-bottom-nav,
+html.lyann-destination-messages body.in-chat-active.chat-list-open:not(.chat-conversation-open) .mobile-bottom-nav {
+    display: flex !important;
+    visibility: visible !important;
+    opacity: 1 !important;
+    pointer-events: auto !important;
+    z-index: 2147483040 !important;
+}
+html.lyann-destination-messages body.chat-list-open:not(.chat-conversation-open) #chatModal.modal-overlay,
+html.lyann-destination-messages body.chat-list-open:not(.chat-conversation-open) #chatModal.modal-overlay.active,
+html.lyann-destination-messages body.is-native-app.chat-list-open:not(.chat-conversation-open) #chatModal.modal-overlay {
+    top: var(--lyann-inbox-nav-offset, calc(64px + env(safe-area-inset-top, 0px))) !important;
+    right: 0 !important;
+    bottom: calc(78px + env(safe-area-inset-bottom, 0px)) !important;
+    left: 0 !important;
+    height: auto !important;
+    max-height: none !important;
+    z-index: 20 !important;
+    background: #F1F8F3 !important;
+    background-color: #F1F8F3 !important;
+}
+html.lyann-destination-messages body.chat-list-open:not(.chat-conversation-open) #chatModal .chat-sidebar-header.lyann-inbox-header {
+    padding-top: 8px !important;
+}
+html.lyann-destination-messages #chatModal #chatContactsList {
+    padding-bottom: calc(24px + env(safe-area-inset-bottom, 0px)) !important;
+}
+html.lyann-destination-messages body.chat-list-open:not(.chat-conversation-open) #chatModal .lyann-inbox-compose {
+    bottom: calc(16px + env(safe-area-inset-bottom, 0px)) !important;
+}
+body.lyann-profile-page #publicMemberProfileModal.is-profile-page.modal-overlay {
+    padding-bottom: calc(112px + env(safe-area-inset-bottom, 0px)) !important;
 }

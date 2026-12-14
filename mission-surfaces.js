@@ -355,10 +355,29 @@
             '<details class="chat-dossier-history"><summary>Historique et jalons</summary><div data-dossier-history></div></details>'
         ].join('');
         const stepper = shell.querySelector('[data-dossier-stepper]');
-        missionStepper(dossier, quote).forEach((step) => {
+        const progressCode = String(dossier.statusCode || '');
+        missionStepper(dossier, quote).forEach((step, index, all) => {
             const item = document.createElement('li');
             item.className = 'is-' + step.state;
-            item.textContent = step.label;
+            const mark = document.createElement('span');
+            mark.className = 'lyann-stepper-mark';
+            mark.setAttribute('aria-hidden', 'true');
+            const icon = document.createElement('i');
+            icon.className = step.state === 'done' ? 'ph ph-check' : (step.state === 'current' ? 'ph ph-clock' : 'ph ph-circle');
+            mark.appendChild(icon);
+            const name = document.createElement('span');
+            name.className = 'lyann-stepper-label';
+            name.textContent = step.label;
+            const hint = document.createElement('span');
+            hint.className = 'lyann-stepper-hint';
+            const stopped = progressCode === 'cancelled' || progressCode === 'dispute';
+            hint.textContent = step.state === 'done'
+                ? 'Terminé'
+                : (step.state === 'current'
+                    ? (progressCode === 'dispute' ? 'En examen' : 'En cours')
+                    : (stopped ? 'Non engagé' : 'À venir'));
+            item.append(mark, name, hint);
+            if (index < all.length - 1) item.classList.add('has-link');
             stepper.appendChild(item);
         });
         list.appendChild(shell);

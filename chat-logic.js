@@ -4873,6 +4873,12 @@ function paintDossierActions(host, dossier, quotes) {
         details.append(summary, body);
         host.appendChild(details);
     }
+    if (!helpBody.querySelector('[data-lyann-assist]')) {
+        const assist = document.createElement('div');
+        assist.setAttribute('data-lyann-assist', '');
+        helpBody.appendChild(assist);
+        if (typeof window.mountLyannAssist === 'function') window.mountLyannAssist();
+    }
     quietSection('Annuler ou trouver un accord', 'ph ph-handshake', cancelBody);
     quietSection('Besoin d’aide ?', 'ph ph-lifebuoy', helpBody);
     mountDisputeEvidence(host, quote);
@@ -6713,6 +6719,38 @@ function quotesWithCurrentContact() {
     return list;
 }
 
+function dossierDetailsLocked() {
+    const card = document.getElementById('chatActiveDossier');
+    const active = document.activeElement;
+    if (card && active && card.contains(active) && !active.classList.contains('chat-dossier-toggle')) return true;
+    if (document.querySelector('#lyannDialogOverlay.active')) return true;
+    return false;
+}
+
+function collapseDossierDetails() {
+    if (dossierDetailsLocked()) return;
+    const card = document.getElementById('chatActiveDossier');
+    if (!card || !card.classList.contains('is-details-open')) return;
+    card.classList.remove('is-details-open');
+    card.dataset.detailsOpen = '0';
+    const toggle = card.querySelector('.chat-dossier-toggle');
+    if (toggle) {
+        toggle.setAttribute('aria-expanded', 'false');
+        toggle.setAttribute('aria-label', 'Déplier le détail du dossier');
+    }
+}
+
+function bindDossierDetailCollapse() {
+    if (window.__lyannDossierCollapse) return;
+    window.__lyannDossierCollapse = true;
+    const box = document.getElementById('chatMessagesContainer');
+    if (box) box.addEventListener('scroll', collapseDossierDetails, { passive: true });
+    document.addEventListener('focusin', (event) => {
+        const field = event.target && event.target.closest && event.target.closest('#chatInputField');
+        if (field) collapseDossierDetails();
+    });
+}
+
 function ensurePayoutReadiness(userId) {
     const key = String(userId || '');
     if (!key) return Promise.resolve('unknown');
@@ -7705,9 +7743,12 @@ function paintActiveDossierCard() {
     const card = existing || document.createElement('article');
     card.id = 'chatActiveDossier';
     card.className = 'chat-timeline-card chat-active-dossier';
+    const nextRequest = String(quote.request_id || quote.requestId || openRequest || '');
+    const keepDetails = card.dataset.detailsOpen === '1' && card.dataset.requestId === nextRequest;
     card.dataset.quoteId = String(quote.id || '');
     card.dataset.contactId = openContactId;
-    card.dataset.requestId = String(quote.request_id || quote.requestId || openRequest || '');
+    card.dataset.requestId = nextRequest;
+    card.classList.toggle('is-details-open', keepDetails);
     if (currentChatContact && quote !== saved) currentChatContact.serverDossierQuote = quote;
     const historyWasOpen = !!card.querySelector('.chat-dossier-history[open]');
     const previousHistory = card.dataset.historyQuote === String(quote.id || '') ? String(card.dataset.historyLines || '') : '';
@@ -7721,7 +7762,27 @@ function paintActiveDossierCard() {
     else card.classList.remove('is-status-fresh');
     card.dataset.statusLabel = title.textContent;
     head.appendChild(title);
+    const toggle = document.createElement('button');
+    toggle.type = 'button';
+    toggle.className = 'chat-dossier-toggle';
+    toggle.setAttribute('aria-expanded', keepDetails ? 'true' : 'false');
+    toggle.setAttribute('aria-label', keepDetails ? 'Replier le détail du dossier' : 'Déplier le détail du dossier');
+    const caret = document.createElement('i');
+    caret.className = 'ph ph-caret-down';
+    caret.setAttribute('aria-hidden', 'true');
+    toggle.appendChild(caret);
+    toggle.addEventListener('click', (event) => {
+        event.preventDefault();
+        event.stopPropagation();
+        const open = !card.classList.contains('is-details-open');
+        card.classList.toggle('is-details-open', open);
+        card.dataset.detailsOpen = open ? '1' : '0';
+        toggle.setAttribute('aria-expanded', open ? 'true' : 'false');
+        toggle.setAttribute('aria-label', open ? 'Replier le détail du dossier' : 'Déplier le détail du dossier');
+    });
+    head.appendChild(toggle);
     card.appendChild(head);
+    bindDossierDetailCollapse();
     const body = document.createElement('div');
     body.className = 'chat-timeline-body';
     // Récapitulatif financier (affichage seulement) : prestation, frais, total à payer, puis avancement par état de jalon.

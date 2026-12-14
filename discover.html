@@ -81,6 +81,9 @@
                     + (docs ? ' docs=' + docs : '');
             };
             window.__lyannBoot('html');
+            if (/(?:^|[?&])action=(?:messages|openchat)(?:&|$)/.test(location.search)) {
+                document.documentElement.classList.add('lyann-destination-messages');
+            }
             try {
                 var cap = window.Capacitor;
                 var native = !!(cap && ((typeof cap.isNativePlatform === 'function' && cap.isNativePlatform()) || (typeof cap.getPlatform === 'function' && (cap.getPlatform() === 'ios' || cap.getPlatform() === 'android'))));

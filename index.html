@@ -27,9 +27,15 @@
                         if (/^sb-.*-auth-token$/.test(localStorage.key(i) || '')) { stored = true; break; }
                     }
                     if (!stored) page = 'bienvenue.html';
+                    else {
+                        var deep = /[?&](view|action|post_id|chat|contact|openLyann|payment)=/.test(window.location.search || '')
+                            || (window.location.hash && window.location.hash !== '#');
+                        if (!deep) page = 'results.html?mode=annonces';
+                    }
                 }
             } catch (e) {}
-            window.location.replace(page + (window.location.search || '') + (window.location.hash || ''));
+            var suffix = page.indexOf('?') === -1 ? ((window.location.search || '') + (window.location.hash || '')) : (window.location.hash || '');
+            window.location.replace(page + suffix);
         })();
     </script>
 </head>

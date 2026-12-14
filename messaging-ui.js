@@ -130,10 +130,18 @@
         }
     }
 
-    function setShellVisible(visible) {
+    function setShellVisible(visible, epoch) {
+        if (epoch != null && epoch !== window.__lyannNavEpoch) return false;
         const manager = surfaces();
         const el = modal();
         if (visible) {
+            document.documentElement.classList.add('lyann-destination-messages');
+            ['discover', 'explorer'].forEach((id) => {
+                const node = document.getElementById(id);
+                if (!node) return;
+                node.setAttribute('inert', '');
+                node.setAttribute('aria-hidden', 'true');
+            });
             document.body.classList.add('in-chat-active', 'lyann-messaging-open');
             document.body.style.overflow = 'hidden';
             // Mon Compte / menu must never frame the inbox (card-over-account bug).
@@ -156,6 +164,23 @@
                 el.setAttribute('aria-hidden', 'true');
             }
             if (manager) manager.close(CHAT_SURFACE);
+            document.documentElement.classList.remove('lyann-destination-messages');
+            if (!document.documentElement.classList.contains('lyann-destination-profile')) {
+                ['discover', 'explorer'].forEach((id) => {
+                    const node = document.getElementById(id);
+                    if (!node) return;
+                    node.removeAttribute('inert');
+                    node.removeAttribute('aria-hidden');
+                });
+            }
+            try {
+                const params = new URLSearchParams(window.location.search);
+                if (params.get('action') === 'messages' || params.get('action') === 'openchat') {
+                    ['action', 'contact', 'name', 'chat', 'member'].forEach((key) => params.delete(key));
+                    const next = window.location.pathname + (params.toString() ? `?${params}` : '') + (window.location.hash || '');
+                    history.replaceState(null, '', next);
+                }
+            } catch (_) { /* keep the current address */ }
             document.body.classList.remove('in-chat-active', 'lyann-messaging-open', 'lyann-messaging-child-open', 'lyann-messaging-transition');
             document.body.style.removeProperty('overflow');
             if (window.LYANN_ROUTER && typeof window.LYANN_ROUTER.restorePageTab === 'function') {
@@ -769,14 +794,19 @@
     }
 
     async function openList(options = {}) {
-        if (!await window.LYANN_ROUTER.requireAuthForInteraction('messages')) return false;
+        const epoch = window.__lyannNavEpoch;
+        document.documentElement.classList.add('lyann-destination-messages');
+        if (!await window.LYANN_ROUTER.requireAuthForInteraction('messages')) {
+            if (epoch === window.__lyannNavEpoch) {
+                document.documentElement.classList.remove('lyann-destination-messages');
+            }
+            return false;
+        }
+        if (epoch !== window.__lyannNavEpoch) return false;
         window.__lyannOpenToken = (window.__lyannOpenToken || 0) + 1;
         document.body.classList.remove('lyann-messaging-transition');
         registerSurfaces();
-        if (!setShellVisible(true)) {
-            window.location.href = 'discover.html?action=messages';
-            return;
-        }
+        if (!setShellVisible(true, epoch)) return false;
         document.body.classList.remove('in-chat-active', 'chat-conversation-open');
         document.body.classList.add('chat-list-open');
         syncInboxNavOffset();
@@ -800,10 +830,19 @@
         const list = document.getElementById('chatContactsList');
         const keepRows = options.restore && list && list.querySelector('.chat-contact-item');
         if (!keepRows) await renderConversationList();
-        else {
+        if (epoch !== window.__lyannNavEpoch) return false;
+        if (keepRows) {
             applyInboxView();
             list.scrollTop = inboxScrollTop;
         }
+        try {
+            const params = new URLSearchParams(window.location.search);
+            if (!params.get('contact') && params.get('action') !== 'messages') {
+                params.set('action', 'messages');
+                const next = window.location.pathname + `?${params}` + (window.location.hash || '');
+                history.replaceState({ lyannDestination: 'messages' }, '', next);
+            }
+        } catch (_) { /* the inbox is already the visible destination */ }
     }
 
     async function openInbox() {
@@ -865,7 +904,9 @@
     }
 
     async function openConversation(options = {}) {
+        const epoch = window.__lyannNavEpoch;
         if (!await window.LYANN_ROUTER.requireAuthForInteraction(options.requestId ? 'requestHelp' : 'messages', options)) return false;
+        if (epoch !== window.__lyannNavEpoch) return false;
         console.log('[MESSAGING openConversation] called with:', JSON.stringify({
             contactId: options.contactId, id: options.id, name: options.name,
             requestId: options.requestId, memberId: options.memberId,
@@ -909,7 +950,7 @@
 
         if (!legacyOpenConversation) {
             console.error('[MESSAGING] conversation hydrator unavailable');
-            setShellVisible(true);
+            setShellVisible(true, epoch);
             return true;
         }
 
@@ -936,8 +977,8 @@
         window.__LYANN_THREAD_TIMING = { shellMs: Math.round(performance.now() - openedAt), warm: warmThread };
 
         const revealShell = () => {
-            if (openToken !== window.__lyannOpenToken) return;
-            setShellVisible(true);
+            if (openToken !== window.__lyannOpenToken || epoch !== window.__lyannNavEpoch) return;
+            setShellVisible(true, epoch);
         };
         window.__lyannRevealChatShell = revealShell;
         // Show the thread right away; the composer stays locked by the hydrating class until the server side is ready.
@@ -995,7 +1036,7 @@
             if (window.__lyannRevealChatShell === revealShell) window.__lyannRevealChatShell = null;
             if (main) main.removeAttribute('aria-busy');
             document.body.classList.remove('lyann-messaging-transition');
-            setShellVisible(true);
+            if (epoch === window.__lyannNavEpoch) setShellVisible(true, epoch);
             if (shell) shell.classList.remove('lyann-canonical-hydrating');
         }
         return true;
@@ -1099,9 +1140,8 @@
             heading.textContent = entry[1] + ' · ' + items.length;
             section.appendChild(heading);
             items.forEach((item) => {
-                const button = document.createElement('button');
-                button.type = 'button';
-                button.className = 'lyann-dossier-card';
+                const card = document.createElement('article');
+                card.className = 'lyann-dossier-card';
                 const title = document.createElement('strong');
                 title.textContent = item.title;
                 const who = document.createElement('span');
@@ -1118,9 +1158,23 @@
                 else if (entry[0] === 'active') next.textContent = 'Le dossier est en cours.';
                 else if (entry[0] === 'done') next.textContent = 'Ce dossier est clos.';
                 else next.textContent = 'Aucun paiement n’est engagé.';
-                button.append(title, who, state, next);
-                button.addEventListener('click', () => openDirectoryDossier(item.conversation, item.dossier));
-                section.appendChild(button);
+                const actions = document.createElement('div');
+                actions.className = 'lyann-dossier-card-actions';
+                const talk = document.createElement('button');
+                talk.type = 'button';
+                talk.className = 'btn btn-outline';
+                talk.textContent = 'Discuter';
+                talk.setAttribute('aria-label', 'Discuter avec ' + (item.name || 'ce membre'));
+                talk.addEventListener('click', () => openConversation(inboxThreadPayload(item.conversation)));
+                const see = document.createElement('button');
+                see.type = 'button';
+                see.className = 'btn btn-primary';
+                see.textContent = 'Voir le dossier';
+                see.setAttribute('aria-label', 'Voir le dossier ' + item.title);
+                see.addEventListener('click', () => openDirectoryMission(item.conversation, item.dossier));
+                actions.append(talk, see);
+                card.append(title, who, state, next, actions);
+                section.appendChild(card);
             });
             directory.appendChild(section);
         });
@@ -1135,6 +1189,26 @@
             node.textContent = count ? String(count) : '';
             node.hidden = !count;
         });
+    }
+    function openDirectoryMission(conversation, dossier) {
+        const contact = Object.assign(inboxThreadPayload(conversation), {
+            dossiers: Array.isArray(conversation.dossiers) && conversation.dossiers.length ? conversation.dossiers : [dossier],
+            requestId: dossier.requestId || null,
+            invitationId: dossier.invitationId || null,
+            missionId: dossier.missionId || null
+        });
+        window.LYANN_ACTIVE_CHAT_CONTACT = contact;
+        const surfaces = window.LYANN_MISSION_SURFACES;
+        const opening = openConversation(Object.assign({}, contact, {
+            title: dossier.title || null,
+            quoteStatus: dossier.quoteStatus || null,
+            missionStatus: dossier.missionStatus || null,
+            consult: true
+        }));
+        if (surfaces && typeof surfaces.openDossier === 'function') {
+            surfaces.openDossier({ requestId: dossier.requestId, invitationId: dossier.invitationId, missionId: dossier.missionId });
+        }
+        return opening;
     }
     function openDirectoryDossier(conversation, dossier) {
         const api = window.LYANN_CONVERSATION_RESUME;
@@ -1158,6 +1232,8 @@
         const query = (document.getElementById('chatSearchInput')?.value || '').trim().toLowerCase();
         const items = [...document.querySelectorAll('#chatContactsList .chat-contact-item')];
         const dossiersMode = inboxViewMode === 'dossiers';
+        const inboxModal = document.getElementById('chatModal');
+        if (inboxModal) inboxModal.classList.toggle('is-dossiers', dossiersMode);
         document.querySelectorAll('.lyann-inbox-filters').forEach((bar) => { bar.hidden = dossiersMode; });
         document.querySelectorAll('.lyann-inbox-switch-btn').forEach((button) => {
             const on = button.dataset.inboxMode === inboxViewMode;

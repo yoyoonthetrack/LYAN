@@ -17,8 +17,8 @@ const ready = {
 test('no payout account offers setup', () => {
     assert.equal(payoutAccountState({ success: true, account_created: false, payouts_enabled: false }), 'none');
     const view = renderPayoutAccount('none');
-    assert.equal(view.subtitle, 'À configurer');
-    assert.equal(view.actionLabel, 'Configurer mes gains');
+    assert.equal(view.subtitle, 'Configurez votre compte de versement pour recevoir l’argent de vos missions.');
+    assert.equal(view.actionLabel, 'Configurer mon compte de versement');
     assert.equal(view.readyVisible, false);
 });
 
@@ -31,7 +31,7 @@ test('pending verification is distinct from incomplete onboarding', () => {
         transfers_active: false
     }), 'pending');
     const view = renderPayoutAccount('pending');
-    assert.equal(view.subtitle, 'Vérification en cours');
+    assert.equal(view.subtitle, 'Nous vérifions votre compte. Vous pourrez recevoir vos gains dès qu’il sera prêt.');
     assert.equal(view.actionVisible, false);
     assert.equal(view.readyVisible, false);
 });
@@ -46,8 +46,8 @@ test('incomplete onboarding is not shown as active', () => {
         payouts_enabled: true
     }), 'incomplete');
     const view = renderPayoutAccount('incomplete');
-    assert.equal(view.subtitle, 'Configuration à terminer');
-    assert.equal(view.actionLabel, 'Continuer');
+    assert.equal(view.subtitle, 'Configurez votre compte de versement pour recevoir l’argent de vos missions.');
+    assert.equal(view.actionLabel, 'Terminer la configuration');
 });
 
 test('active matches the server payable rule and ignores payouts_enabled', () => {
@@ -57,16 +57,16 @@ test('active matches the server payable rule and ignores payouts_enabled', () =>
     assert.equal(payoutAccountState({ ...ready, transfers_active: false }), 'pending');
     assert.equal(payoutAccountState({ ...ready, onboarding_completed: false }), 'incomplete');
     const active = renderPayoutAccount('active');
-    assert.equal(active.title, 'Recevoir mes gains');
-    assert.equal(active.subtitle, 'Vos gains peuvent être versés.');
-    assert.equal(active.actionLabel, 'Modifier');
+    assert.equal(active.title, 'Compte de versement actif');
+    assert.equal(active.subtitle, 'Vous pouvez recevoir vos gains.');
+    assert.equal(active.actionLabel, 'Gérer mon compte de versement');
     assert.equal(active.actionVisible, true);
     assert.equal(active.readyVisible, true);
     assert.equal(active.intent, 'update');
     assert.equal(payoutLinkPath('update'), '/v1/payments/connect/express-dashboard-link');
-    assert.equal(renderPayoutAccount('none').title, 'Recevoir mes gains');
-    assert.equal(renderPayoutAccount('none').actionLabel, 'Configurer mes gains');
-    assert.equal(renderPayoutAccount('incomplete').actionLabel, 'Continuer');
+    assert.equal(renderPayoutAccount('none').title, 'Recevez vos gains');
+    assert.equal(renderPayoutAccount('none').actionLabel, 'Configurer mon compte de versement');
+    assert.equal(renderPayoutAccount('incomplete').actionLabel, 'Terminer la configuration');
     assert.equal(payoutLinkPath('onboarding'), '/v1/payments/connect/onboarding-link');
     assert.equal(shouldUseEmbeddedOnboarding(false), true);
     assert.equal(shouldUseEmbeddedOnboarding(true), false);

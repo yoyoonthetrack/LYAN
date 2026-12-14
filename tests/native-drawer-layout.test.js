@@ -16,6 +16,6 @@ test('the menu counts the top and bottom safe areas once', () => {
 });
 
 test('any full-screen window or sheet hides the tab bar, except messaging and dialogs', () => {
-    assert.match(css, /\.modal-overlay\.active:not\(#chatModal\):not\(#lyannDialogOverlay\):not\(#lyannPasswordRecoveryOverlay\)\) \.mobile-bottom-nav/);
+    assert.match(css, /\.modal-overlay\.active:not\(#chatModal\):not\(#lyannDialogOverlay\):not\(#lyannPasswordRecoveryOverlay\):not\(\.is-profile-page\)\) \.mobile-bottom-nav/);
     assert.match(css, /:has\(#notificationsModal\.active\) \.mobile-bottom-nav/);
 });
