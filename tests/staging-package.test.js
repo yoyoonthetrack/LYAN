@@ -55,7 +55,12 @@ function runBuild(env, mutate) {
 test('the package is exported from the commit and its contents are consistent', () => {
     assert.equal(built.commit, commit);
     assert.match(built.manifestSha256, /^[0-9a-f]{64}$/);
-    assert.ok(built.fileCount > 300 && built.fileCount < 520, `unexpected size ${built.fileCount}`);
+    const studioFiles = [
+        'admin-studio.css', 'api/marketing.js', 'assets/marketing/island.jpg', 'assets/marketing/payment.jpg',
+        'marketing/admin.js', 'marketing/email.js', 'marketing/preference.js', 'marketing/targeting.js'
+    ];
+    for (const file of studioFiles) assert.ok(built.selected.includes(file), file);
+    assert.ok(built.fileCount > 300 && built.fileCount - studioFiles.length < 520, `unexpected size ${built.fileCount}`);
     assert.equal(integrity.verifyPackage(built.packageDir, commit).commit, commit);
 });
 
