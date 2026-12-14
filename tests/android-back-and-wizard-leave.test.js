@@ -31,6 +31,11 @@ function staticServer() {
 
 // Capacitor Android simulé avant le chargement des scripts de la page.
 function androidShell() {
+    // Configuration factice, les requêtes externes sont bloquées par openPage.
+    window.LYANN_SUPABASE_LOCK = 'fixture';
+    window.LYANN_SUPABASE_URL = 'https://fixture.invalid';
+    window.LYANN_SUPABASE_ANON_KEY = 'fixture';
+    window.LYANN_BACKEND_ORIGIN = 'https://fixture.invalid';
     window.__exited = 0;
     window.__backListeners = [];
     window.Capacitor = {

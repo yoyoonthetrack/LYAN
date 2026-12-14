@@ -63,6 +63,11 @@ jobs:
         with:
           node-version: '24'
       - run: npm ci --ignore-scripts --no-audit --no-fund
-      - run: ./node_modules/.bin/playwright install chromium webkit --only-shell
+      - name: Install browser dependencies from signed Ubuntu sources
+        run: |
+          mkdir -p "$RUNNER_TEMP/browser-apt"
+          cp /etc/apt/sources.list.d/ubuntu.sources "$RUNNER_TEMP/browser-apt/"
+          printf 'Dir::Etc::sourceparts "%s";\n' "$RUNNER_TEMP/browser-apt" | sudo tee /etc/apt/apt.conf.d/99lyann
+          ./node_modules/.bin/playwright install chromium webkit --only-shell --with-deps
       - name: Local navigation and dossier
         run: node --test tests/android-back-and-wizard-leave.test.js tests/messages-shell-nav.test.js tests/ui-finalisation-messaging.test.js tests/ui-refonte-cards-messaging.test.js
