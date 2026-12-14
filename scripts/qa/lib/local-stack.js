@@ -347,6 +347,9 @@ async function startLocalStack(options = {}) {
             return send(res, 500, { message: String(error.message || error).slice(0, 300) });
         }
     });
+    // Le calcul synchrone des 400 000 tarifs peut dépasser les 5 s de
+    // keep-alive par défaut. Ne pas rejouer le POST non idempotent qui suit.
+    shim.keepAliveTimeout = 60000;
     const shimPort = await freePort();
     await new Promise((resolve) => shim.listen(shimPort, '127.0.0.1', resolve));
     const url = `http://127.0.0.1:${shimPort}`;
