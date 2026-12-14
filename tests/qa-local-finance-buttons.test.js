@@ -37,7 +37,7 @@ const STRIPE_STUB_JS = `window.Stripe = function () {
 test('boutons financiers : dossier, paiement local, litige, back-office FINANCE', { skip: SKIP, timeout: 180000 }, async (t) => {
     const { setupJourney, PASSWORD } = require('../scripts/qa/lib/journey');
     const { startHarness } = require('../scripts/ui-offline-harness');
-    const j = await setupJourney();
+    const j = await setupJourney({ testBetaPair: true });
     let harness;
     t.after(async () => {
         try { await harness?.close(); } finally { await j.stop(); }
@@ -45,6 +45,12 @@ test('boutons financiers : dossier, paiement local, litige, back-office FINANCE'
     await require('../scripts/qa/polish-stack').prepareUiMembers(j);
     const { A, B, C, stack, stub, call, post, webhook, intentEvent, connect } = j;
     connect(B.user.id, true);
+    const config = await call('GET', '/v1/payments/config', A.token);
+    assert.equal(config.status, 200);
+    assert.equal(config.body.stripe_mode, 'test');
+    assert.equal(config.body.payments_audience, 'stripe_test_beta');
+    assert.equal(config.body.test_notice, 'Mode test — Aucun argent réel');
+    assert.equal((await call('GET', '/v1/payments/config', C.token)).status, 503);
 
     const financeEmail = 'qa.finance.ui@example.test';
     stack.db.query(`INSERT INTO public.lyann_qa_signup_allowlist(email, label, expires_at) VALUES ('${financeEmail}', 'qa-local', now() + interval '2 days')`);

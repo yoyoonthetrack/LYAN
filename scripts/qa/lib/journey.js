@@ -44,6 +44,14 @@ async function setupJourney(options = {}) {
         STRIPE_WEBHOOK_SECRET: WHSEC,
         ...(options.apiEnv || {})
     };
+    if (options.testBetaPair === true) {
+        // Même contrat /payments/config que le chat, sur la pile jetable uniquement.
+        apiEnv.LYANN_PUBLIC_PAYMENTS = 'closed';
+        apiEnv.LYANN_STRIPE_TEST_BETA_USER_IDS = [A.user.id, B.user.id].join(',');
+        if (stack.db.value("SELECT to_regclass('public.lyann_stripe_test_beta') IS NOT NULL") === 't') {
+            stack.db.query(`INSERT INTO public.lyann_stripe_test_beta(user_id) VALUES ('${A.user.id}'), ('${B.user.id}') ON CONFLICT DO NOTHING`);
+        }
+    }
     await stack.startApi(apiEnv);
 
     const call = async (method, p, token, body) => {

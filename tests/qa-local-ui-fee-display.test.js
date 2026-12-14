@@ -22,7 +22,7 @@ for (const engine of ['chromium', 'webkit']) {
     test(`interface (${engine}) : devis historique en 3 % + 3 %, devis récent en 5 % + 5 %, Demandeur et Lyanneur`, { skip: SKIP, timeout: 600000 }, async (t) => {
         const { setupJourney } = require('../scripts/qa/lib/journey');
         const { startHarness } = require('../scripts/ui-offline-harness');
-        const j = await setupJourney();
+        const j = await setupJourney({ testBetaPair: true });
         let harness;
         t.after(async () => {
             try { await harness?.close(); } finally { await j.stop(); }
