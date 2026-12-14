@@ -439,6 +439,7 @@
       if (name !== 'profile') closeTabSheets();
     }
     const epoch = window.__lyannNavEpoch || 0;
+    if (payload.fromTab) armTabScrollReset(name);
     try {
       const action = name === 'messages' && payload.requestId ? 'requestHelp' : name;
       if (interactionPolicy[action] && interactionPolicy[action] !== 'public') {
@@ -450,6 +451,8 @@
       }
       if ((window.__lyannNavEpoch || 0) !== epoch) return false;
       const result = await handler(payload);
+      if ((window.__lyannNavEpoch || 0) !== epoch) return result;
+      if (payload.fromTab) pinDestinationToTop(name);
       if (result === false) releaseRejectedDestination(name, epoch);
       return result;
     } catch (error) {
@@ -554,9 +557,9 @@
     if (knownLoggedOut()) return openLoginPrompt();
     const contactId = payload.contactId || payload.id || payload.memberId;
     const messaging = window.LYANN_MESSAGING;
-    if (messaging) {
+      if (messaging) {
       if (contactId) return messaging.openConversation({ ...payload, contactId });
-      return messaging.openList();
+      return messaging.openList({ scrollTop: !!payload.fromTab });
     }
     const params = new URLSearchParams({ action: 'messages' });
     if (contactId) params.set('contact', contactId);
@@ -653,6 +656,132 @@
     ['#btnDashboardAvatar', 'profile']
   ];
 
+  const SEARCH_FIELDS = '#discoverQuery, #explorerSearchInput, #chatSearchInput, #dbSearchInput, #myMissionsSearch, #chatMissionPickerSearch, .lyann-share-search, .explorer-drawer-search, #sheetTradeSearch';
+
+  function isSearchInput(input) {
+    if (!input || input.tagName !== 'INPUT') return false;
+    if (input.closest('#chatInputForm, #directPriceForm, #milestoneDevisForm, #proposeDateForm, #checkoutPaymentForm, #bookingForm, #leaveReviewForm, #createFlashForm, #completeProfileForm')) return false;
+    return input.matches(SEARCH_FIELDS) || input.type === 'search' || input.getAttribute('enterkeyhint') === 'search' || !!input.closest('form[role="search"]');
+  }
+
+  function isSearchForm(form) {
+    if (!form || form.tagName !== 'FORM') return false;
+    if (form.closest('#chatInputForm') || form.id === 'chatInputForm') return false;
+    return form.id === 'discoverSearchForm' || form.id === 'explorerSearchForm' || form.getAttribute('role') === 'search';
+  }
+
+  function nativeShell() {
+    return window.Capacitor?.isNativePlatform?.() === true
+      || document.body?.classList?.contains('is-native-app')
+      || document.body?.classList?.contains('is-android-app')
+      || document.documentElement?.classList?.contains('is-native-shell');
+  }
+
+  // Blur before any network wait. The searched text stays in the field.
+  function releaseSearchFocus(input) {
+    if (!input || !nativeShell()) return;
+    try { input.blur(); } catch (_) {}
+    document.body?.classList?.remove('keyboard-open');
+    const keyboard = window.Capacitor?.Plugins?.Keyboard;
+    if (keyboard && typeof keyboard.hide === 'function') keyboard.hide().catch(() => {});
+  }
+
+  function markSearchField(input) {
+    if (!isSearchInput(input)) return;
+    if (input.getAttribute('enterkeyhint') !== 'search') input.setAttribute('enterkeyhint', 'search');
+    if (input.type === 'text' || input.type === '') input.type = 'search';
+    if (!input.getAttribute('autocomplete')) input.setAttribute('autocomplete', 'off');
+  }
+
+  function armSearchFields(root) {
+    const scope = root && root.querySelectorAll ? root : document;
+    scope.querySelectorAll(SEARCH_FIELDS + ', form[role="search"] input, input[type="search"]').forEach(markSearchField);
+  }
+
+  function queueSearchSubmit(input) {
+    const form = input.form;
+    if (!form || !isSearchForm(form)) return;
+    if (form.dataset.lyannSearchQueued === '1') return;
+    form.dataset.lyannSearchQueued = '1';
+    window.setTimeout(() => { delete form.dataset.lyannSearchQueued; }, 450);
+    if (typeof form.requestSubmit === 'function') form.requestSubmit();
+    else form.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+  }
+
+  function installSearchKeyboard() {
+    armSearchFields();
+    document.addEventListener('focusin', (event) => { markSearchField(event.target); }, true);
+    document.addEventListener('keydown', (event) => {
+      if (event.key !== 'Enter' || event.shiftKey || event.isComposing || event.repeat) return;
+      const input = event.target;
+      if (!isSearchInput(input)) return;
+      event.preventDefault();
+      releaseSearchFocus(input);
+      queueSearchSubmit(input);
+    }, true);
+    document.addEventListener('search', (event) => {
+      const input = event.target;
+      if (!isSearchInput(input)) return;
+      releaseSearchFocus(input);
+      queueSearchSubmit(input);
+    }, true);
+    document.addEventListener('submit', (event) => {
+      const form = event.target;
+      if (!isSearchForm(form)) return;
+      const now = Date.now();
+      const last = Number(form.dataset.lyannSearchAt || 0);
+      if (now - last < 450) {
+        event.preventDefault();
+        event.stopImmediatePropagation();
+        return;
+      }
+      form.dataset.lyannSearchAt = String(now);
+      releaseSearchFocus(form.querySelector('input'));
+    }, true);
+  }
+
+  const MAIN_TABS = new Set(['tab-discover', 'tab-lyanneurs', 'tab-annonces', 'tab-messages', 'tab-profile']);
+
+  function pinDestinationToTop(name) {
+    const rootStyle = document.documentElement?.style;
+    const previous = rootStyle ? rootStyle.scrollBehavior : '';
+    if (rootStyle) rootStyle.scrollBehavior = 'auto';
+    const nodes = [];
+    if (name === 'messages') {
+      const list = document.getElementById('chatContactsList');
+      if (list) nodes.push(list);
+      document.querySelectorAll('#chatModal .chat-contacts-list').forEach((node) => nodes.push(node));
+    } else if (name === 'profile') {
+      document.querySelectorAll('#publicMemberProfileModal.is-profile-page, #publicMemberProfileModal .profile-modal-body, #publicMemberProfileModal .modal-card, #publicMemberProfileModal .modal-card-dashboard').forEach((node) => nodes.push(node));
+    } else if (name === 'discover' || name === 'lyanneurs' || name === 'annonces' || name === 'explorer') {
+      if (name === 'annonces' && document.body?.classList?.contains('explorer-annonces-map-view')) {
+        if (rootStyle) rootStyle.scrollBehavior = previous;
+        return;
+      }
+      nodes.push(document.scrollingElement, document.documentElement, document.body, document.getElementById('discover'), document.getElementById('explorer'), document.querySelector('main'));
+    }
+    nodes.forEach((node) => {
+      if (!node) return;
+      node.scrollTop = 0;
+      if (typeof node.scrollTo === 'function') node.scrollTo(0, 0);
+    });
+    if (rootStyle) rootStyle.scrollBehavior = previous;
+  }
+
+  // A tab press owns the top of its destination. A later scroll-lock release
+  // must not put the previous page position back under that tab.
+  function armTabScrollReset(name) {
+    window.__lyannTabScrollReset = { name, once: true, until: Date.now() + 160 };
+    if (name === 'messages' && window.LYANN_MESSAGING?.resetInboxScroll) window.LYANN_MESSAGING.resetInboxScroll();
+    if (name === 'profile') window.__lyannProfileKeepScroll = null;
+    pinDestinationToTop(name);
+    window.requestAnimationFrame(() => pinDestinationToTop(name));
+    window.setTimeout(() => {
+      const armed = window.__lyannTabScrollReset;
+      if (armed && armed.once && Date.now() >= armed.until) armed.once = false;
+    }, 160);
+  }
+
   function extractPayload(element) {
     if (!element || typeof element.getAttribute !== 'function') return {};
     const requesterId = element.getAttribute('data-requester-id')
@@ -747,6 +876,7 @@
         event.stopPropagation();
         event.stopImmediatePropagation?.();
         const payload = extractPayload(trigger);
+        if (trigger.id && MAIN_TABS.has(trigger.id)) payload.fromTab = true;
         go(route, payload);
         return;
       }
@@ -786,6 +916,7 @@
   // Install public click ownership immediately. Waiting for DOMContentLoaded here
   // leaves a race window in Capacitor where dynamically-rendered controls can be tapped
   // before the router owns navigation.
+  installSearchKeyboard();
   installCaptureNavigation();
 
   const prefetchMainPages = () => {

@@ -296,7 +296,7 @@ test('one event sends once per device and never crosses channels', async () => {
         complete: async () => {}
     });
     assert.deepEqual(iosOnly, ['ios']);
-    assert.deepEqual(deactivated, ['ios-device']);
+    assert.deepEqual(deactivated, []);
 });
 
 test('the Android app registers its own platform and the iOS payload stays available', () => {

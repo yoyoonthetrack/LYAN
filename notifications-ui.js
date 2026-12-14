@@ -77,6 +77,41 @@ window.bumpMessageBadge = bumpMessageBadge;
 window.paintMessageBadge = paintMessageBadge;
 
 let lyannNotifEscapeHandler = null;
+let notificationListFilter = 'all';
+
+function notificationFacts() {
+    return {
+        quotes: window.__lyannReminderQuotes || [],
+        readiness: window.__lyannReminderReadiness || {}
+    };
+}
+
+function notificationNeedsAction(notif, facts) {
+    const policy = window.LYANN_DEAL_NOTIFICATION_POLICY;
+    if (policy && typeof policy.actionStillPending === 'function') {
+        return policy.actionStillPending(notif, facts || notificationFacts());
+    }
+    const type = String(notif && notif.type || '').toUpperCase();
+    if (type.startsWith('REMINDER_')) return true;
+    return [
+        'QUOTE_RECEIVED', 'WORK_TO_VALIDATE', 'PAYMENT_FAILED', 'PAYMENT_REQUESTED',
+        'PAYOUT_READY', 'PAYOUT_INCOMPLETE', 'PAYOUT_BANK_FAILED',
+        'REVIEW_REQUEST', 'MISSION_CANCEL_REQUESTED', 'CANCELLATION_REQUESTED', 'AGREEMENT_PROPOSED'
+    ].includes(type);
+}
+
+function notificationDayLabel(iso) {
+    const date = new Date(iso || 0);
+    if (Number.isNaN(date.getTime())) return 'Plus tôt';
+    const start = new Date();
+    start.setHours(0, 0, 0, 0);
+    const day = new Date(date);
+    day.setHours(0, 0, 0, 0);
+    const diff = Math.round((start - day) / 86400000);
+    if (diff <= 0) return 'Aujourd’hui';
+    if (diff === 1) return 'Hier';
+    return 'Plus tôt';
+}
 
 function clearNotificationEscape() {
     if (!lyannNotifEscapeHandler) return;
@@ -105,6 +140,10 @@ function escapeNotificationText(value) {
 
 function notificationKind(type) {
     const key = String(type || '').toUpperCase();
+    const presented = window.LYANN_DEAL_NOTIFICATION_POLICY
+        && window.LYANN_DEAL_NOTIFICATION_POLICY.notificationPresentation
+        && window.LYANN_DEAL_NOTIFICATION_POLICY.notificationPresentation(key);
+    if (presented) return { label: presented.label, icon: presented.icon, cta: presented.cta, category: presented.category };
     const exact = {
         LIKE: ['J’aime', 'ph-heart'],
         POST_LIKE: ['J’aime', 'ph-heart'],
@@ -243,10 +282,9 @@ function openNotificationsModal() {
         else document.querySelector('.open-login-trigger')?.click();
         return;
     }
-    // Opening the bell acknowledges the unread notifications immediately,
-    // without deleting their history. Acknowledgement is persisted for this user.
+    // The bell stays a list. Reading one item, or Tout marquer lu, clears it.
+    // Opening the sheet must not zero the counter before the member has read.
     const engine = window.LyannNotificationEngine;
-    const readResult = engine?.markAllAsRead?.(currentUserId);
     renderNotificationsModal();
     updateHeaderNotificationBadge({ messages: false });
 
@@ -259,23 +297,63 @@ function openNotificationsModal() {
     }
 
     if (engine?.hydrateFromServer) {
-        // Do not hydrate ahead of the write: an old server snapshot would
-        // otherwise bring the badge back even though the bell was opened.
-        Promise.resolve(readResult?.persistence).then(async (response) => {
-            if (lyannNotificationUserId() !== currentUserId) return;
-            if (response?.error) {
-                console.warn('[notifications] Mark all read failed:', response.error.message || response.error);
-            }
-            await engine.hydrateFromServer(currentUserId);
+        engine.hydrateFromServer(currentUserId).then(() => {
             if (lyannNotificationUserId() !== currentUserId) return;
             if (document.getElementById('notificationsModal')?.classList.contains('active')) {
                 renderNotificationsModal();
             }
             updateHeaderNotificationBadge({ messages: false });
         }).catch((error) => {
-            console.warn('[notifications] Bell read sync failed:', error?.message || error);
+            console.warn('[notifications] Bell sync failed:', error?.message || error);
         });
     }
+}
+
+function notificationCardHtml(n) {
+                    const presented = window.LYANN_QUOTE_PAYMENT && typeof window.LYANN_QUOTE_PAYMENT.presentDealNotification === 'function'
+                        ? window.LYANN_QUOTE_PAYMENT.presentDealNotification(n)
+                        : null;
+                    const kind = notificationKind(n.type);
+                    const icon = kind?.icon || 'ph-bell';
+                    const timeAgo = escapeNotificationText(formatRelativeTime(n.created_at));
+                    const isUnread = !n.read;
+                    const storedTitle = String(n.title || '').trim();
+                    const title = escapeNotificationText((presented && presented.title) || (storedTitle && storedTitle !== 'LYANN' ? storedTitle : '') || kind?.label || 'Notification');
+                    const body = escapeNotificationText((presented && presented.body) || n.body || '');
+                    const categoryName = kind && kind.category === 'action' ? 'Action' : (kind && kind.category === 'important' ? 'Important' : (kind && kind.category === 'info' ? 'Info' : ''));
+                    const kindLabel = [categoryName, (presented && presented.label) || (kind && kind.label) || ''].filter(Boolean).join(' · ');
+                    const pending = notificationNeedsAction(n);
+                    const cta = n.cta?.label ? escapeNotificationText(n.cta.label) : (pending && kind && kind.cta ? escapeNotificationText(kind.cta) : '');
+                    const notifId = escapeNotificationText(n.id);
+                    const entityType = escapeNotificationText(n.entity_type || '');
+                    const entityId = escapeNotificationText(n.entity_id || '');
+                    const notifType = escapeNotificationText(n.type || '');
+                    const requestId = escapeNotificationText(n.request_id || '');
+                    const invitationId = escapeNotificationText(n.invitation_id || '');
+                    const contactId = escapeNotificationText(n.contact_id || '');
+                    const grouped = n.grouped ? '1' : '';
+                    const action = pending ? ' is-action' : '';
+                    return `
+                        <div class="notif-item-card${isUnread ? ' is-unread' : ''}${action}" role="button" tabindex="0" data-notif-id="${notifId}" data-notif-type="${notifType}" data-entity-type="${entityType}" data-entity-id="${entityId}" data-request-id="${requestId}" data-invitation-id="${invitationId}" data-contact-id="${contactId}" data-grouped="${grouped}">
+                            <span class="lyann-notif-icon" aria-hidden="true"><i class="ph ${icon}"></i></span>
+                            <div class="lyann-notif-copy">
+                                ${kindLabel ? `<span class="lyann-notif-kind">${escapeNotificationText(kindLabel)}</span>` : ''}
+                                <div class="lyann-notif-title-row">
+                                    <strong>${title}</strong>
+                                    <span>${timeAgo}</span>
+                                </div>
+                                ${body ? `<p>${body}</p>` : ''}
+                                ${cta ? `<span class="lyann-notif-cta">${cta}</span>` : ''}
+                                ${n.type === 'REQUEST_CLOSING' && n.entity_id ? `
+                                    <div class="request-lifecycle-actions">
+                                        <button type="button" data-lifecycle="reopen" data-request-id="${entityId}">Rouvrir</button>
+                                        <button type="button" data-lifecycle="pause" data-request-id="${entityId}">Mettre en pause</button>
+                                        <button type="button" data-lifecycle="leave" data-request-id="${entityId}">Laisser fermer</button>
+                                    </div>
+                                ` : ''}
+                            </div>
+                        </div>
+                    `;
 }
 
 function renderNotificationsModal() {
@@ -336,7 +414,25 @@ function renderNotificationsModal() {
         }));
         notifs = reminders.concat(view.persisted);
     }
+    const facts = notificationFacts();
     const unreadCount = notifs.filter((n) => !n.read && String(n.type || '').indexOf('REMINDER_') !== 0).length;
+    const visible = notifs.filter((n) => {
+        if (notificationListFilter === 'unread') return !n.read;
+        if (notificationListFilter === 'todo') return notificationNeedsAction(n, facts);
+        return true;
+    });
+    let lastDay = '';
+    const cards = visible.map((n) => {
+        const day = notificationDayLabel(n.created_at);
+        const heading = day === lastDay ? '' : `<p class="lyann-notif-day">${day}</p>`;
+        lastDay = day;
+        return heading + notificationCardHtml(n);
+    }).join('');
+    const emptyCopy = notificationListFilter === 'unread'
+        ? ['Tout est lu.', 'Les nouvelles notifications non lues s’afficheront ici.']
+        : notificationListFilter === 'todo'
+            ? ['Rien à faire pour le moment.', 'Les actions en attente s’afficheront ici.']
+            : ['Aucune notification pour le moment.', 'Les messages, missions et devis apparaîtront ici.'];
 
     modal.innerHTML = `
         <div class="lyann-notif-sheet" role="dialog" aria-modal="true" aria-labelledby="lyannNotifTitle">
@@ -347,57 +443,21 @@ function renderNotificationsModal() {
                     ${unreadCount > 0 ? `<span class="lyann-notif-unread">${unreadCount} non lue${unreadCount > 1 ? 's' : ''}</span>` : ''}
                     <button type="button" id="closeNotificationsModalBtn" class="modal-close-btn" aria-label="Fermer"><i class="ph ph-x"></i></button>
                 </div>
-                ${unreadCount > 0 ? `<button type="button" id="btnMarkAllNotifsRead" class="lyann-notif-mark-all">Tout marquer lu</button>` : ''}
+                <div class="lyann-notif-filters" role="tablist" aria-label="Filtrer les notifications">
+                    <button type="button" data-notif-filter="all" aria-pressed="${notificationListFilter === 'all' ? 'true' : 'false'}">Toutes</button>
+                    <button type="button" data-notif-filter="unread" aria-pressed="${notificationListFilter === 'unread' ? 'true' : 'false'}">Non lues</button>
+                    <button type="button" data-notif-filter="todo" aria-pressed="${notificationListFilter === 'todo' ? 'true' : 'false'}">À faire</button>
+                </div>
+                ${unreadCount > 0 ? `<button type="button" id="btnMarkAllNotifsRead" class="lyann-notif-mark-all">Tout marquer comme lu</button>` : ''}
             </div>
             <div class="notifications-list lyann-notif-list">
-                ${notifs.length === 0 ? `
+                ${visible.length === 0 ? `
                     <div class="lyann-notif-empty">
-                        <i class="ph ph-bell-slash" aria-hidden="true"></i>
-                        <p>Aucune notification pour le moment.</p>
-                        <span>Les j’aime, commentaires, missions et devis apparaîtront ici.</span>
+                        <i class="ph ph-bell" aria-hidden="true"></i>
+                        <p>${emptyCopy[0]}</p>
+                        <span>${emptyCopy[1]}</span>
                     </div>
-                ` : notifs.map((n) => {
-                    const presented = window.LYANN_QUOTE_PAYMENT && typeof window.LYANN_QUOTE_PAYMENT.presentDealNotification === 'function'
-                        ? window.LYANN_QUOTE_PAYMENT.presentDealNotification(n)
-                        : null;
-                    const kind = notificationKind(n.type);
-                    const icon = kind?.icon || 'ph-bell';
-                    const timeAgo = escapeNotificationText(formatRelativeTime(n.created_at));
-                    const isUnread = !n.read;
-                    const title = escapeNotificationText((presented && presented.title) || n.title || kind?.label || 'Notification');
-                    const body = escapeNotificationText((presented && presented.body) || n.body || '');
-                    const kindLabel = (presented && presented.label) || (kind && kind.label) || '';
-                    const cta = n.cta?.label ? escapeNotificationText(n.cta.label) : '';
-                    const notifId = escapeNotificationText(n.id);
-                    const entityType = escapeNotificationText(n.entity_type || '');
-                    const entityId = escapeNotificationText(n.entity_id || '');
-                    const notifType = escapeNotificationText(n.type || '');
-                    const requestId = escapeNotificationText(n.request_id || '');
-                    const invitationId = escapeNotificationText(n.invitation_id || '');
-                    const contactId = escapeNotificationText(n.contact_id || '');
-                    const grouped = n.grouped ? '1' : '';
-                    return `
-                        <div class="notif-item-card${isUnread ? ' is-unread' : ''}" role="button" tabindex="0" data-notif-id="${notifId}" data-notif-type="${notifType}" data-entity-type="${entityType}" data-entity-id="${entityId}" data-request-id="${requestId}" data-invitation-id="${invitationId}" data-contact-id="${contactId}" data-grouped="${grouped}">
-                            <span class="lyann-notif-icon" aria-hidden="true"><i class="ph ${icon}"></i></span>
-                            <div class="lyann-notif-copy">
-                                ${kindLabel ? `<span class="lyann-notif-kind">${escapeNotificationText(kindLabel)}</span>` : ''}
-                                <div class="lyann-notif-title-row">
-                                    <strong>${title}</strong>
-                                    <span>${timeAgo}</span>
-                                </div>
-                                ${body ? `<p>${body}</p>` : ''}
-                                ${cta ? `<span class="lyann-notif-cta">${cta} →</span>` : ''}
-                                ${n.type === 'REQUEST_CLOSING' && n.entity_id ? `
-                                    <div class="request-lifecycle-actions">
-                                        <button type="button" data-lifecycle="reopen" data-request-id="${entityId}">Rouvrir</button>
-                                        <button type="button" data-lifecycle="pause" data-request-id="${entityId}">Mettre en pause</button>
-                                        <button type="button" data-lifecycle="leave" data-request-id="${entityId}">Laisser fermer</button>
-                                    </div>
-                                ` : ''}
-                            </div>
-                        </div>
-                    `;
-                }).join('')}
+                ` : cards}
             </div>
         </div>
     `;
@@ -445,6 +505,13 @@ function renderNotificationsModal() {
             } catch (err) {
                 if (window.lyannAlert) window.lyannAlert(err.message || 'Action impossible pour le moment.');
             }
+        });
+    });
+
+    modal.querySelectorAll('[data-notif-filter]').forEach((button) => {
+        button.addEventListener('click', () => {
+            notificationListFilter = button.getAttribute('data-notif-filter') || 'all';
+            renderNotificationsModal();
         });
     });
 

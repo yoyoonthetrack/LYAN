@@ -21394,6 +21394,35 @@ body:not(.user-is-logged-out) .feed-guest-cta { display: none; }
     border: none !important;
     opacity: 1;
 }
+.lyann-notif-filters {
+    display: flex;
+    gap: 8px;
+    margin: 4px 0 2px;
+}
+.lyann-notif-filters button {
+    min-height: 36px;
+    padding: 0 12px;
+    border-radius: 999px;
+    border: 1px solid rgba(74, 124, 89, 0.28);
+    background: transparent;
+    color: #1F3827;
+    font: 700 0.8rem/1 Outfit, sans-serif;
+}
+.lyann-notif-filters button[aria-pressed="true"] {
+    background: #124D35;
+    border-color: #124D35;
+    color: #fff;
+}
+.lyann-notif-day {
+    margin: 8px 2px 0;
+    font-size: 0.72rem;
+    font-weight: 800;
+    letter-spacing: 0.02em;
+    color: #6D7B72;
+}
+.notif-item-card.is-action {
+    border-left-color: #F2D475;
+}
 .lyann-notif-mark-all {
     background: none;
     border: none;

@@ -83,16 +83,15 @@ test('database acknowledgement failures remain observable rather than silently s
     assert.match(response.error.message, /QA denied/);
 });
 
-test('UI marks read before first render and waits for persistence before re-hydration', () => {
+test('opening the bell keeps unread items until the member marks them', () => {
     const ui = fs.readFileSync(path.join(__dirname, '../notifications-ui.js'), 'utf8');
     const start = ui.indexOf('function openNotificationsModal()');
-    const end = ui.indexOf('function renderNotificationsModal()', start);
+    const end = ui.indexOf('function notificationCardHtml(', start);
     assert.ok(start >= 0 && end > start, 'bell open function must exist');
     const open = ui.slice(start, end);
-    const mark = open.indexOf('engine?.markAllAsRead?.(currentUserId)');
-    const paint = open.indexOf('renderNotificationsModal()');
-    const ack = open.indexOf('readResult?.persistence');
-    const hydrate = open.indexOf('await engine.hydrateFromServer(currentUserId)');
-    assert.ok(mark >= 0 && paint > mark, 'open must acknowledge before rendering');
-    assert.ok(ack >= 0 && hydrate > ack, 'server hydration must follow acknowledgement');
+    assert.equal(open.includes('markAllAsRead'), false);
+    assert.match(open, /hydrateFromServer/);
+    assert.match(ui, /data-notif-filter="unread"/);
+    assert.match(ui, /Tout marquer comme lu/);
+    assert.match(ui, /btnMarkAllNotifsRead/);
 });

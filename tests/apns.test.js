@@ -9,6 +9,7 @@ const {
     testSendAllowed,
     maskToken,
     interpretApnsStatus,
+    shouldDeactivateApnsToken,
     validDeviceRegistration,
     SOUND_FILE,
     TEST_TITLE,
@@ -86,6 +87,17 @@ test('an unregistered device is deactivated and a missing key does not send', ()
     assert.equal(interpretApnsStatus(410).deactivate, true);
     assert.equal(interpretApnsStatus(400).deactivate, false);
     assert.equal(apnsConfig({}), null);
+});
+
+test('only an unregistered token is deactivated', () => {
+    assert.equal(shouldDeactivateApnsToken(410, 'Unregistered'), true);
+    assert.equal(shouldDeactivateApnsToken(400, 'Unregistered'), true);
+    assert.equal(shouldDeactivateApnsToken(400, 'BadDeviceToken'), false);
+    assert.equal(shouldDeactivateApnsToken(400, 'DeviceTokenNotForTopic'), false);
+    assert.equal(shouldDeactivateApnsToken(400, 'BadTopic'), false);
+    assert.equal(shouldDeactivateApnsToken(403, 'InvalidProviderToken'), false);
+    assert.equal(shouldDeactivateApnsToken(403, 'ExpiredProviderToken'), false);
+    assert.equal(shouldDeactivateApnsToken(0, 'APNS_UNAVAILABLE'), false);
 });
 
 test('the APNs authorization is a three part token and is cached', () => {

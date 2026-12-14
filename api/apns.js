@@ -48,6 +48,12 @@ function interpretApnsStatus(status) {
     return { ok: false, deactivate: false, code: 'APNS_REJECTED' };
 }
 
+// A token Apple has unregistered is dead. A 400 can be the wrong environment,
+// the wrong topic, or a server key: those leave every stored token active.
+function shouldDeactivateApnsToken(status, reason) {
+    return Number(status) === 410 || reason === 'Unregistered';
+}
+
 function isApnsToken(token) {
     return /^[0-9a-f]{64,200}$/i.test(String(token || ''));
 }
@@ -87,6 +93,7 @@ module.exports = {
     testSendAllowed,
     maskToken,
     interpretApnsStatus,
+    shouldDeactivateApnsToken,
     isApnsToken,
     isFcmToken,
     validDeviceRegistration

@@ -188,6 +188,15 @@ async function initMobileHomeDashboard() {
         if (dbSearchInput) {
             dbSearchInput.addEventListener('keydown', (e) => {
                 if (e.key === 'Enter') {
+                    e.preventDefault();
+                    const native = window.Capacitor?.isNativePlatform?.() === true
+                        || document.body.classList.contains('is-native-app')
+                        || document.body.classList.contains('is-android-app');
+                    if (native) {
+                        dbSearchInput.blur();
+                        const keyboard = window.Capacitor?.Plugins?.Keyboard;
+                        if (keyboard && typeof keyboard.hide === 'function') keyboard.hide().catch(() => {});
+                    }
                     const val = dbSearchInput.value.trim();
                     if (val) {
                         if (window.LYANN_ROUTER) window.LYANN_ROUTER.go('explorer', { query: val }); else window.location.href = `results.html?query=${encodeURIComponent(val)}`;

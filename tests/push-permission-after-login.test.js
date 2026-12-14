@@ -23,11 +23,11 @@ function harness(initial) {
         addListener: async (name) => { calls.push(`listen:${name}`); },
         register: async () => { calls.push('register'); }
     };
-    const window = { CURRENT_USER_ID: null };
+    const window = { CURRENT_USER_ID: null, addEventListener() {} };
     const timers = new Set();
     const context = vm.createContext({
         window,
-        document: { body, getElementById: (id) => (ids.has(id) ? {} : null) },
+        document: { body, getElementById: (id) => (ids.has(id) ? {} : null), addEventListener() {} },
         console: { warn() {} },
         setInterval: (fn, ms) => { const t = setInterval(fn, ms); timers.add(t); return t; },
         clearInterval,
@@ -76,6 +76,12 @@ test('after login: prompt only once the welcome curtain and the terms gate are g
     assert.ok(Date.now() - freed >= 1500, 'steady for 1.5 s before the prompt');
     assert.deepEqual(h.calls.slice(0, 4), ['check', 'request', 'channel', 'listen:registration']);
     assert.ok(h.calls.includes('register'));
+});
+
+test('a stored token is sent again once the member is signed in', () => {
+    const retry = core.slice(core.indexOf('const retry = () =>'), core.indexOf('window.addEventListener(\'lyann:auth-state\''));
+    assert.match(retry, /currentPushSessionUser\(\)/);
+    assert.match(retry, /registerPushDevice\(latestPushToken\)/);
 });
 
 test('permission already granted or denied: unchanged, no wait', async () => {

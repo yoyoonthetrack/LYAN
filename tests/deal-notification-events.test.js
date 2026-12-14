@@ -60,11 +60,11 @@ test('2a human messages keep NEW_MESSAGE, push and message badge contract', () =
     assert.match(ui, /refreshMessageBadge/);
 });
 
-test('2a quote_declined is timeline + E4, no dedicated inbox type', () => {
+test('2a quote_declined is a dedicated inbox type and still wakes the dossier', () => {
     const target = policy.eventNotificationPolicy({ message_type: 'quote_declined' });
-    assert.equal(target.decision, 'timeline_only');
+    assert.equal(target.decision, 'dedicated');
     assert.equal(target.createNewMessage, false);
-    assert.equal(target.dedicatedType, null);
+    assert.equal(target.dedicatedType, 'QUOTE_DECLINED');
     assert.equal(target.wakeE4, true);
     assert.match(skipList54(), /quote_declined/);
     assert.doesNotMatch(skipList49(), /quote_declined/);

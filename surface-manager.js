@@ -73,7 +73,12 @@
 
   function dropDocumentScroll() {
     if (!scrollHeld) return;
-    const y = savedScrollY;
+    let y = savedScrollY;
+    const tabReset = window.__lyannTabScrollReset;
+    if (tabReset && tabReset.once && Date.now() < tabReset.until) {
+      y = 0;
+      tabReset.once = false;
+    }
     scrollHeld = false;
     document.documentElement.classList.remove('lyann-scroll-lock');
     document.body.classList.remove('lyann-scroll-lock');

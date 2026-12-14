@@ -47,15 +47,24 @@ function fundsReleasedCopy({ netCents } = {}) {
 }
 
 // Requester: Stripe confirmed the refund. Provider: the stage was refunded to the requester.
-function refundConfirmedCopy({ role, cents } = {}) {
+function refundConfirmedCopy({ role, cents, partial } = {}) {
     if (role === 'provider') {
         return {
-            type: 'MISSION_REFUNDED',
-            title: 'Étape remboursée',
-            body: 'Le paiement de cette étape a été remboursé au demandeur. Aucun versement ne vous est dû pour cette étape.'
+            type: partial ? 'MISSION_REFUND_PARTIAL' : 'MISSION_REFUNDED',
+            title: partial ? 'Remboursement partiel' : 'Étape remboursée',
+            body: partial
+                ? 'Une partie du paiement de cette étape a été remboursée au demandeur.'
+                : 'Le paiement de cette étape a été remboursé au demandeur. Aucun versement ne vous est dû pour cette étape.'
         };
     }
     const amount = eurosFromCents(cents);
+    if (partial) {
+        return {
+            type: 'MISSION_REFUND_PARTIAL',
+            title: 'Remboursement partiel confirmé',
+            body: 'Le remboursement partiel' + (amount ? ' de ' + amount : '') + ' est confirmé par notre prestataire de paiement.'
+        };
+    }
     return {
         type: 'MISSION_REFUND_CONFIRMED',
         title: 'Remboursement confirmé',

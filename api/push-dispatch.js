@@ -19,15 +19,13 @@ async function dispatchPushSend(input) {
     if (!input.apnsConfig) {
         return { ok: false, deactivate: false, code: 'APNS_NOT_CONFIGURED', status: 0 };
     }
-    const result = await input.sendApns({
+    return input.sendApns({
         config: input.apnsConfig,
         deviceToken: input.deviceToken,
         environment: input.environment,
         payload: input.payload,
         apnsId: input.apnsId
     });
-    if (result && result.status === 400) result.deactivate = true;
-    return result;
 }
 
 module.exports = { dispatchPushSend };

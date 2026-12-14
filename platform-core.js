@@ -353,6 +353,26 @@ async function setupNativePushNotifications() {
     const push = getNativePlugin('PushNotifications');
     if (!push) return;
     window.__lyannPushSetupStarted = true;
+    if (!window.__lyannPushRetryBound) {
+        window.__lyannPushRetryBound = true;
+        const retry = () => {
+            // A logout deactivates the server row but the WebView still holds the token.
+            // Re-post that live token once a session exists. Never treat memory as proof
+            // that the server row is still active.
+            if (latestPushToken) {
+                if (currentPushSessionUser()) registerPushDevice(latestPushToken).catch(() => {});
+                return;
+            }
+            window.__lyannPushSetupStarted = false;
+            setupNativePushNotifications();
+        };
+        window.addEventListener('lyann:auth-state', (event) => {
+            if (event.detail && event.detail.authenticated) retry();
+        });
+        document.addEventListener('visibilitychange', () => {
+            if (document.visibilityState === 'visible') retry();
+        });
+    }
     window.LYANN_PUSH = {
         deactivate: deactivatePushDevice,
         sync: function () { return registerPushDevice(latestPushToken); },

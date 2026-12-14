@@ -139,6 +139,7 @@ async function sendFcm({ config, deviceToken, payload, collapseKey, eventType, t
     if (!config || !deviceToken) {
         return { ok: false, deactivate: false, code: 'FCM_NOT_CONFIGURED', status: 0, token: maskToken(deviceToken) };
     }
+    try {
     const now = Number.isFinite(nowSeconds) ? nowSeconds : Math.floor(Date.now() / 1000);
     const bearer = await accessToken(config, now, transport);
     if (!bearer) {
@@ -157,6 +158,9 @@ async function sendFcm({ config, deviceToken, payload, collapseKey, eventType, t
         status: response && response.status || 0,
         token: maskToken(deviceToken)
     };
+    } catch (_) {
+        return { ok: false, deactivate: false, code: 'FCM_UNAVAILABLE', status: 0, token: maskToken(deviceToken) };
+    }
 }
 
 module.exports = {

@@ -36,10 +36,10 @@ test('a funded or settled quote does not ask to configure payouts', () => {
 
 test('the provider is asked to configure as soon as the quote is sent', () => {
     const prompt = payoutPrompt({ role: 'provider', status: 'SENT', readiness: 'none' });
-    assert.equal(prompt.title, 'Pour recevoir ce paiement, configurez votre compte de versement.');
+    assert.equal(prompt.title, 'Complétez votre compte de versement');
     assert.equal(prompt.action, 'Configurer');
     assert.equal(prompt.intent, 'setup');
-    assert.match(prompt.body, /ne pourra pas payer/);
+    assert.match(prompt.body, /recevoir votre rémunération/);
 });
 
 test('an accepted quote tells the provider who is waiting to pay', () => {
@@ -49,9 +49,9 @@ test('an accepted quote tells the provider who is waiting to pay', () => {
         readiness: 'incomplete',
         requesterName: 'Yoann'
     });
-    assert.equal(prompt.title, 'Yoann a accepté votre devis.');
+    assert.equal(prompt.title, 'Complétez votre compte de versement');
     assert.equal(prompt.action, 'Continuer');
-    assert.match(prompt.body, /puisse vous payer/);
+    assert.match(prompt.body, /recevoir votre rémunération/);
 });
 
 test('the payer is told the Lyanneur must configure before any card is asked', () => {

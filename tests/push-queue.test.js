@@ -53,6 +53,32 @@ test('automatic push stays off unless the explicit switch is true', () => {
     assert.equal(automaticPushEnabled({ PUSH_AUTOMATIC_ENABLED: 'true' }), true);
 });
 
+test('a send that throws is recorded and does not leave the drain rejected', async () => {
+    const completed = [];
+    const outcome = await drainQueue({
+        enabled: true,
+        now: NOW,
+        claim: async () => [{
+            id: 'row-1',
+            recipientId: RECIPIENT,
+            eventType: 'NEW_MESSAGE',
+            title: 'LYANN',
+            body: 'Vous avez un nouveau message.',
+            route: 'messages',
+            contactId: SENDER,
+            attempts: 1,
+            maxAttempts: 5
+        }],
+        tokensForUser: async () => [{ id: 'dev', token: 'tok', environment: 'sandbox', platform: 'ios' }],
+        send: async () => { const error = new Error('secret-token-abcdef0123456789'); error.code = 'PGRST204'; throw error; },
+        complete: async (row, settled) => { completed.push({ id: row.id, status: settled.status, lastError: settled.lastError }); }
+    });
+    assert.equal(outcome.code, 'DRAINED');
+    assert.equal(outcome.processed, 1);
+    assert.equal(completed[0].status, 'retry');
+    assert.equal(completed[0].lastError, 'PGRST204');
+});
+
 test('a disabled drain never claims or sends', async () => {
     let claimed = 0;
     let sent = 0;

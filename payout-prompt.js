@@ -79,20 +79,10 @@
         if (readiness !== 'none' && readiness !== 'incomplete') return null;
 
         const action = readiness === 'incomplete' ? 'Continuer' : 'Configurer';
-        if (role === 'provider' && status === 'ACCEPTED') {
-            const requesterName = cleanName(input.requesterName, 'Le demandeur');
-            return {
-                title: requesterName + ' a accepté votre devis.',
-                body: 'Configurez votre compte de versement pour qu’il puisse vous payer.',
-                action: action,
-                intent: 'setup',
-                blockPay: true
-            };
-        }
         if (role === 'provider') {
             return {
-                title: 'Pour recevoir ce paiement, configurez votre compte de versement.',
-                body: 'Les coordonnées bancaires se renseignent dans Finances. Le demandeur ne pourra pas payer tant que ce n’est pas fait.',
+                title: 'Complétez votre compte de versement',
+                body: 'Configurez votre compte pour pouvoir recevoir votre rémunération.',
                 action: action,
                 intent: 'setup',
                 blockPay: true

@@ -783,6 +783,12 @@
         if (list) inboxScrollTop = list.scrollTop;
     }
 
+    function resetInboxScroll() {
+        inboxScrollTop = 0;
+        const list = document.getElementById('chatContactsList');
+        if (list) list.scrollTop = 0;
+    }
+
     function noteThreadHistory(contactId) {
         const state = { lyannMessaging: 'thread', contactId: String(contactId || '') };
         if (threadHistoryPushed) {
@@ -828,10 +834,12 @@
             if (!button.getAttribute('aria-label')) button.setAttribute('aria-label', 'Envoyer le message');
         });
         const list = document.getElementById('chatContactsList');
-        const keepRows = options.restore && list && list.querySelector('.chat-contact-item');
+        if (options.scrollTop) inboxScrollTop = 0;
+        const keepRows = !options.scrollTop && options.restore && list && list.querySelector('.chat-contact-item');
         if (!keepRows) await renderConversationList();
         if (epoch !== window.__lyannNavEpoch) return false;
-        if (keepRows) {
+        if (options.scrollTop && list) list.scrollTop = 0;
+        else if (keepRows) {
             applyInboxView();
             list.scrollTop = inboxScrollTop;
         }
@@ -1010,6 +1018,19 @@
                     || (options.direct ? { direct: true } : null));
             await legacyOpenConversation(name, avatar, contactId, threadNeed);
             if (openToken !== window.__lyannOpenToken || !document.body.classList.contains('chat-conversation-open')) return true;
+            if (!supportThread && options.scopeSource === 'notification' && (options.requestId || options.missionId || options.milestoneId)) {
+                const surfaces = window.LYANN_MISSION_SURFACES;
+                if (surfaces && typeof surfaces.openDossier === 'function') {
+                    try {
+                        await surfaces.openDossier({
+                            requestId: options.requestId || null,
+                            invitationId: options.invitationId || null,
+                            missionId: options.missionId || null,
+                            milestoneId: options.milestoneId || null
+                        });
+                    } catch (_) {}
+                }
+            }
             const l = layout();
             if (l) {
                 l.classList.add('mobile-conversation-active', 'has-active-conversation');
@@ -1347,7 +1368,8 @@
         hideAllChildSurfaces,
         openChildSurface,
         renderConversationList,
-        openMissionFromChat
+        openMissionFromChat,
+        resetInboxScroll
     };
     window.LYANN_MESSAGING = api;
 
@@ -1520,6 +1542,20 @@
     document.addEventListener('input', (event) => {
         if (event.target && event.target.id === 'chatSearchInput') applyInboxView();
     });
+    document.addEventListener('keydown', (event) => {
+        if (event.key !== 'Enter' || event.shiftKey || event.isComposing || event.repeat) return;
+        const input = event.target;
+        if (!input || input.id !== 'chatSearchInput') return;
+        event.preventDefault();
+        const native = window.Capacitor?.isNativePlatform?.() === true
+            || document.body?.classList?.contains('is-native-app')
+            || document.body?.classList?.contains('is-android-app');
+        if (!native) return;
+        input.blur();
+        document.body?.classList?.remove('keyboard-open');
+        const keyboard = window.Capacitor?.Plugins?.Keyboard;
+        if (keyboard && typeof keyboard.hide === 'function') keyboard.hide().catch(() => {});
+    }, true);
 
     window.addEventListener('lyann:chat-read', (event) => {
         const detail = event.detail || {};

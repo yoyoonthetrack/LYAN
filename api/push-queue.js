@@ -127,7 +127,13 @@ function routeFor(event) {
         milestoneId: event.milestoneId || event.milestone_id || null
     }, { viewerId: event.recipientId });
 
-    if (type === 'PAYOUT_READY') return routeIdsFromTarget({ ...parsed, route: 'finances', contactId: null, requestId: null }, 'finances');
+    if (type === 'PAYOUT_ACCOUNT_ACTIVE' || type === 'PAYOUT_BANK_PAID' || type === 'PAYOUT_BANK_FAILED') {
+        return routeIdsFromTarget({ ...parsed, route: 'finances', contactId: null, requestId: null }, 'finances');
+    }
+    if (type === 'PAYOUT_READY') {
+        if (parsed.contactId && parsed.requestId) return routeIdsFromTarget({ ...parsed, route: 'messages' }, 'messages');
+        return routeIdsFromTarget({ ...parsed, route: 'finances', contactId: null, requestId: null }, 'finances');
+    }
     if (type === 'OPPORTUNITY') {
         const requestId = parsed.requestId || (isUuid(event.requestId) ? event.requestId : null) || (isUuid(event.entityId) ? event.entityId : null);
         return routeIdsFromTarget({ ...parsed, route: 'mission', contactId: null, requestId }, 'mission');
@@ -255,6 +261,14 @@ function isDeliveryExpired(row, now) {
     return Number(row.expiresAt) <= now;
 }
 
+function keepNewerDeviceToken(existing, incomingToken, now) {
+    if (!existing || existing.active === false || !existing.token || !incomingToken || existing.token === incomingToken) return false;
+    const updated = Date.parse(existing.updated_at || existing.updatedAt || '');
+    if (!Number.isFinite(updated)) return false;
+    const clock = Number.isFinite(now) ? now : Date.now();
+    return clock >= updated && clock - updated < 120000;
+}
+
 function claimable(row, now) {
     if (!row) return false;
     if (isDeliveryExpired(row, now)) return false;
@@ -342,6 +356,7 @@ async function drainQueue(options) {
     const bokantajOpen = typeof options.bokantajEnabled === 'boolean' ? options.bokantajEnabled : features.bokantajEnabled(process.env);
     let processed = 0;
     for (const row of rows) {
+        try {
         if (isDeliveryExpired(row, now)) {
             await options.complete(row, { status: 'skipped', lastError: 'EXPIRED', nextAttemptAt: null });
             processed += 1;
@@ -397,17 +412,32 @@ async function drainQueue(options) {
                 ok: Boolean(result && result.ok),
                 code: result && result.code,
                 deactivate: Boolean(result && result.deactivate),
-                deviceId: device.id
+                deviceId: device.id,
+                token: device.token || null
             });
         }
         const settled = settleDelivery(row, sends, now);
         if (settled.deactivateIds.length && options.deactivateTokens) {
-            await options.deactivateTokens(settled.deactivateIds);
+            await options.deactivateTokens(settled.deactivateIds, sends);
         }
         await options.complete(row, settled);
         processed += 1;
+        } catch (error) {
+            const failure = safeDrainFailure(error);
+            console.error(JSON.stringify({ scope: 'push_drain', code: 'PUSH_ROW_FAILED', cause: failure.code }));
+            try {
+                await options.complete(row, settleDelivery(row, [{ ok: false, code: failure.code }], now));
+            } catch (_) {}
+            processed += 1;
+        }
     }
     return { enabled: true, processed, code: 'DRAINED' };
+}
+
+function safeDrainFailure(error) {
+    const raw = String(error && (error.code || error.name) || 'PUSH_DRAIN_FAILED');
+    const code = raw.replace(/[^A-Za-z0-9_]/g, '').slice(0, 48) || 'PUSH_DRAIN_FAILED';
+    return { code };
 }
 
 module.exports = {
@@ -422,6 +452,8 @@ module.exports = {
     LOCK_STALE_MS,
     MAX_ATTEMPTS,
     PUSH_TYPES,
+    keepNewerDeviceToken,
+    safeDrainFailure,
     automaticPushEnabled,
     cronAuthorized,
     pushAudience,

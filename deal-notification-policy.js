@@ -198,18 +198,29 @@
             parsed.scopeSource = first ? 'notification' : 'legacy';
             return parsed;
         }
-        if (type === 'NEW_MESSAGE' || entityType === 'conversation') {
+        if (type === 'NEW_MESSAGE' || (entityType === 'conversation' && type !== 'PAYOUT_READY')) {
             parsed.contactId = first;
             return parsed;
         }
-        if (type === 'PAYOUT_READY') return parsed;
-        if (type === 'OPPORTUNITY' || type === 'REQUEST_CLOSING' || entityType === 'request') {
-            parsed.requestId = first;
+        if (type === 'PAYOUT_READY') {
+            parsed.contactId = first;
+            parsed.requestId = second;
+            parsed.scopeSource = second ? 'notification' : 'legacy';
+            return parsed;
+        }
+        if (type === 'PAYOUT_ACCOUNT_ACTIVE' || type === 'PAYOUT_BANK_PAID' || type === 'PAYOUT_BANK_FAILED') {
+            return parsed;
+        }
+        if (entityType === 'mission') {
+            parsed.contactId = second ? first : null;
+            parsed.missionId = second || first;
+            parsed.requestId = third;
             parsed.scopeSource = first ? 'notification' : 'legacy';
             return parsed;
         }
-        if (entityType === 'mission' && first && !second) {
-            parsed.missionId = first;
+        if (type === 'OPPORTUNITY' || type === 'REQUEST_CLOSING' || entityType === 'request') {
+            parsed.requestId = first;
+            parsed.scopeSource = first ? 'notification' : 'legacy';
             return parsed;
         }
         if (type === 'PAYMENT_FAILED') {
@@ -301,10 +312,31 @@
                 paymentFailedFallback = true;
             }
         }
-        if (type === 'PAYOUT_READY') {
+        if (type === 'PAYOUT_ACCOUNT_ACTIVE' || type === 'PAYOUT_BANK_PAID' || type === 'PAYOUT_BANK_FAILED') {
             contactId = null;
             requestId = null;
+            quoteId = null;
+            missionId = null;
+            milestoneId = null;
             route = 'finances';
+            scopeSource = 'notification';
+        }
+        if (type === 'PAYOUT_READY') {
+            const entityParts = String(input.entity_id || input.entityId || '').split(':').map(asUuid);
+            const entityContact = entityParts[0] || null;
+            const entityRequest = entityParts[1] || null;
+            const explicitMission = input.version === 1 && input.route === 'messages' && contactId && requestId;
+            if (explicitMission) {
+                route = 'messages';
+            } else if (entityContact && entityRequest) {
+                contactId = entityContact;
+                requestId = entityRequest;
+                route = 'messages';
+            } else {
+                contactId = null;
+                requestId = null;
+                route = 'finances';
+            }
             scopeSource = 'notification';
         }
         if (type === 'REQUEST_CLOSING') {
@@ -332,7 +364,14 @@
             resolution = requestId ? 'exact' : 'missing';
             navigate = false;
             code = 'request_closing';
-        } else if (type === 'PAYOUT_READY' || (type === 'PAYMENT_FAILED' && route === 'finances')) {
+        } else if (
+            type === 'PAYOUT_READY'
+            || type === 'PAYOUT_ACCOUNT_ACTIVE'
+            || type === 'PAYOUT_BANK_PAID'
+            || type === 'PAYOUT_BANK_FAILED'
+            || (type === 'PAYMENT_FAILED' && route === 'finances')
+            || route === 'finances'
+        ) {
             resolution = 'exact';
             navigate = true;
             if (paymentFailedFallback) code = 'payment_failed_finances';
@@ -425,12 +464,30 @@
 
         if (parsed.code === 'self') return parsed;
 
-        if (parsed.type === 'PAYOUT_READY') {
+        if (parsed.type === 'PAYOUT_ACCOUNT_ACTIVE' || parsed.type === 'PAYOUT_BANK_PAID' || parsed.type === 'PAYOUT_BANK_FAILED') {
             parsed.route = 'finances';
             parsed.requestId = null;
             parsed.contactId = null;
             parsed.resolution = 'exact';
             parsed.navigate = true;
+            parsed.access = accessCheckPlan(parsed);
+            return parsed;
+        }
+        if (parsed.type === 'PAYOUT_READY') {
+            const entityParts = String(input.entity_id || input.entityId || '').split(':').map(asUuid);
+            const keepsMission = parsed.route === 'messages' && parsed.contactId && parsed.requestId
+                && (entityParts[1] || (input.version === 1 && input.route === 'messages'));
+            if (keepsMission) {
+                parsed.route = 'messages';
+                parsed.resolution = 'exact';
+                parsed.navigate = true;
+            } else {
+                parsed.route = 'finances';
+                parsed.requestId = null;
+                parsed.contactId = null;
+                parsed.resolution = 'exact';
+                parsed.navigate = true;
+            }
             parsed.access = accessCheckPlan(parsed);
             return parsed;
         }
@@ -656,13 +713,10 @@
         };
         if (target.conversationId) payload.conversationId = target.conversationId;
         if (target.quoteId) payload.quoteId = target.quoteId;
-        if (target.resolution === 'exact' || target.resolution === 'unique') {
-            if (target.requestId) payload.requestId = target.requestId;
-            if (target.invitationId) payload.invitationId = target.invitationId;
-            if (target.missionId) payload.missionId = target.missionId;
-            if (target.quoteId) payload.quoteId = target.quoteId;
-            if (target.milestoneId) payload.milestoneId = target.milestoneId;
-        }
+        if (target.requestId) payload.requestId = target.requestId;
+        if (target.invitationId) payload.invitationId = target.invitationId;
+        if (target.missionId) payload.missionId = target.missionId;
+        if (target.milestoneId) payload.milestoneId = target.milestoneId;
         return payload;
     }
 
@@ -778,7 +832,28 @@
             return { kind: 'deal', createNewMessage: false, dedicatedType: 'WORK_TO_VALIDATE', wakeE4: true, decision: 'dedicated' };
         }
         if (type === 'quote_declined') {
-            return { kind: 'deal', createNewMessage: false, dedicatedType: null, wakeE4: true, decision: 'timeline_only' };
+            return { kind: 'deal', createNewMessage: false, dedicatedType: 'QUOTE_DECLINED', wakeE4: true, decision: 'dedicated' };
+        }
+        if (type === 'payment_requested') {
+            return { kind: 'deal', createNewMessage: false, dedicatedType: 'PAYMENT_REQUESTED', wakeE4: true, decision: 'dedicated' };
+        }
+        if (type === 'payment_secured') {
+            return { kind: 'deal', createNewMessage: false, dedicatedType: 'MISSION_PAYMENT_SECURED', wakeE4: true, decision: 'dedicated' };
+        }
+        if (type === 'mission_started') {
+            return { kind: 'deal', createNewMessage: false, dedicatedType: 'MISSION_STARTED', wakeE4: true, decision: 'dedicated' };
+        }
+        if (type === 'mission_completed') {
+            return { kind: 'deal', createNewMessage: false, dedicatedType: 'MISSION_COMPLETED', wakeE4: true, decision: 'dedicated' };
+        }
+        if (type === 'funds_released') {
+            return { kind: 'deal', createNewMessage: false, dedicatedType: 'MISSION_PAYMENT_RELEASED', wakeE4: true, decision: 'dedicated' };
+        }
+        if (type === 'review_requested') {
+            return { kind: 'deal', createNewMessage: false, dedicatedType: 'REVIEW_REQUEST', wakeE4: true, decision: 'dedicated' };
+        }
+        if (type === 'review_submitted') {
+            return { kind: 'deal', createNewMessage: false, dedicatedType: 'REVIEW_RECEIVED', wakeE4: true, decision: 'dedicated' };
         }
         if (type === 'payment_failed') {
             return {
@@ -965,6 +1040,150 @@
         return 'Ce contenu n’est plus accessible.';
     }
 
+    const PRESENTATION = {
+        QUOTE_RECEIVED: { category: 'action', icon: 'ph-file-text', label: 'Devis reçu', cta: 'Voir le devis', resolves: ['MISSION_ACCEPTED', 'QUOTE_DECLINED', 'QUOTE_REFUSED', 'QUOTE_WITHDRAWN'] },
+        QUOTE_DECLINED: { category: 'important', icon: 'ph-x-circle', label: 'Devis refusé', cta: 'Voir le dossier' },
+        QUOTE_REFUSED: { category: 'important', icon: 'ph-x-circle', label: 'Devis refusé', cta: 'Voir le dossier' },
+        QUOTE_WITHDRAWN: { category: 'important', icon: 'ph-arrow-u-up-left', label: 'Devis retiré', cta: 'Voir le dossier' },
+        PAYMENT_REQUESTED: { category: 'action', icon: 'ph-credit-card', label: 'Paiement demandé', cta: 'Voir le paiement', resolves: ['MISSION_PAYMENT_SECURED', 'PAYMENT_FAILED'] },
+        MISSION_PAYMENT_SECURED: { category: 'important', icon: 'ph-lock-key', label: 'Paiement sécurisé', cta: 'Voir le dossier' },
+        PAYMENT_FAILED: { category: 'action', icon: 'ph-warning-circle', label: 'Paiement à reprendre', cta: 'Voir le paiement', resolves: ['MISSION_PAYMENT_SECURED'] },
+        MISSION_STARTED: { category: 'important', icon: 'ph-play-circle', label: 'Prestation commencée', cta: 'Voir le dossier' },
+        WORK_TO_VALIDATE: { category: 'action', icon: 'ph-check-square', label: 'Prestation à valider', cta: 'Valider la prestation', resolves: ['MISSION_PAYMENT_RELEASED', 'MISSION_COMPLETED', 'MISSION_REFUNDED', 'MISSION_REFUND_CONFIRMED'] },
+        MISSION_CANCEL_REQUESTED: { category: 'action', icon: 'ph-arrow-u-up-left', label: 'Annulation demandée', cta: 'Voir la demande', resolves: ['MISSION_CANCEL_ACCEPTED', 'MISSION_CANCEL_REFUSED'] },
+        CANCELLATION_REQUESTED: { category: 'action', icon: 'ph-arrow-u-up-left', label: 'Annulation demandée', cta: 'Voir la demande', resolves: ['MISSION_CANCEL_ACCEPTED', 'MISSION_CANCEL_REFUSED', 'CANCELLATION_ACCEPTED', 'CANCELLATION_REFUSED'] },
+        MISSION_CANCEL_ACCEPTED: { category: 'important', icon: 'ph-check-circle', label: 'Annulation acceptée', cta: 'Voir le dossier' },
+        MISSION_CANCEL_REFUSED: { category: 'important', icon: 'ph-x-circle', label: 'Annulation refusée', cta: 'Voir le dossier' },
+        AGREEMENT_PROPOSED: { category: 'action', icon: 'ph-handshake', label: 'Accord proposé', cta: 'Voir l’accord', resolves: ['AGREEMENT_ACCEPTED', 'AGREEMENT_REFUSED', 'MISSION_CANCEL_ACCEPTED', 'MISSION_CANCEL_REFUSED'] },
+        MISSION_DISPUTE_OPENED: { category: 'important', icon: 'ph-scales', label: 'Litige ouvert', cta: 'Voir le litige' },
+        MISSION_DISPUTE_RECEIVED: { category: 'important', icon: 'ph-scales', label: 'Litige ouvert', cta: 'Voir le litige' },
+        MISSION_DISPUTE_REVIEW: { category: 'important', icon: 'ph-scales', label: 'Litige en examen', cta: 'Voir le litige' },
+        MISSION_DISPUTE_RESOLVED_CLIENT: { category: 'important', icon: 'ph-scales', label: 'Litige résolu', cta: 'Voir la décision' },
+        MISSION_DISPUTE_RESOLVED_PROVIDER: { category: 'important', icon: 'ph-scales', label: 'Litige résolu', cta: 'Voir la décision' },
+        MISSION_DISPUTE_RESOLVED_PARTIAL: { category: 'important', icon: 'ph-scales', label: 'Litige résolu', cta: 'Voir la décision' },
+        MISSION_DISPUTE_SETTLEMENT_DECIDED: { category: 'important', icon: 'ph-scales', label: 'Répartition décidée', cta: 'Voir la décision' },
+        MISSION_DISPUTE_SETTLEMENT_EXECUTED: { category: 'important', icon: 'ph-scales', label: 'Litige réglé', cta: 'Voir le dossier' },
+        MISSION_REFUND_CONFIRMED: { category: 'important', icon: 'ph-arrow-counter-clockwise', label: 'Remboursement confirmé', cta: 'Voir le remboursement' },
+        MISSION_REFUND_PARTIAL: { category: 'important', icon: 'ph-arrow-counter-clockwise', label: 'Remboursement partiel', cta: 'Voir le remboursement' },
+        MISSION_REFUNDED: { category: 'important', icon: 'ph-arrow-counter-clockwise', label: 'Étape remboursée', cta: 'Voir le dossier' },
+        MISSION_PAYMENT_RELEASED: { category: 'important', icon: 'ph-coins', label: 'Rémunération libérée', cta: 'Voir le dossier' },
+        PAYOUT_BANK_PAID: { category: 'important', icon: 'ph-bank', label: 'Virement effectué', cta: 'Ouvrir Finances' },
+        PAYOUT_BANK_FAILED: { category: 'action', icon: 'ph-bank', label: 'Virement à vérifier', cta: 'Ouvrir Finances', resolves: ['PAYOUT_BANK_PAID'] },
+        PAYOUT_READY: { category: 'action', icon: 'ph-bank', label: 'Paiement débloqué', cta: 'Ouvrir la mission', resolves: ['MISSION_PAYMENT_SECURED'] },
+        PAYOUT_INCOMPLETE: { category: 'action', icon: 'ph-bank', label: 'Compte de versement', cta: 'Compléter le compte', resolves: ['PAYOUT_ACCOUNT_ACTIVE', 'PAYOUT_READY'] },
+        PAYOUT_ACCOUNT_ACTIVE: { category: 'info', icon: 'ph-bank', label: 'Compte de versement actif', cta: 'Ouvrir Finances' },
+        MISSION_ACCEPTED: { category: 'important', icon: 'ph-flag-checkered', label: 'Mission acceptée', cta: 'Voir le dossier' },
+        MISSION_COMPLETED: { category: 'important', icon: 'ph-flag-checkered', label: 'Mission terminée', cta: 'Voir le dossier' },
+        MISSION_CANCELLED: { category: 'important', icon: 'ph-flag-checkered', label: 'Mission annulée', cta: 'Voir le dossier' },
+        REVIEW_REQUEST: { category: 'action', icon: 'ph-star', label: 'Avis à laisser', cta: 'Laisser un avis', resolves: ['REVIEW', 'REVIEW_RECEIVED'] },
+        REVIEW: { category: 'info', icon: 'ph-star', label: 'Nouvel avis', cta: 'Voir l’avis' },
+        REVIEW_RECEIVED: { category: 'info', icon: 'ph-star', label: 'Nouvel avis', cta: 'Voir l’avis' },
+        REQUEST_PUBLISHED: { category: 'info', icon: 'ph-megaphone', label: 'Annonce publiée', cta: 'Voir l’annonce' },
+        OPPORTUNITY: { category: 'info', icon: 'ph-handshake', label: 'Annonce correspondante', cta: 'Voir l’annonce' }
+    };
+
+    function notificationPresentation(type) {
+        return PRESENTATION[String(type || '').toUpperCase()] || null;
+    }
+
+    function notificationAnchors(notif) {
+        const raw = notif && notif.entity_id != null ? String(notif.entity_id) : '';
+        const fromEntity = raw.split(':').map(asUuid).filter(Boolean);
+        ['request_id', 'requestId', 'quote_id', 'quoteId', 'milestone_id', 'milestoneId', 'mission_id', 'missionId'].forEach((key) => {
+            const id = asUuid(notif && notif[key]);
+            if (id && fromEntity.indexOf(id) === -1) fromEntity.push(id);
+        });
+        return fromEntity;
+    }
+
+    const VALIDATION_OPEN = new Set(['COMPLETED']);
+    const PAYMENT_MOVED = new Set(['FUNDED', 'IN_PROGRESS', 'COMPLETED', 'VALIDATED', 'RELEASED', 'APPROVED']);
+    const QUOTE_STILL_OPEN = new Set(['SENT', 'VIEWED', 'REVISED']);
+
+    function quotesOf(resources) {
+        if (!resources || Array.isArray(resources)) return [];
+        return Array.isArray(resources.quotes) ? resources.quotes : [];
+    }
+
+    function milestoneById(resources, id) {
+        if (!id) return null;
+        const quotes = quotesOf(resources);
+        for (let i = 0; i < quotes.length; i += 1) {
+            const milestones = quotes[i] && quotes[i].milestones;
+            if (!Array.isArray(milestones)) continue;
+            for (let j = 0; j < milestones.length; j += 1) {
+                if (milestones[j] && String(milestones[j].id) === String(id)) {
+                    return { quote: quotes[i], milestone: milestones[j] };
+                }
+            }
+        }
+        return null;
+    }
+
+    function quoteById(resources, id) {
+        if (!id) return null;
+        return quotesOf(resources).find((quote) => quote && String(quote.id) === String(id)) || null;
+    }
+
+    // A later notification is not a business state. Unknown rows stay in À faire.
+    function actionCompletedByResource(type, notif, resources) {
+        const anchors = notificationAnchors(notif);
+        if (type === 'QUOTE_RECEIVED') {
+            const quote = quoteById(resources, anchors[1] || anchors[0]);
+            return Boolean(quote && !QUOTE_STILL_OPEN.has(String(quote.status || '').toUpperCase()));
+        }
+        if (type === 'WORK_TO_VALIDATE') {
+            const found = milestoneById(resources, anchors[1]);
+            if (!found) return false;
+            return !VALIDATION_OPEN.has(String(found.milestone.status || '').toUpperCase());
+        }
+        if (type === 'PAYMENT_FAILED' || type === 'PAYMENT_REQUESTED') {
+            const found = milestoneById(resources, anchors[1]);
+            if (!found) return false;
+            return PAYMENT_MOVED.has(String(found.milestone.status || '').toUpperCase());
+        }
+        if (type === 'MISSION_CANCEL_REQUESTED' || type === 'CANCELLATION_REQUESTED' || type === 'AGREEMENT_PROPOSED') {
+            const found = milestoneById(resources, anchors[1]);
+            if (!found) return false;
+            const status = String(found.milestone.cancellation_status || '').toUpperCase();
+            return status === 'ACCEPTED' || status === 'REFUSED';
+        }
+        if (type === 'PAYOUT_READY') {
+            const requestId = anchors[1];
+            if (!requestId) return false;
+            const related = quotesOf(resources).filter((quote) => quote && String(quote.request_id || quote.requestId || '') === String(requestId));
+            if (!related.length) return false;
+            return related.every((quote) => quoteStillNeedsPayoutLocal(quote) === false);
+        }
+        if (type === 'PAYOUT_INCOMPLETE') {
+            const readiness = resources.readiness && resources.readiness[anchors[0]];
+            return readiness === 'active';
+        }
+        return false;
+    }
+
+    function quoteStillNeedsPayoutLocal(quote) {
+        if (typeof require === 'function') {
+            try {
+                const payout = require('./payout-prompt');
+                if (payout && typeof payout.quoteStillNeedsPayout === 'function') return payout.quoteStillNeedsPayout(quote);
+            } catch (_) {}
+        }
+        const root = typeof window !== 'undefined' ? window : globalThis;
+        const live = root.LYANN_PAYOUT_PROMPT;
+        if (live && typeof live.quoteStillNeedsPayout === 'function') return live.quoteStillNeedsPayout(quote);
+        return true;
+    }
+
+    function actionStillPending(notif, resources) {
+        const type = String(notif && notif.type || '').toUpperCase();
+        if (type.indexOf('REMINDER_') === 0) return true;
+        const spec = PRESENTATION[type];
+        if (!spec || spec.category !== 'action') return false;
+        if (!resources || Array.isArray(resources)) return true;
+        return !actionCompletedByResource(type, notif, resources);
+    }
+
     function paymentFailedTransitionGate(state) {
         const hasProducer = Boolean(state && state.hasDedicatedProducer);
         const skipFailed = Boolean(state && state.skipPaymentFailedNewMessage);
@@ -1014,6 +1233,8 @@
         isTechnicalPaymentRetry,
         isDistinctPaymentFailure,
         buildPaymentFailedNotification,
-        paymentFailedTransitionGate
+        paymentFailedTransitionGate,
+        notificationPresentation,
+        actionStillPending
     };
 });

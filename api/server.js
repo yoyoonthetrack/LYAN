@@ -186,7 +186,7 @@ const {
 const { apnsConfig, describeApnsKey, sendApns } = require('./apns-send');
 const { fcmConfig, sendFcm } = require('./fcm-send');
 const { dispatchPushSend } = require('./push-dispatch');
-const { automaticPushEnabled, cronAuthorized, drainQueue, pushAudience } = require('./push-queue');
+const { automaticPushEnabled, cronAuthorized, drainQueue, pushAudience, keepNewerDeviceToken, safeDrainFailure } = require('./push-queue');
 const { buildHtml, injectIsolatedSupabaseConfig } = require('../shared-html-build');
 if (process.env.LYANN_DOTENV_PATH) {
     require('dotenv').config({ path: process.env.LYANN_DOTENV_PATH, override: true });
@@ -657,6 +657,15 @@ app.post('/v1/notifications/devices', async (req, res) => {
     if (!user) return res.status(401).json({ error: 'Authentification requise.' });
     const registration = validDeviceRegistration(req.body || {});
     if (!registration.ok) return res.status(400).json({ code: registration.code, error: 'Appareil invalide.' });
+    const currentDevice = await supabaseAdmin.from('device_push_tokens')
+        .select('token, updated_at, active')
+        .eq('user_id', user.id)
+        .eq('installation_id', registration.installationId)
+        .maybeSingle();
+    if (currentDevice.error) return res.status(500).json({ error: 'Enregistrement impossible.' });
+    if (keepNewerDeviceToken(currentDevice.data, registration.token, Date.now())) {
+        return res.json({ success: true });
+    }
     const releasedAt = new Date().toISOString();
     const released = await supabaseAdmin.from('device_push_tokens').update({
         active: false,
@@ -771,7 +780,7 @@ async function handlePushDrain(req, res) {
                     .filter((id) => /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(id));
                 if (quoteIds.length) {
                     const quotes = await supabaseAdmin.from('quotes').select('id,conversation_id,request_id').in('id', quoteIds);
-                    if (quotes.error) throw quotes.error;
+                    if (!quotes.error) {
                     const byId = new Map((quotes.data || []).map((quote) => [quote.id, quote]));
                     rows.forEach((row) => {
                         if (row.eventType !== 'QUOTE_RECEIVED') return;
@@ -781,6 +790,7 @@ async function handlePushDrain(req, res) {
                         row.conversationId = quote.conversation_id || null;
                         if (!row.requestId && quote.request_id) row.requestId = quote.request_id;
                     });
+                    }
                 }
                 return rows;
             },
@@ -805,12 +815,18 @@ async function handlePushDrain(req, res) {
                 sendApns,
                 sendFcm
             }),
-            deactivateTokens: async (ids) => {
-                if (!ids.length) return;
-                await supabaseAdmin.from('device_push_tokens').update({
-                    active: false,
-                    updated_at: new Date().toISOString()
-                }).in('id', ids);
+            deactivateTokens: async (ids, sends) => {
+                const rows = (sends || []).filter((item) => item && item.deactivate && item.deviceId);
+                const targets = rows.length ? rows : (ids || []).map((id) => ({ deviceId: id }));
+                for (const item of targets) {
+                    if (!item.deviceId) continue;
+                    let query = supabaseAdmin.from('device_push_tokens').update({
+                        active: false,
+                        updated_at: new Date().toISOString()
+                    }).eq('id', item.deviceId).eq('active', true);
+                    if (item.token) query = query.eq('token', item.token);
+                    await query;
+                }
             },
             complete: async (row, settled) => {
                 if (!row.lockToken) return;
@@ -824,8 +840,9 @@ async function handlePushDrain(req, res) {
             }
         });
         return res.json({ success: true, enabled: true, processed: outcome.processed, code: outcome.code });
-    } catch (_) {
-        console.error(JSON.stringify({ scope: 'push_drain', code: 'PUSH_QUEUE_UNAVAILABLE' }));
+    } catch (error) {
+        const failure = safeDrainFailure(error);
+        console.error(JSON.stringify({ scope: 'push_drain', code: 'PUSH_QUEUE_UNAVAILABLE', cause: failure.code }));
         return res.status(503).json({ code: 'PUSH_QUEUE_UNAVAILABLE', error: 'File indisponible.' });
     }
 }
@@ -868,7 +885,7 @@ app.post('/v1/notifications/push-test', async (req, res) => {
         return res.status(503).json({ code: result.code, error: 'Notifications non configurées.' });
     }
     if (result && result.deactivate) {
-        await supabaseAdmin.from('device_push_tokens').update({ active: false, updated_at: new Date().toISOString() }).eq('id', device.id);
+        await supabaseAdmin.from('device_push_tokens').update({ active: false, updated_at: new Date().toISOString() }).eq('id', device.id).eq('token', device.token);
     }
     console.log(JSON.stringify({
         scope: device.platform === 'android' ? 'fcm_test' : 'apns_test',
@@ -1186,8 +1203,8 @@ async function conversationIdForQuote(quote) {
     return data && data.conversation_id ? data.conversation_id : null;
 }
 
-async function notifyPayoutReady(requesterId, providerId, copy) {
-    const entityId = String(providerId);
+async function notifyPayoutReady(requesterId, providerId, copy, requestId) {
+    const entityId = requestId ? String(providerId) + ':' + String(requestId) : String(providerId);
     const { error } = await supabaseAdmin.rpc('lyann_insert_notification', {
         p_user_id: requesterId,
         p_type: 'PAYOUT_READY',
@@ -1215,6 +1232,64 @@ async function notifyPayoutReady(requesterId, providerId, copy) {
     });
 }
 
+async function notifyBankPayout(payout) {
+    try {
+        const accountId = payout && payout.record && payout.record.stripe_account_id;
+        const payoutId = payout && payout.record && payout.record.stripe_payout_id;
+        if (!accountId || accountId === 'unscoped' || !payoutId) return;
+        const paid = payout.code === 'BANK_PAYOUT_PAID';
+        let userId = null;
+        const profile = await supabaseAdmin.from('profiles').select('id').eq('stripe_account_id', accountId).maybeSingle();
+        userId = profile.data && profile.data.id;
+        if (!userId) {
+            const mapped = await supabaseAdmin.from('lyann_connect_accounts').select('user_id').eq('stripe_account_id', accountId).maybeSingle();
+            userId = mapped.data && mapped.data.user_id;
+        }
+        if (!userId) return;
+        await supabaseAdmin.rpc('lyann_insert_notification', {
+            p_user_id: userId,
+            p_type: paid ? 'PAYOUT_BANK_PAID' : 'PAYOUT_BANK_FAILED',
+            p_title: paid ? 'Virement effectué' : 'Virement à vérifier',
+            p_body: paid
+                ? 'Votre virement bancaire est confirmé. Le détail est dans Finances.'
+                : 'Le virement bancaire n’a pas abouti. Vous pouvez le vérifier dans Finances.',
+            p_entity_type: 'payout',
+            p_entity_id: String(payoutId)
+        });
+    } catch (_) {
+        console.error(JSON.stringify({ scope: 'bank_payout_notice', code: 'NOTICE_FAILED' }));
+    }
+}
+
+async function notifyPayoutAccountActive(providerId) {
+    const entityId = String(providerId);
+    const title = 'Compte de versement actif';
+    const body = 'Votre compte est prêt. Vous pouvez suivre vos versements dans Finances.';
+    const { error } = await supabaseAdmin.rpc('lyann_insert_notification', {
+        p_user_id: providerId,
+        p_type: 'PAYOUT_ACCOUNT_ACTIVE',
+        p_title: title,
+        p_body: body,
+        p_entity_type: 'payout_account',
+        p_entity_id: entityId
+    });
+    if (!error) return;
+    const existing = await supabaseAdmin.from('notifications').select('id')
+        .eq('user_id', providerId)
+        .eq('type', 'PAYOUT_ACCOUNT_ACTIVE')
+        .eq('entity_id', entityId)
+        .maybeSingle();
+    if (existing.data) return;
+    await supabaseAdmin.from('notifications').insert({
+        user_id: providerId,
+        type: 'PAYOUT_ACCOUNT_ACTIVE',
+        title,
+        body,
+        entity_type: 'payout_account',
+        entity_id: entityId
+    });
+}
+
 async function announcePayoutReady(providerId) {
     try {
         const { data: profile } = await supabaseAdmin
@@ -1223,9 +1298,10 @@ async function announcePayoutReady(providerId) {
             .eq('id', providerId)
             .maybeSingle();
         if (!profile) return;
+        await notifyPayoutAccountActive(providerId);
         const { data: quotes, error } = await supabaseAdmin
             .from('quotes')
-            .select('id, status, requester_id, provider_id, conversation_id, request_invitation_id')
+            .select('id, status, requester_id, provider_id, conversation_id, request_invitation_id, request_id')
             .eq('provider_id', providerId)
             .in('status', ['SENT', 'ACCEPTED'])
             .order('created_at', { ascending: false })
@@ -1275,7 +1351,17 @@ async function announcePayoutReady(providerId) {
                 console.error(JSON.stringify({ scope: 'payout_ready_announce', code: inserted.error.code || null }));
             }
             for (const requesterId of requesterIds) {
-                await notifyPayoutReady(requesterId, providerId, copy);
+                const seen = new Set();
+                for (const row of waiting) {
+                    if (String(row.requester_id) !== String(requesterId)) continue;
+                    const rowConversation = row.conversation_id || await conversationIdForQuote(row);
+                    if (String(rowConversation || '') !== String(conversationId)) continue;
+                    const requestId = row.request_id || null;
+                    const key = String(requestId || row.id);
+                    if (seen.has(key)) continue;
+                    seen.add(key);
+                    await notifyPayoutReady(requesterId, providerId, copy, requestId);
+                }
             }
         }
     } catch (error) {
@@ -6983,20 +7069,33 @@ async function notifyRefundConfirmed({ milestoneId }) {
         const loaded = await loadMilestoneDeal(milestoneId);
         if (loaded.error) return false;
         const { quote, mission } = loaded;
-        const { data: refundedPayment } = await supabaseAdmin
+        const fullRefund = await supabaseAdmin
             .from('payments')
             .select('amount_refunded_cents, payment_status')
             .eq('milestone_id', milestoneId)
             .eq('payment_status', 'REFUNDED')
             .limit(1)
             .maybeSingle();
-        // Nothing is announced unless the payment row itself says REFUNDED.
+        let refundedPayment = fullRefund.data;
+        let partial = false;
+        if (!refundedPayment) {
+            const part = await supabaseAdmin
+                .from('payments')
+                .select('amount_refunded_cents, payment_status')
+                .eq('milestone_id', milestoneId)
+                .eq('payment_status', 'PARTIALLY_REFUNDED')
+                .limit(1)
+                .maybeSingle();
+            refundedPayment = part.data;
+            partial = Boolean(refundedPayment);
+        }
+        // Nothing is announced unless the payment row itself says REFUNDED or PARTIALLY_REFUNDED.
         if (!refundedPayment) return false;
         const requesterId = quote.requester_id || mission.requester_id;
         const providerId = quote.provider_id || mission.helper_id;
         const cents = refundedPayment.amount_refunded_cents;
-        const toRequester = refundConfirmedCopy({ role: 'requester', cents });
-        const toProvider = refundConfirmedCopy({ role: 'provider' });
+        const toRequester = refundConfirmedCopy({ role: 'requester', cents, partial });
+        const toProvider = refundConfirmedCopy({ role: 'provider', partial });
         await notifyDealParty({ userId: requesterId, counterpartId: providerId, type: toRequester.type, title: toRequester.title, body: toRequester.body, milestoneId, requestId: quote.request_id });
         await notifyDealParty({ userId: providerId, counterpartId: requesterId, type: toProvider.type, title: toProvider.title, body: toProvider.body, milestoneId, requestId: quote.request_id });
         return true;
@@ -8175,6 +8274,7 @@ app.post(['/v1/payments/webhook', '/v1/webhooks/stripe', '/payments/webhook', '/
                     updated_at: new Date().toISOString()
                 }, { onConflict: 'stripe_payout_id' });
                 if (saved.error) throw saved.error;
+                await notifyBankPayout(payout);
                 break;
             }
 

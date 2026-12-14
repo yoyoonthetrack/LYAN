@@ -2,7 +2,7 @@
 
 const crypto = require('crypto');
 const http2 = require('http2');
-const { apnsHost, BUNDLE_ID, buildTestPayload, maskToken, interpretApnsStatus } = require('./apns');
+const { apnsHost, BUNDLE_ID, buildTestPayload, maskToken, interpretApnsStatus, shouldDeactivateApnsToken } = require('./apns');
 
 function apnsConfig(env = process.env) {
     const key = env.APNS_PRIVATE_KEY;
@@ -108,7 +108,9 @@ function sendApns({ config, deviceToken, environment, payload, apnsId }) {
             status: 0,
             token: maskToken(deviceToken)
         }));
-        const request = client.request({
+        let request;
+        try {
+        request = client.request({
             ':method': 'POST',
             ':path': '/3/device/' + deviceToken,
             authorization: 'bearer ' + apnsAuthorization(config),
@@ -135,6 +137,7 @@ function sendApns({ config, deviceToken, environment, payload, apnsId }) {
             const decision = interpretApnsStatus(status);
             finish({
                 ...decision,
+                deactivate: shouldDeactivateApnsToken(status, reason),
                 status,
                 reason,
                 code: reason || decision.code,
@@ -149,6 +152,15 @@ function sendApns({ config, deviceToken, environment, payload, apnsId }) {
             token: maskToken(deviceToken)
         }));
         request.end(body);
+        } catch (_) {
+            finish({
+                ok: false,
+                deactivate: false,
+                code: 'APNS_UNAVAILABLE',
+                status: 0,
+                token: maskToken(deviceToken)
+            });
+        }
     });
 }
 

@@ -181,7 +181,7 @@
         if (!client || !client.supabase || !userId) return [];
         const { data, error } = await client.supabase
             .from('quotes')
-            .select('id,status,requester_id,provider_id,description,updated_at,created_at,request_id,request_invitation_id,milestones(id,status,updated_at)')
+            .select('id,status,requester_id,provider_id,description,updated_at,created_at,request_id,request_invitation_id,milestones(id,status,cancellation_status,updated_at)')
             .or('requester_id.eq.' + userId + ',provider_id.eq.' + userId)
             .order('updated_at', { ascending: false })
             .limit(40);
