@@ -32,7 +32,14 @@ test('simulation, exclusion, opt-out and linked unknown never send', async () =>
         assert.equal(db.patch.state, state);
     }
 });
-test('fake live transport rechecks consent after account lookup and uses permanent key', async () => {
+test('fake live transport rechecks consent after account lookup and uses permanent key', async t => {
+    const previous = {...process.env};
+    Object.assign(process.env, { LYANN_RUNTIME:'production', VERCEL_ENV:'production',
+        SUPABASE_URL:'https://bmbmdnytctdxktwjmmqn.supabase.co', LYANN_SUPABASE_URL:'' });
+    t.after(() => {
+        for (const k of Object.keys(process.env)) if (!(k in previous)) delete process.env[k];
+        Object.assign(process.env,previous);
+    });
     Object.assign(process.env, { MAIL_MODE: 'live', MAIL_START: '2030-01-01', MAIL_RESEND_KEY: 'mock', MAIL_FROM: 'mock' });
     let calls = 0;
     const send = async (path, payload, key) => { calls++; assert.equal(key, 'job'); return { id: 'fake' }; };

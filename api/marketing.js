@@ -9,6 +9,7 @@ async function read(query) {
     return data;
 }
 async function resend(path, body, key) {
+    if (!live()) throw Error('Simulation only');
     const r = await fetch('https://api.resend.com/emails' + path, {
         method: body ? 'POST' : 'GET', signal: AbortSignal.timeout(4000),
         headers: { Authorization: 'Bearer ' + env.MAIL_RESEND_KEY, 'Content-Type': 'application/json', ...(key ? { 'Idempotency-Key': key } : {}) },
@@ -19,8 +20,11 @@ async function resend(path, body, key) {
     return r.json();
 }
 function live() {
-    if (env.LYANN_RUNTIME === 'staging' || env.VERCEL_ENV === 'preview' ||
-        [env.SUPABASE_URL,env.LYANN_SUPABASE_URL].some(url => url?.includes('tdktfbtqceldlaeqjtow'))) return false;
+    // Une copie de la configuration d'envoi ne doit pas armer une recette locale.
+    if (env.VERCEL_ENV !== 'production' || env.LYANN_RUNTIME !== 'production') return false;
+    const expected = 'https://bmbmdnytctdxktwjmmqn.supabase.co';
+    if (env.SUPABASE_URL?.replace(/\/$/, '') !== expected ||
+        (env.LYANN_SUPABASE_URL && env.LYANN_SUPABASE_URL.replace(/\/$/, '') !== expected)) return false;
     return env.MAIL_MODE === 'live' && !!env.MAIL_RESEND_KEY && !!env.MAIL_FROM && Number.isFinite(Date.parse(env.MAIL_START));
 }
 async function incomplete(id, runtime) {
@@ -106,6 +110,7 @@ module.exports = function register(app, db, admin, user, runtime) {
         res.json(segment);
     });
     manage('post', '/estimate', async (req,res) => {
+        if (!req.body?.rules) return res.sendStatus(400);
         let filters;
         try { filters = rules(req.body.rules); } catch { return res.sendStatus(400); }
         if (!['all','payout'].includes(req.body.audience)) return res.sendStatus(400);
@@ -121,6 +126,8 @@ module.exports = function register(app, db, admin, user, runtime) {
                 .eq('id',req.body.id).eq('since',req.body.since).select('id').maybeSingle());
             return paused ? res.json(paused) : res.sendStatus(409);
         }
+        // Un ciblage omis ne doit jamais se transformer en « tous territoires ».
+        if (!req.body.rules || (!req.body.id && req.body.active === true)) return res.sendStatus(400);
         let row;
         try {
             row = validate(req.body);
@@ -148,7 +155,9 @@ module.exports = function register(app, db, admin, user, runtime) {
     manage('post', '/test', async (req, res, a) => {
         if (req.body.live !== live())
             return res.sendStatus(409);
-        const { content } = validate(req.body);
+        let content;
+        try { ({ content } = validate(req.body)); }
+        catch { return res.sendStatus(400); }
         const message = render(content, 'Alex');
         if (!live() || env.MAIL_TEST !== 'enabled' || !a.email)
             return res.json({ simulation: true });

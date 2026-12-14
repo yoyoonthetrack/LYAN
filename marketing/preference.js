@@ -1,8 +1,11 @@
-document.getElementById('mailChoice').addEventListener('click', async (e) => {
+document.getElementById('mailChoice')?.addEventListener('click', async (e) => {
     const button = e.target.closest('button[data-choice]');
-    if (!button)
+    if (!button || button.disabled)
         return;
     const status = e.currentTarget.querySelector('output');
+    const choices = e.currentTarget.querySelectorAll('button[data-choice]');
+    for (const choice of choices) choice.disabled = true;
+    status.textContent = 'Enregistrement…';
     try {
         const { data } = await window.LYANN_API_CLIENT.getSession();
         const consent = button.dataset.choice === 'yes';
@@ -16,5 +19,7 @@ document.getElementById('mailChoice').addEventListener('click', async (e) => {
     }
     catch {
         status.textContent = 'Modification impossible. Réessaie plus tard.';
+    } finally {
+        for (const choice of choices) choice.disabled = false;
     }
 });

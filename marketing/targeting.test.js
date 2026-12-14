@@ -66,3 +66,27 @@ test('cannot activate an existing audience without opt-in or in live mode',async
         assert.equal(await api({...row,live:true,confirmExisting:true}),409);
     }finally{process.env.MAIL_MODE=old;}
 });
+test('missing targeting never expands audience and a new campaign starts inactive', async () => {
+    const api=routes(null);
+    assert.equal(await api({audience:'all'},'/estimate'),400);
+    assert.equal(await api({...templates[0],live:false}),400);
+    assert.equal(await api({...templates[0],rules:defaults,active:true,live:false}),400);
+});
+test('only the explicit production runtime may leave simulation', async t => {
+    const previous={...process.env};
+    t.after(()=>{
+        for (const k of Object.keys(process.env)) if (!(k in previous)) delete process.env[k];
+        Object.assign(process.env,previous);
+    });
+    const api=routes(null);
+    Object.assign(process.env,{MAIL_MODE:'live',MAIL_TEST:'enabled',MAIL_RESEND_KEY:'mock',MAIL_FROM:'mock',MAIL_START:'2020-01-01'});
+    const prod='https://bmbmdnytctdxktwjmmqn.supabase.co';
+    for (const [VERCEL_ENV,LYANN_RUNTIME,SUPABASE_URL] of [
+        ['','',prod],['preview','production',prod],['production','staging',prod],
+        ['production','production','https://tdktfbtqceldlaeqjtow.supabase.co']
+    ]) {
+        Object.assign(process.env,{VERCEL_ENV,LYANN_RUNTIME,SUPABASE_URL});
+        assert.deepEqual(await api({...templates[0],live:false},'/test'),{simulation:true});
+        assert.equal(await api({...templates[0],live:true},'/test'),409);
+    }
+});

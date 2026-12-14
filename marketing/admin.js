@@ -181,6 +181,7 @@
         $('#dateRow').hidden = !once;
         $('#at').required = once;
         $('#delay').hidden = once || completion;
+        fields.days.disabled = once || completion;
         $('#notice').textContent = completion ? 'Une seule simulation par prestataire, au premier contrôle après clôture d’une mission créée après activation. Les conditions de l’audience restent applicables.' : once ? 'Simulation uniquement. Choisis une date future. Les membres déjà inscrits nécessitent ton accord.' : 'Chaque sauvegarde active repart des futures confirmations.';
         $('#missions').hidden = !['helper','client'].includes($('#role').value);
         $('#minimum').disabled = $('#missions').hidden;
@@ -192,7 +193,7 @@
         timer = setTimeout(async()=>{
             try {
                 const data = await api({rules:r,audience:fields.audience.value},'/estimate');
-                if (version===ticket) $('#total').textContent = data.count+' profil(s)'+(data.demo?' · fictifs':'');
+                if (version===ticket) $('#total').textContent = data.count+' profil(s)'+(data.demo?' · fictifs':'')+(fields.audience.value==='payout'?' · avant vérification du compte de versement':'');
             } catch { if (version===ticket) $('#total').textContent='Estimation indisponible'; }
         },220);
     }
@@ -279,7 +280,7 @@
         preview();
     };
     function draft() {
-        const { days, audience, ...content } = Object.fromEntries(new FormData(form));
+        const { days = '0', audience, ...content } = Object.fromEntries(new FormData(form));
         content.position = Number(content.position);
         if (content.photo === 'custom') {
             content.image = crop();
@@ -332,7 +333,7 @@
     async function api(body, path = '') {
         const r = await window.fetchWithAdminAuth('/v1/admin/marketing' + path, body ? { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ...body, live: online }) } : {});
         if (!r.ok)
-            throw Error();
+            throw Object.assign(Error(), {status:r.status});
         return r.json();
     }
     async function load(id) {
@@ -400,7 +401,11 @@
         try {
             await fn();
         }
-        catch {
+        catch (error) {
+            if (error.status === 409) {
+                notify('Campagne ou mode modifié, ou date dépassée. Actualise et vérifie la programmation avant de réessayer.');
+                return;
+            }
             notify('Opération impossible. Vérifie les champs, les droits et la connexion puis actualise.');
         }
         finally {
@@ -443,7 +448,11 @@
     form.onsubmit = e => { e.preventDefault(); save(false); };
     $('#toggle').onclick = () => { if (current.active || form.reportValidity()) save(true); };
     $('#new').onclick = () => edit({ ...templates[0], content: { ...templates[0].content, title: '', subject: '', body: '' } });
-    $('#copy').onclick = () => edit({...current,id:null,active:false,content:{...current.content,subject:'Copie · '+current.content.subject}});
+    $('#copy').onclick = () => run(async () => {
+        const row = draft();
+        edit({...row, rules:selection(true), id:null, active:false,
+            content:{...row.content, subject:('Copie · '+row.content.subject).slice(0,120)}});
+    });
     $('#quick').onclick = () => {
         edit({...templates[0],rules:{...defaults,local:true,kind:'once',role:'helper',minimum:1},
             content:{...templates[0].content,subject:'Une mission près de chez toi',title:'Une nouvelle occasion, {{prenom}}',body:'Une annonce vient de paraître sur LYANN. Consulte les détails et échange avec le demandeur si la mission te convient.',cta:'Voir les annonces',page:'results?mode=annonces'}});

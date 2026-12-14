@@ -45,3 +45,8 @@ Deux parcours supplémentaires sont réservés à la simulation et nécessitent 
 ## Recette locale reproductible
 
 `node --test marketing/*.test.js` exécute les tests sans réseau. Avec @electric-sql/pglite 0.3.16 disponible dans NODE_PATH, lancer `node marketing/recipe.cjs`. Ce dernier crée uniquement une base en mémoire avec des tables minimales fictives et la ferme à la fin. Les rôles et la fonction de détection des comptes de recette sont simulés. Les réservations lancées ensemble sont sérialisées par PGlite. Compléter sur un PostgreSQL de recette par deux sessions simultanées, puis vérifier la route PostgREST, les droits et le rendu dans un navigateur.
+
+### Verrou de recette
+La simulation est imposée sur toute installation locale, Preview ou Staging, même avec des variables d’envoi présentes. La levée future du verrou exige cumulativement une autorisation distincte, le contexte Vercel de production, un runtime explicitement déclaré en production, la cible Supabase de production attendue et les conditions du chapitre précédent. Toute autre combinaison reste en simulation. Les tests de transport utilisent une doublure sans réseau.
+
+Une nouvelle campagne est toujours enregistrée inactive. Les requêtes sans critères explicites sont rejetées pour éviter un élargissement involontaire à tous les territoires. Les estimations de l’audience « versement » précèdent la vérification du compte. La simulation ignore les comptes déjà reliés sans interroger Stripe.
