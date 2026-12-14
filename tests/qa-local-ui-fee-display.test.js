@@ -70,6 +70,7 @@ for (const engine of ['chromium', 'webkit']) {
             await page.locator('#btnExitTracking').click();
             const card = page.locator(`#chatActiveDossier[data-quote-id="${deal.quoteId}"][data-request-id="${deal.requestId}"]`);
             await card.waitFor({ state: 'visible' });
+            assert.equal(await card.locator('.chat-dossier-head button[aria-expanded]').count(), 1);
             const toggle = card.locator('.chat-dossier-toggle');
             if (await toggle.getAttribute('aria-expanded') === 'false') await toggle.click();
             await page.locator('#chatMessagesContainer').dispatchEvent('scroll');
@@ -80,7 +81,11 @@ for (const engine of ['chromium', 'webkit']) {
                     ...[el, el.querySelector('.chat-timeline-body'), el.querySelector('.chat-dossier-money')].map(n => n && [getComputedStyle(n).display, n.clientHeight])]));
                 throw error;
             }
-            return (await card.innerText()).replace(/\s+/g, ' ');
+            const text = (await card.innerText()).replace(/\s+/g, ' ');
+            await toggle.click();
+            await card.locator('#chatActiveDossierDetails').waitFor({ state: 'hidden' });
+            assert.equal(await toggle.getAttribute('aria-expanded'), 'false');
+            return text;
         }
 
         const requester = await login(emails.requester);

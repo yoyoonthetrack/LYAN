@@ -23340,7 +23340,6 @@ body #chatModal .lyann-inbox-title::after {
 .chat-dossier-compact-amount { flex-basis: 100%; display: flex; justify-content: space-between; gap: 12px; margin: 2px 0 0; font-size: 0.92rem; color: #35583f; }
 .chat-dossier-compact-amount strong { color: #1d2a44; }
 .chat-dossier-payout-note { margin: 8px 0 0; font-size: 0.85rem; line-height: 1.35; color: #3F5C49; }
-.chat-active-dossier.is-folded .chat-mission-toggle i { transform: rotate(180deg); }
 .chat-dossier-more[hidden] { display: none !important; }
 
 /* Long-press selects text only where the member can edit or copy it.
@@ -24392,7 +24391,7 @@ body.is-native-app.has-member-nav main#explorer .explorer-fab {
     cursor: pointer;
 }
 #chatActiveDossier.is-details-open .chat-dossier-toggle i { transform: rotate(180deg); }
-#chatActiveDossier:not(.is-details-open) .chat-timeline-body { display: none; }
+#chatActiveDossier:not(.is-details-open) > .chat-dossier-more { display: none; }
 .lyann-publish-success { text-align: center; padding: 28px 12px 8px; }
 .lyann-publish-success-mark {
     display: inline-grid;

@@ -7920,7 +7920,6 @@ function paintActiveDossierCard() {
     card.appendChild(head);
     bindDossierDetailCollapse();
     const body = document.createElement('div');
-    body.id = 'chatActiveDossierDetails';
     body.className = 'chat-timeline-body';
     // Récapitulatif financier (affichage seulement) : prestation, frais, total à payer, puis avancement par état de jalon.
     const policy = window.LYANN_FINANCE_POLICY_UI;
@@ -8144,30 +8143,9 @@ function paintActiveDossierCard() {
         if (!primaryKept && !blockedPay && node.dataset.dealAction !== 'report') { primaryKept = true; return; }
         more.appendChild(node);
     });
-    if (more.childNodes.length) {
-        card.appendChild(more);
-        const key = String(quote.id || '');
-        const toggle = document.createElement('button');
-        toggle.type = 'button';
-        toggle.className = 'chat-mission-toggle';
-        toggle.innerHTML = '<i class="ph ph-caret-up" aria-hidden="true"></i>';
-        const openKey = 'dossier-open:' + key;
-        const apply = (folded) => {
-            card.classList.toggle('is-folded', folded);
-            more.hidden = folded;
-            toggle.setAttribute('aria-expanded', folded ? 'false' : 'true');
-            toggle.setAttribute('aria-label', folded ? 'Afficher le détail de la mission' : 'Réduire le récapitulatif');
-        };
-        apply(!missionRecapFolded().has(openKey));
-        toggle.addEventListener('click', (event) => {
-            event.preventDefault();
-            event.stopPropagation();
-            const folded = !card.classList.contains('is-folded');
-            apply(folded);
-            if (key) rememberMissionRecapFold(openKey, !folded);
-        });
-        head.appendChild(toggle);
-    }
+    // Une seule commande pour les montants et les actions secondaires.
+    more.id = 'chatActiveDossierDetails';
+    card.appendChild(more);
     renderDossierActionError();
     parkActiveDossier(card);
     noteThreadTiming('card');
