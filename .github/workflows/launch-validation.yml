@@ -52,3 +52,8 @@ jobs:
       - name: Admin, Support and Marketing
         if: always()
         run: node --test tests/admin-*.test.js tests/studio-integration.test.js tests/support-desk.test.js tests/support-member-context.test.js tests/native-*.test.js tests/ios-funded-start.test.js marketing/*.test.js
+      - name: Android navigation on local pages only
+        timeout-minutes: 6
+        run: |
+          ./node_modules/.bin/playwright install chromium --only-shell
+          node --test tests/android-back-and-wizard-leave.test.js

@@ -7,6 +7,8 @@ const dir=path.resolve(__dirname,'..')
 process.chdir(dir)
 const file=process.argv[2]||path.join(dir,'.env.staging-v2')
 if(path.basename(file)!=='.env.staging-v2'||['.env','.env.local'].some(n=>fs.existsSync(path.join(dir,n))))throw Error('Dossier de recette non isolé')
+const port=process.argv[3]||'8797'
+if(!['8797','8798'].includes(port))throw Error('Port de recette incorrect')
 const config=parseEnv(fs.readFileSync(file,'utf8'))
 const url='https://'+ref+'.supabase.co'
 if(config.SUPABASE_URL?.replace(/\/$/,'')!==url)throw Error('Projet de recette incorrect')
@@ -21,10 +23,10 @@ Object.assign(process.env,{
  LYANN_RELEASE_SHA:commit,LYANN_RUNTIME:'staging',LYANN_SUPABASE_LOCK:ref,LYANN_E2E_WRITE_PROJECT_REF:ref,
  SUPABASE_URL:url,LYANN_SUPABASE_URL:url,SUPABASE_ANON_KEY:config.SUPABASE_ANON_KEY,
  LYANN_SUPABASE_ANON_KEY:config.SUPABASE_ANON_KEY,SUPABASE_SERVICE_ROLE_KEY:config.SUPABASE_SERVICE_ROLE_KEY,
- LYANN_ALLOW_LOOPBACK_ORIGINS:'1',MAIL_MODE:'dry-run',PUSH_AUTOMATIC_ENABLED:'false',PORT:'8797'
+ LYANN_ALLOW_LOOPBACK_ORIGINS:'1',MAIL_MODE:'dry-run',PUSH_AUTOMATIC_ENABLED:'false',PORT:port
 })
 const app=require('../api/server')
-const host='127.0.0.1:8797'
+const host='127.0.0.1:'+port
 const server=http.createServer((req,res)=>{
  const deny=()=>{res.writeHead(403);res.end('Preview restreinte')}
  if(req.headers.host!==host || (req.headers.origin && req.headers.origin!=='http://'+host))return deny()
@@ -48,6 +50,6 @@ async function start(){
    headers:{apikey:config.SUPABASE_SERVICE_ROLE_KEY,Authorization:'Bearer '+config.SUPABASE_SERVICE_ROLE_KEY},signal:AbortSignal.timeout(20000)
  })
  if(!roles.ok||!(await roles.json())[0]?.admin_roles?.code)throw Error('Contrôle des rôles impossible')
- server.listen(8797,'127.0.0.1',()=>console.log('http://'+host+'/admin.html',commit))
+ server.listen(Number(port),'127.0.0.1',()=>console.log('http://'+host+'/admin.html',commit))
 }
 start().catch(e=>{console.error('Staging inaccessible',e.cause?.code||e.message);process.exitCode=1})

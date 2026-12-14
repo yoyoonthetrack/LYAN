@@ -42,10 +42,11 @@ function androidShell() {
 }
 
 async function openPage(browser, origin, file) {
-    const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
+    const page = await browser.newPage({ serviceWorkers: 'block', viewport: { width: 390, height: 844 } });
     const errors = [];
     page.on('pageerror', (err) => errors.push(err.message));
     await page.addInitScript(androidShell);
+    await page.route('**/*', route => new URL(route.request().url()).origin === origin ? route.continue() : route.abort());
     await page.goto(`${origin}/${file}`, { waitUntil: 'domcontentloaded' });
     await page.waitForFunction(() => typeof window.platform === 'undefined' && window.__backListeners && window.__backListeners.length > 0);
     return { page, errors };
