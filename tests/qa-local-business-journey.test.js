@@ -175,6 +175,8 @@ test('parcours métier local : comptes, annonce, devis, paiement, jalons, versem
         const ok = results.filter((r) => r.status === 200);
         assert.ok(ok.length >= 1, JSON.stringify(results.map((r) => r.status)));
         for (const r of results) assert.ok([200, 409].includes(r.status), `statut inattendu ${r.status} ${JSON.stringify(r.body)}`);
+        for (const r of results.filter(r => r.status === 409)) assert.equal(r.body.client_secret, undefined);
+        assert.equal(payments(d.milestoneId)[0].stripe_payment_intent_id, ok[0].body.payment_intent_id);
         assert.equal(new Set(ok.map((r) => r.body.payment_intent_id)).size, 1, 'tous les succès pointent la même intention');
         assert.equal(payments(d.milestoneId).length, 1, 'une seule ligne de paiement');
         assert.equal(stub.state.intents.size, before + 1, 'une seule intention côté Stripe');

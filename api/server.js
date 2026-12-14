@@ -5971,6 +5971,22 @@ app.post('/v1/payments/create-milestone-intent', async (req, res) => {
             .select('id')
             .maybeSingle();
         if (linked.error || !linked.data) {
+            // Si deux clics simultanés ont reçu la même intention, seule la première
+            // écriture gagne. La seconde reste refusée, sans renvoyer de secret.
+            if (!linked.error && paymentIntent.id) {
+                const concurrent = await supabaseAdmin.from('payments')
+                    .select('id')
+                    .eq('id', paymentRecord.id)
+                    .eq('milestone_id', milestone.id)
+                    .eq('stripe_payment_intent_id', paymentIntent.id)
+                    .maybeSingle();
+                if (!concurrent.error && concurrent.data) {
+                    return res.status(409).json({
+                        code: 'PAIEMENT_EN_PREPARATION',
+                        error: 'Le paiement de cette étape est déjà en préparation. Revenez au dossier pour vérifier son état.'
+                    });
+                }
+            }
             // Without the stored id the webhook could not fund this milestone: never hand out the secret.
             return res.status(503).json({
                 code: 'PAIEMENT_NON_ENREGISTRE',

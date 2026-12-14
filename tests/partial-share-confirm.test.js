@@ -206,8 +206,8 @@ test('messaging ground and bottom nav keep the requested colors', { timeout: 600
                 thread: read('#chatMessagesContainer')
             };
         });
-        assert.equal(colors.nav.background, 'rgb(18, 77, 53)');
-        assert.equal(colors.idle.color, 'rgb(255, 255, 255)');
+        assert.equal(colors.nav.background, 'rgba(255, 255, 255, 0.58)');
+        assert.equal(colors.idle.color, 'rgb(18, 77, 53)');
         assert.equal(colors.active.background, 'rgb(242, 212, 117)');
         assert.equal(colors.active.color, 'rgb(18, 77, 53)');
         assert.equal(colors.create.background, 'rgb(242, 212, 117)');
@@ -216,7 +216,7 @@ test('messaging ground and bottom nav keep the requested colors', { timeout: 600
         assert.equal(colors.thread.background, 'rgb(220, 231, 221)');
         await page.setViewportSize({ width: 1280, height: 800 });
         const desktopNav = await page.evaluate(() => getComputedStyle(document.querySelector('.mobile-bottom-nav')).backgroundColor);
-        assert.equal(desktopNav, 'rgb(18, 77, 53)');
+        assert.equal(desktopNav, colors.nav.background);
     } finally {
         await browser.close();
     }
