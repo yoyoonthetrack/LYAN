@@ -1368,10 +1368,10 @@ async function addMessageToContact(contactId, msgObj) {
         forgetOptimistic(optimisticNode);
         setOptimisticState(optimisticNode, 'failed');
         flushParkedLiveRows();
-        return;
+        return false;
     }
 
-    await deliverTextMessage(contactId, normalizedMsg, optimisticNode);
+    return await deliverTextMessage(contactId, normalizedMsg, optimisticNode);
 }
 window.addMessageToContact = addMessageToContact;
 
@@ -1437,7 +1437,9 @@ async function deliverTextMessage(contactId, normalizedMsg, optimisticNode, supp
         forgetOptimistic(optimisticNode);
         setOptimisticState(optimisticNode, 'failed');
         flushParkedLiveRows();
+        return false;
     }
+    return true;
 }
 
 window.openPhotoLightbox = function (url) {
@@ -3825,6 +3827,11 @@ async function handleChatAction(actionId, missionOrExtra = null, extraDataInput 
             });
         } catch (err) {
             if (err && (err.dealMutationStale || err.message === '__deal_mutation_stale__')) return;
+            if (err?.code === 'SETTLEMENT_ERROR') {
+                invalidateActiveQuoteContext();
+                notifyActionUnavailable({ message: 'Répartition à vérifier. Une partie des opérations a pu aboutir. Ne relancez pas la confirmation. Contactez Support LYANN depuis ce dossier.' });
+                return;
+            }
             notifyActionUnavailable(err);
         }
         return;
@@ -4833,9 +4840,12 @@ function paintDossierActions(host, dossier, quotes) {
         const head = document.createElement('strong');
         head.textContent = guidance.headline || '';
         alertBox.appendChild(head);
-        const body = document.createElement('p');
-        body.textContent = guidance.body || '';
-        alertBox.appendChild(body);
+        // Conserver le statut, sans répéter la consigne de la section précédente.
+        if (guidance.body && (!nextHost || nextHost.textContent.trim() !== guidance.body.trim())) {
+            const body = document.createElement('p');
+            body.textContent = guidance.body;
+            alertBox.appendChild(body);
+        }
         host.appendChild(alertBox);
     }
     const wrap = document.createElement('div');
@@ -5022,7 +5032,7 @@ function currentReviewMissionId() {
     return isPersistedUuid(id) ? id : null;
 }
 
-async function publishPeerReview(rating, comment) {
+async function publishPeerReview(rating, comment, expectedKey) {
     const contact = currentChatContact;
     const myId = typeof getMyId === 'function' ? getMyId() : null;
     if (!contact || !contact.id || !myId) throw new Error('Avis indisponible : aucune conversation ouverte.');
@@ -5031,6 +5041,9 @@ async function publishPeerReview(rating, comment) {
     if (!(note >= 1 && note <= 5)) throw new Error('Choisissez une note de 1 à 5.');
     if (!text) throw new Error('Ajoutez un commentaire.');
     const missionId = reviewMissionId(contact);
+    const key = peerReviewKey(contact.id, missionId);
+    if (key !== expectedKey) throw new Error('Le dossier a changé. Rouvrez la mission à évaluer.');
+    if (peerReviewsSent.has(key)) return 'duplicate';
     const client = window.LYANN_API_CLIENT && window.LYANN_API_CLIENT.supabase;
     if (!client) throw new Error('Avis indisponible pour le moment.');
     const row = {
@@ -5041,16 +5054,24 @@ async function publishPeerReview(rating, comment) {
     };
     if (missionId) row.mission_id = missionId;
     const { error } = await client.from('reviews').insert(row);
-    if (error && !/duplicate|unique|23505/i.test(String(error.message || error.code || ''))) {
-        throw new Error(error.message || 'Avis non enregistré.');
+    if (error) {
+        if (String(error.code) !== '23505') throw new Error('Avis non enregistré. Réessayez dans un instant.');
+        peerReviewsSent.add(key);
+        return 'duplicate';
     }
-    peerReviewsSent.add(peerReviewKey(contact.id, missionId));
+    peerReviewsSent.add(key);
+    if (currentChatContact?.id !== contact.id || getMyId() !== myId || reviewMissionId(currentChatContact) !== missionId) return 'saved';
     const stars = '⭐'.repeat(note);
-    await addMessageToContact(contact.id, {
-        type: 'text',
-        sender: myId,
-        text: stars + ' Avis pour ' + (contact.name || 'ce membre') + ' : « ' + text + ' »'
-    });
+    try {
+        const sent = await addMessageToContact(contact.id, {
+            type: 'text',
+            sender: myId,
+            text: stars + ' Avis pour ' + (contact.name || 'ce membre') + ' : « ' + text + ' »'
+        });
+        if (sent === false) return 'chat-unavailable';
+    } catch (_) {
+        return 'chat-unavailable';
+    }
 }
 
 function reviewCandidateQuotes(contact) {
@@ -5117,13 +5138,15 @@ function paintInlineReview() {
         }
         return;
     }
-    if (existing && existing.dataset.contactId === String(contact.id)) {
+    const reviewKey = peerReviewKey(contact.id, missionId);
+    if (existing && existing.dataset.reviewKey === reviewKey) {
         placeInlineReview(existing);
         return;
     }
     if (existing) existing.remove();
     const card = document.createElement('form');
     card.id = 'chatInlineReview';
+    card.dataset.reviewKey = reviewKey;
     card.className = 'chat-inline-review';
     card.dataset.contactId = String(contact.id);
     const head = document.createElement('div');
@@ -5171,16 +5194,22 @@ function paintInlineReview() {
         event.preventDefault();
         if (send.disabled) return;
         send.disabled = true;
-        publishPeerReview(picker.value, field.value).then(() => {
+        send.textContent = 'Publication…';
+        publishPeerReview(picker.value, field.value, reviewKey).then((result) => {
+            if (!card.isConnected || currentChatContact?.id !== contact.id) return;
             window.__lyannReviewNow = false;
             holdReviewKeyboard(card, false);
             card.remove();
-            if (typeof window.showToast === 'function') window.showToast('Merci, votre avis est publié.', 'success');
+            const confirmation = result === 'duplicate' ? 'Votre avis est déjà enregistré.'
+                : result === 'chat-unavailable' ? 'Avis enregistré. Le message n’a pas pu être envoyé.'
+                : 'Merci, votre avis est publié.';
+            if (typeof window.showToast === 'function') window.showToast(confirmation, 'success');
             const thread = document.getElementById('chatMessagesContainer');
             if (thread) thread.scrollTop = thread.scrollHeight;
         }).catch((err) => {
             send.disabled = false;
-            notifyActionUnavailable(err);
+            send.textContent = 'Publier';
+            if (card.isConnected) notifyActionUnavailable(err);
         });
     });
     placeInlineReview(card);

@@ -47,11 +47,16 @@ jobs:
           test "$(grep -Ec '^ok [123] - ' "$RUNNER_TEMP/financial.tap")" -eq 3
           grep -Eq '^# skipped 0$' "$RUNNER_TEMP/financial.tap"
           grep -Eq '^# fail 0$' "$RUNNER_TEMP/financial.tap"
+      - name: Full isolated business journey with simulated Stripe
+        run: |
+          set -eo pipefail
+          node --test --test-reporter=tap tests/qa-local-business-journey.test.js | tee "$RUNNER_TEMP/journey.tap"
+          grep -Eq '^# skipped 0$' "$RUNNER_TEMP/journey.tap"
       - name: Concurrent Marketing reservations on isolated PostgreSQL
         run: bash marketing/concurrency.sh
       - name: Admin, Support and Marketing
         if: always()
-        run: node --test tests/admin-*.test.js tests/studio-integration.test.js tests/support-desk.test.js tests/support-member-context.test.js tests/native-*.test.js tests/ios-funded-start.test.js tests/polish-*.test.js tests/mobile-entry-polish.test.js tests/dossier-money-clarity.test.js tests/welcome-image-budget.test.js marketing/*.test.js
+        run: node --test tests/admin-*.test.js tests/studio-integration.test.js tests/support-desk.test.js tests/support-member-context.test.js tests/native-*.test.js tests/ios-funded-start.test.js tests/polish-*.test.js tests/deal-notification-policy.test.js tests/realtime-recovery-simulation.test.js tests/mobile-entry-polish.test.js tests/dossier-money-clarity.test.js tests/welcome-image-budget.test.js marketing/*.test.js
   navigation:
     runs-on: ubuntu-24.04
     timeout-minutes: 10

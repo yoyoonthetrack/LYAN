@@ -224,7 +224,11 @@ test('notification feed keeps one poll and still wakes E4 for a deal insert', ()
     assert.match(notifSource, /lyannNotificationPoll = setInterval/);
     assert.match(notifSource, /clearInterval\(lyannNotificationPoll\)/);
     assert.match(notifSource, /refreshDealContext\?\.\('notif-deal'\)/);
-    assert.match(notifSource, /isKeptDealType/);
+    assert.match(notifSource, /policy\?\.shouldRefreshOpenDeal\?\.\(row, activeId\)/);
+    const policy = require('../deal-notification-policy');
+    const notice = {type:'MISSION_CANCEL_ACCEPTED', entity_id:'peer:milestone-1'};
+    assert.equal(policy.shouldRefreshOpenDeal(notice,'peer'),true);
+    assert.equal(policy.shouldRefreshOpenDeal(notice,'other'),false);
     const tail = chatSource.slice(chatSource.indexOf('function watchChatAuthForRealtime'));
     assert.equal(tail.split('setInterval(').length - 1, 2);
     assert.equal(tail.split('addEventListener(').length - 1, 7);

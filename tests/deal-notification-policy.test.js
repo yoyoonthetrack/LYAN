@@ -94,12 +94,16 @@ test('a cancellation notice reloads the open dossier of the other participant', 
     const provider = '960eea7d-1111-4111-8111-111111111111';
     const notice = {
         type: 'MISSION_CANCEL_REQUESTED',
+        // notifyDealParty envoie au destinataire l'identifiant de son interlocuteur en premier.
+        user_id: provider,
         entity_id: requester + ':milestone-1:request-1'
     };
     assert.equal(policy.isKeptDealType(notice.type), false);
-    assert.equal(policy.shouldRefreshOpenDeal(notice, provider), true);
-    assert.equal(policy.shouldRefreshOpenDeal(notice, requester), false);
-    assert.equal(policy.shouldRefreshOpenDeal({ type: 'MISSION_CANCEL_ACCEPTED', entity_id: provider + ':milestone-1' }, requester), true);
+    assert.equal(policy.shouldRefreshOpenDeal(notice, requester), true);
+    assert.equal(policy.shouldRefreshOpenDeal(notice, provider), false);
+    const reply = { type: 'MISSION_CANCEL_ACCEPTED', user_id: requester, entity_id: provider + ':milestone-1' };
+    assert.equal(policy.shouldRefreshOpenDeal(reply, provider), true);
+    assert.equal(policy.shouldRefreshOpenDeal(reply, requester), false);
 });
 
 test('E6: hydrate stays silent; live INSERT still chimes except skipped deal noise', () => {

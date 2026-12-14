@@ -235,7 +235,7 @@
                 '<span class="chat-mission-pick-title">' + escapeHtml(row.title || 'Mission') + '</span>',
                 '<span class="chat-mission-pick-meta">' + escapeHtml(row.roleLabel || '') + '</span>',
                 '<span class="chat-mission-pick-status">' + escapeHtml(row.statusLabel || '') + '</span>',
-                row.nextAction ? ('<span class="chat-mission-pick-next">' + escapeHtml(row.nextAction) + '</span>') : ''
+                row.nextAction ? ('<span class="chat-mission-pick-next">' + escapeHtml(row.nextAction === 'Sécuriser le paiement' ? 'Voir les conditions de paiement' : row.nextAction) + '</span>') : ''
             ].join('');
             list.appendChild(item);
         });
@@ -345,7 +345,7 @@
             '<span class="chat-dossier-pill chat-dossier-sheet-role">' + escapeHtml(dossier.roleLabel || '') + '</span>',
             '<span class="chat-dossier-pill chat-dossier-sheet-status">' + escapeHtml(dossier.statusLabel || '') + '</span>',
             '</div>',
-            amount ? ('<p class="chat-dossier-sheet-amount">' + escapeHtml(amount) + '</p>') : '',
+            amount ? ('<p class="chat-dossier-sheet-amount">Prestation hors frais · ' + escapeHtml(amount) + '</p>') : '',
             '<p class="chat-dossier-sheet-quote">' + escapeHtml(quoteLabel) + '</p>',
             '</header>',
             '<ol class="lyann-stepper" data-dossier-stepper aria-label="Étapes de la mission"></ol>',
