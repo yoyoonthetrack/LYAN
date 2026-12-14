@@ -10,7 +10,6 @@ jobs:
     timeout-minutes: 35
     env:
       LYANN_PG_BIN: /usr/lib/postgresql/17/bin
-      LYANN_POSTGREST_BIN: ${{ runner.temp }}/postgrest
     steps:
       - uses: actions/checkout@v4
         with:
@@ -31,7 +30,8 @@ jobs:
           curl -fsSL --retry 3 https://github.com/PostgREST/postgrest/releases/download/v16.8/postgrest-v16.8-linux-static-x86-64.tar.xz -o rest.tar.xz
           echo "b71a3d14938c9539d04080d14ecfb21bf2ee010feb8f20261abd38eabcaf2fac  rest.tar.xz" | sha256sum -c -
           tar -xf rest.tar.xz
-          "$LYANN_POSTGREST_BIN" --version
+          "$RUNNER_TEMP/postgrest" --version
+          echo "LYANN_POSTGREST_BIN=$RUNNER_TEMP/postgrest" >> "$GITHUB_ENV"
           "$LYANN_PG_BIN/initdb" --version
       - run: npm ci --ignore-scripts --no-audit --no-fund
       - name: Three financial checks on temporary local clusters
