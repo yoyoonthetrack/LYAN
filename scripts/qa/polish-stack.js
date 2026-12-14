@@ -298,6 +298,10 @@ async function main(argv) {
 // Réservé aux membres synthétiques du banc local jetable.
 async function prepareUiMembers(j) {
     applyLocalMigrations(j.stack);
+    // La table de la bêta est créée par la migration locale 112 après le démarrage de l'API.
+    if (j.testBetaPair) {
+        j.stack.db.query(`INSERT INTO public.lyann_stripe_test_beta(user_id) VALUES ('${j.A.user.id}'), ('${j.B.user.id}') ON CONFLICT DO NOTHING`);
+    }
     await declareUiMembers(j);
 }
 async function declareUiMembers(j) {

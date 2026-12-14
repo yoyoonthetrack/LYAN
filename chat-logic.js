@@ -6850,7 +6850,15 @@ function bindDossierDetailCollapse() {
     if (window.__lyannDossierCollapse) return;
     window.__lyannDossierCollapse = true;
     const box = document.getElementById('chatMessagesContainer');
-    if (box) box.addEventListener('scroll', collapseDossierDetails, { passive: true });
+    // Le chargement du fil et l'ouverture du détail déplacent aussi le scroll.
+    // Replier seulement lorsqu'on reprend la lecture des messages.
+    if (box) {
+        const resumeReading = event => {
+            if (!event.target?.closest?.('#chatActiveDossier')) collapseDossierDetails();
+        };
+        box.addEventListener('wheel', resumeReading, { passive: true });
+        box.addEventListener('touchmove', resumeReading, { passive: true });
+    }
     document.addEventListener('focusin', (event) => {
         const field = event.target && event.target.closest && event.target.closest('#chatInputField');
         if (field) collapseDossierDetails();

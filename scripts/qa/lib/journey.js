@@ -120,7 +120,7 @@ async function setupJourney(options = {}) {
     const state = (milestoneId) => ({ milestone: milestone(milestoneId).status, payments: payments(milestoneId).map((p) => `${p.payment_status}/${p.transfer_status}`) });
 
     return {
-        stack, stub, A, B, C, emails, login, call, post, webhook, sign, intentEvent, deal, connect, milestone, payments, state, PASSWORD, WHSEC,
+        stack, stub, A, B, C, testBetaPair: options.testBetaPair === true, emails, login, call, post, webhook, sign, intentEvent, deal, connect, milestone, payments, state, PASSWORD, WHSEC,
         async stop() { await stub.close(); await stack.stop(); }
     };
 }

@@ -70,8 +70,9 @@ for (const engine of ['chromium', 'webkit']) {
             await page.locator('#btnExitTracking').click();
             const card = page.locator(`#chatActiveDossier[data-quote-id="${deal.quoteId}"][data-request-id="${deal.requestId}"]`);
             await card.waitFor({ state: 'visible' });
-            const toggle = card.getByRole('button', { name: 'Déplier le détail du dossier' });
-            if (await toggle.isVisible()) await toggle.click();
+            const toggle = card.locator('.chat-dossier-toggle');
+            if (await toggle.getAttribute('aria-expanded') === 'false') await toggle.click();
+            await page.locator('#chatMessagesContainer').dispatchEvent('scroll');
             await card.locator('.chat-dossier-money').waitFor({ state: 'visible' });
             return (await card.innerText()).replace(/\s+/g, ' ');
         }
